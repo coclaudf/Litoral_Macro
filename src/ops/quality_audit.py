@@ -56,6 +56,7 @@ def run_quality_audit(
             ("embi_daily", "fecha", 7),
             ("market_bonds_daily", "fecha", 7),
             ("market_futures_daily", "fecha", 7),
+            ("market_equities_daily", "fecha", 7),
             ("cammesa_demand_daily", "fecha", 5),
         ]
         for tbl, dcol, max_lag_days in daily_tables:

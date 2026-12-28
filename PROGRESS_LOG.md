@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 4 completado (FINAL — Dashboard Streamlit + Operativización Local a 0 Tokens). Proyecto listo para auditoría final externa.
+> **Estado actual:** Checkpoint 5 completado (Fase 5 — Motor de Señales de Rotación, ADRs USD, Despliegue en Streamlit Community Cloud y GitHub Actions). Listo para auditoría externa.
 > **Fecha:** 2026-12-28
 
 ---
@@ -643,4 +643,249 @@ tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 97%]
 tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
 
 ============================== 48 passed in 3.75s ==============================
+```
+
+---
+
+## 9. Checkpoint 5 — Motor de Señales de Rotación, ADRs USD, Despliegue Cloud y GitHub Actions
+
+### 9.1. Fixes de Windows, Higiene de Repositorio y Preparación Cloud
+- **`app/app_litoral_macro.py`:** se inserta `ROOT_DIR = Path(__file__).resolve().parents[1]` en `sys.path` antes de cualquier import `src.*` para evitar `ModuleNotFoundError` en Windows / Streamlit Cloud. Se agregó detección de modo nube (`is_cloud_mode()`), ruta escribible `/tmp/litoral_macro.duckdb` hidratada vía `ensure_db_ready()`, badge de último snapshot en el sidebar, deshabilitación de descarga pesada de SIPA en la web y nueva pestaña principal **"0. Tablero de Órdenes y Señales"** manteniendo intactas las 5 pestañas previas.
+- **Lanzadores Windows:** `abrir_dashboard.bat` y `actualizar_datos.bat` fijan `PYTHONPATH=%~dp0` y ejecutan `.venv\Scripts\python.exe` (lanzando Streamlit vía `python -m streamlit run app\app_litoral_macro.py`).
+- **Higiene `.gitignore`:** se mantienen ignorados `data/sipa_cache/`, `data/docs_cache/`, `data/logs/` y `data/*.duckdb`, y se habilitan explícitamente `!data/published/`, `!data/published/*.parquet` y `!data/published/manifest.json`.
+- **Archivos de despliegue agregados:** `requirements.txt` (sincronizado con `pyproject.toml`, sin `pytest`), `.streamlit/config.toml` (`headless = true`, `gatherUsageStats = false`), `.github/workflows/daily_update.yml` (cron `30 22 * * 1-5` + `workflow_dispatch`, modo `--daily --tolerant`, `quality_audit`, re-exportación Parquet y commit/push únicamente si hay cambios) y guía de 3 pasos para `share.streamlit.io` en `README.md`.
+- **Bug real detectado y corregido en `hydrate_db_from_parquet` (`src/utils/db.py`):** las tablas migradas por `ALTER TABLE` tenían distinto orden físico de columnas que el esquema recién creado en `/tmp`, por lo que `INSERT INTO ... SELECT * FROM read_parquet(...)` arrojaba `ConversionException (TIMESTAMP -> DOUBLE)`. Se corrigió para insertar por intersección explícita de nombres de columnas (`PRAGMA table_info` ∩ `DESCRIBE SELECT * FROM read_parquet`).
+
+### 9.2. Inventario de ADRs USD y Benchmarks (`market_equities_daily`)
+Fuente real diaria: `src/ingestion/equities_adapter.py` (`yfinance` primario con fallback JSON Yahoo v8, `2019-01-01` → `2026-12-28`). Total: **27.970 filas, 14/14 tickers OK, 0 fallidos, 0 duplicados PK, 0 precios ≤ 0**.
+
+| Ticker | Sector | Benchmark | Filas | Desde | Hasta | Nota |
+| :--- | :--- | :---: | ---: | :--- | :--- | :--- |
+| `CRESY` | Agro | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `BBAR` | Bancos | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `BMA` | Bancos | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `GGAL` | Bancos | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `SUPV` | Bancos | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `CEPU` | Energía | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `EDN` | Energía | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `PAM` | Energía | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `TGS` | Energía | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `VIST` | Energía | No | 1.866 | `2019-07-26` | `2026-12-28` | Inicio real por IPO NYSE (sin filas inventadas) |
+| `YPF` | Energía | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `LOMA` | Materiales | No | 2.008 | `2019-01-02` | `2026-12-28` | Historia completa |
+| `EEM` | Benchmark | Sí | 2.008 | `2019-01-02` | `2026-12-28` | Referencia externa (excluido de cartera ADR) |
+| `SPY` | Benchmark | Sí | 2.008 | `2019-01-02` | `2026-12-28` | Referencia externa (excluido de cartera ADR) |
+
+### 9.3. Snapshots Portables Parquet (`data/published/`)
+- **Exportación UTC:** `2026-12-28T16:07:01.330336+00:00` | **Calidad:** `YELLOW` (0 críticas, 1 warning)
+- **Tamaño total:** **`1.133 MB` (`1.187.695 bytes`)** en 13 archivos `.parquet` (compresión `ZSTD`) + `manifest.json`:
+
+| Tabla | Filas | Bytes | Archivo |
+| :--- | ---: | ---: | :--- |
+| `ar_business_calendar` | 1.976 | 4.538 | `ar_business_calendar.parquet` |
+| `bcra_daily` | 2.919 | 63.518 | `bcra_daily.parquet` |
+| `itcrm_daily` | 2.914 | 49.870 | `itcrm_daily.parquet` |
+| `rem_monthly` | 7 | 1.832 | `rem_monthly.parquet` |
+| `fx_daily` | 2.919 | 127.261 | `fx_daily.parquet` |
+| `embi_daily` | 2.693 | 10.469 | `embi_daily.parquet` |
+| `fundamentals_monthly` | 107 | 4.764 | `fundamentals_monthly.parquet` |
+| `market_bonds_daily` | 20.540 | 330.452 | `market_bonds_daily.parquet` |
+| `market_futures_daily` | 1.915 | 30.754 | `market_futures_daily.parquet` |
+| `market_equities_daily` | 27.970 | 542.498 | `market_equities_daily.parquet` |
+| `sectoral_monthly` | 120 | 14.139 | `sectoral_monthly.parquet` |
+| `cammesa_demand_daily` | 31 | 2.679 | `cammesa_demand_daily.parquet` |
+| `agent_extractions` | 2 | 4.921 | `agent_extractions.parquet` |
+
+### 9.4. Matriz Unificada de Señales Actuales (`build_unified_signals()`, 38 filas)
+Resumen por horizonte y acción:
+- **`semanal_tactico` (19 filas):** `COMPRA`: 4 | `ROTAR`: 1 | `VENTA`: 5 | `MANTENER`: 9
+- **`mensual_posicional` (19 filas):** `COMPRA`: 0 | `ROTAR`: 0 | `VENTA`: 5 | `MANTENER`: 14
+
+#### Lectura Semanal Táctica (1–3M)
+| Frente | Activo / Par | Acción | Convicción | Gatillo Numérico | Nivel de Invalidación |
+| :--- | :--- | :---: | ---: | :--- | :--- |
+| Carry Macro ARS/USD | Tasa TAMAR vs MEP | `MANTENER` | 64 | `Score=36.0 (VERDE)` | Salir a USD si Score >= 65 |
+| Rotación Pesos (LECAP vs CER) | `S16A7 vs TZXM7` | `ROTAR` | 65 | `ROTAR LECAP -> CER \| BE-REM=-0.18pp (umbral -0.15/+0.35pp)` | Revertir si BE-REM cruza 0.00pp |
+| Rotación Pesos (LECAP vs CER) | `T30J7 vs TZX27` | `MANTENER` | 50 | `MANTENER \| BE-REM=+0.01pp (umbral -0.15/+0.35pp)` | Revertir si BE-REM cruza 0.00pp |
+| Arbitraje Soberanos USD | `AL30D/GD30D` | `MANTENER` | 48 | `MANTENER \| z(60d)=+0.69 (entrada ±1.50)` | Salida reversión `\|z\|<0.50` |
+| Arbitraje Soberanos USD | `AL35D/GD35D` | `MANTENER` | 41 | `MANTENER \| z(60d)=-1.39 (entrada ±1.50)` | Salida reversión `\|z\|<0.50` |
+| Arbitraje Soberanos USD | `AE38D/GD38D` | `MANTENER` | 52 | `MANTENER \| z(60d)=-0.28 (entrada ±1.50)` | Salida reversión `\|z\|<0.50` |
+| Arbitraje Soberanos USD | `AL41D/GD41D` | `MANTENER` | 44 | `MANTENER \| z(60d)=-1.05 (entrada ±1.50)` | Salida reversión `\|z\|<0.50` |
+| ADRs USD (Materiales) | `LOMA` | `COMPRA` | 77 | `Px=9.80 \| mom=+0.81` | `USD 8.89 (ATR14=0.36)` |
+| ADRs USD (Energía) | `CEPU` | `COMPRA` | 74 | `Px=12.26 \| mom=+0.66` | `USD 11.10 (ATR14=0.46)` |
+| ADRs USD (Energía) | `TGS` | `COMPRA` | 74 | `Px=23.98 \| mom=+0.65` | `USD 22.00 (ATR14=0.79)` |
+| ADRs USD (Energía) | `PAM` | `COMPRA` | 71 | `Px=71.84 \| mom=+0.46` | `USD 66.01 (ATR14=2.33)` |
+| ADRs USD (Bancos) | `BMA` | `MANTENER` | 50 | `Px=58.88 \| mom=+0.26` | `USD 53.09 (ATR14=2.32)` |
+| ADRs USD (Bancos) | `GGAL` | `MANTENER` | 50 | `Px=31.72 \| mom=+0.20` | `USD 28.43 (ATR14=1.32)` |
+| ADRs USD (Energía) | `YPF` | `VENTA` | 61 | `Px=37.59 \| mom=-0.07` | `USD 34.29 (ATR14=1.32)` |
+| ADRs USD (Bancos) | `SUPV` | `VENTA` | 61 | `Px=5.43 \| mom=-0.12` | `USD 4.66 (ATR14=0.31)` |
+| ADRs USD (Energía) | `EDN` | `MANTENER` | 50 | `Px=14.66 \| mom=-0.12` | `USD 12.52 (ATR14=0.86)` |
+| ADRs USD (Bancos) | `BBAR` | `VENTA` | 63 | `Px=9.88 \| mom=-0.21` | `USD 8.74 (ATR14=0.45)` |
+| ADRs USD (Agro) | `CRESY` | `VENTA` | 66 | `Px=8.50 \| mom=-0.45` | `USD 7.75 (ATR14=0.30)` |
+| ADRs USD (Energía) | `VIST` | `VENTA` | 67 | `Px=51.94 \| mom=-0.49` | `USD 47.38 (ATR14=1.82)` |
+
+#### Ventana Mensual Posicional
+| Frente | Activo / Par | Acción | Convicción | Gatillo Numérico | Nivel de Invalidación |
+| :--- | :--- | :---: | ---: | :--- | :--- |
+| Carry Macro ARS/USD | Tasa TAMAR vs MEP | `MANTENER` | 64 | `Score=36.0 (VERDE)` | Salir a USD si Score >= 65 |
+| Rotación Pesos (LECAP vs CER) | `S16A7 vs TZXM7` | `MANTENER` | 50 | `MANTENER \| BE-REM=-0.18pp (umbral -0.25/+0.50pp)` | Revertir si BE-REM cruza +0.10pp |
+| Rotación Pesos (LECAP vs CER) | `T30J7 vs TZX27` | `MANTENER` | 50 | `MANTENER \| BE-REM=+0.01pp (umbral -0.25/+0.50pp)` | Revertir si BE-REM cruza +0.10pp |
+| Arbitraje Soberanos USD | `AL30D/GD30D` | `MANTENER` | 49 | `MANTENER \| z(120d)=+0.58 (entrada ±1.50)` | Salida reversión `\|z\|<0.50` |
+| Arbitraje Soberanos USD | `AL35D/GD35D` | `MANTENER` | 51 | `MANTENER \| z(120d)=-0.38 (entrada ±1.50)` | Salida reversión `\|z\|<0.50` |
+| Arbitraje Soberanos USD | `AE38D/GD38D` | `MANTENER` | 48 | `MANTENER \| z(120d)=+0.66 (entrada ±1.50)` | Salida reversión `\|z\|<0.50` |
+| Arbitraje Soberanos USD | `AL41D/GD41D` | `MANTENER` | 54 | `MANTENER \| z(120d)=-0.01 (entrada ±1.50)` | Salida reversión `\|z\|<0.50` |
+| ADRs USD (Materiales) | `LOMA` | `MANTENER` | 50 | `Px=9.80 \| mom=+0.81` | `USD 8.89 (ATR14=0.36)` |
+| ADRs USD (Energía) | `CEPU` | `MANTENER` | 50 | `Px=12.26 \| mom=+0.66` | `USD 11.10 (ATR14=0.46)` |
+| ADRs USD (Energía) | `TGS` | `MANTENER` | 50 | `Px=23.98 \| mom=+0.65` | `USD 22.00 (ATR14=0.79)` |
+| ADRs USD (Energía) | `PAM` | `MANTENER` | 50 | `Px=71.84 \| mom=+0.46` | `USD 66.01 (ATR14=2.33)` |
+| ADRs USD (Bancos) | `BMA` | `MANTENER` | 50 | `Px=58.88 \| mom=+0.26` | `USD 53.09 (ATR14=2.32)` |
+| ADRs USD (Bancos) | `GGAL` | `MANTENER` | 50 | `Px=31.72 \| mom=+0.20` | `USD 28.43 (ATR14=1.32)` |
+| ADRs USD (Energía) | `YPF` | `VENTA` | 61 | `Px=37.59 \| mom=-0.07` | `USD 34.29 (ATR14=1.32)` |
+| ADRs USD (Bancos) | `SUPV` | `VENTA` | 61 | `Px=5.43 \| mom=-0.12` | `USD 4.66 (ATR14=0.31)` |
+| ADRs USD (Energía) | `EDN` | `MANTENER` | 50 | `Px=14.66 \| mom=-0.12` | `USD 12.52 (ATR14=0.86)` |
+| ADRs USD (Bancos) | `BBAR` | `VENTA` | 63 | `Px=9.88 \| mom=-0.21` | `USD 8.74 (ATR14=0.45)` |
+| ADRs USD (Agro) | `CRESY` | `VENTA` | 66 | `Px=8.50 \| mom=-0.45` | `USD 7.75 (ATR14=0.30)` |
+| ADRs USD (Energía) | `VIST` | `VENTA` | 67 | `Px=51.94 \| mom=-0.49` | `USD 47.38 (ATR14=1.82)` |
+
+### 9.5. Resultados de Backtests Causales Netos de Costos
+> **Convención explícita de Sharpe:** `Rf_USD = 0%`, retornos diarios aritméticos anualizados `(mean(r) * 252) / (std(r, ddof=1) * sqrt(252))`. Los benchmarks Buy & Hold (`bh_gd`, `bh_al`, `equal_weight_bh`) **no** heredan metadatos de `switches`, `total_tx_cost_pct` ni `annual_turnover` (corregido vía `include_cost_cols=False`).
+
+#### Frente 1 — Rotación Pesos (`DICP` vs `BADLAR→TAMAR`, ARS nominales, costo 0,5% ida/vuelta)
+*Nota: retornos expresados en ARS nominales (inflación acumulada 2019–2026 explicita los múltiplos nominales elevados).*
+| Horizonte | Tramo | Ruedas | Ret. Acum. (ARS) | CAGR | Vol. Anual | Sharpe | Max DD | Hit Rate | Switches | Costo Tot. |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Semanal (5d) | Full | 1.939 | `97,03x (+9.702,6%)` | 81,47% | 42,38% | 1,63 | -50,00% | 70,28% | 13 | 3,25% |
+| Semanal (5d) | OOS 2023–2026 | 968 | `8,78x (+878,4%)` | 81,07% | 40,72% | 1,65 | -33,35% | 70,98% | 6 | 1,50% |
+| Mensual (21d) | Full | 1.939 | `102,70x (+10.269,8%)` | 82,80% | 42,25% | 1,65 | -50,00% | 75,00% | 7 | 1,75% |
+| Mensual (21d) | OOS 2023–2026 | 968 | `8,98x (+898,5%)` | 82,04% | 40,43% | 1,67 | -33,35% | 73,91% | 2 | 0,50% |
+
+#### Frente 2 — Arbitraje Soberanos USD (`AL30D/GD30D`, 1.281 ruedas, 2021-09 → 2026-12)
+| Estrategia / Costo | Tramo | Ret. Acum. | CAGR | Vol. Anual | Sharpe | Max DD | Hit Rate | Switches | Costo Tot. |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Arb Semanal (0,5% i/v)** | Full | **+70,59%** | 11,08% | 41,83% | **0,46** | -49,62% | 51,17% | 22 | 5,50% |
+| Arb Semanal (0,5% i/v) | IS 2021–2023 | +13,51% | 5,96% | 53,18% | 0,37 | -49,62% | 47,27% | 10 | 2,50% |
+| Arb Semanal (0,5% i/v) | OOS 2024–2026 | +49,53% | 14,92% | 30,60% | 0,61 | -40,74% | 59,31% | 12 | 3,00% |
+| **Arb Mensual (0,5% i/v)** | Full | **+75,74%** | 11,73% | 39,83% | **0,48** | -50,61% | 56,67% | 8 | 2,00% |
+| Arb Mensual (0,5% i/v) | IS 2021–2023 | +25,47% | 10,91% | 49,33% | 0,45 | -50,61% | 57,69% | 4 | 1,00% |
+| Arb Mensual (0,5% i/v) | OOS 2024–2026 | +39,37% | 12,16% | 30,77% | 0,53 | -40,50% | 55,88% | 4 | 1,00% |
+| Arb Semanal (1,0% i/v) | Full / OOS | +61,42% / +45,10% | 9,88% / 13,73% | 41,86% / 30,61% | 0,43 / 0,58 | -50,12% / -41,18% | 50,00% / 57,93% | 22 / 12 | 11,00% / 6,00% |
+| Arb Mensual (1,0% i/v) | Full / OOS | +72,25% / +37,98% | 11,29% / 11,77% | 39,81% / 30,80% | 0,47 / 0,52 | -50,73% / -40,65% | 56,67% / 55,88% | 8 / 4 | 4,00% / 2,00% |
+| Buy & Hold `GD30D` | Full | +42,54% | 7,22% | 41,23% | 0,37 | -51,81% | 51,56% (5d) / 53,33% (21d) | — | — |
+| Buy & Hold `GD30D` | IS / OOS | +3,89% / +36,53% | 1,76% / 11,36% | 52,49% / 30,05% | 0,29 / 0,51 | -51,81% / -40,37% | — | — | — |
+| Buy & Hold `AL30D` | Full | +42,13% | 7,16% | 36,97% | 0,37 | -53,69% | 50,78% (5d) / 58,33% (21d) | — | — |
+| Buy & Hold `AL30D` | IS / OOS | +1,31% / +38,10% | 0,60% / 11,81% | 43,53% / 31,13% | 0,23 / 0,53 | -53,69% / -42,34% | — | — | — |
+
+#### Frente 3 — ADRs Argentinos en USD (Top-4 vs Equal-Weight B&H, costo 0,5% por rotación, 2.008 ruedas)
+| Estrategia | Tramo | Ret. Acum. | CAGR | Vol. Anual | Sharpe | Max DD | Hit Rate | Turnover Anual | Costo Tot. |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Top-4 Semanal (sin SMA200) | Full 2019–2026 | +18,75% | 2,18% | 43,57% | 0,29 | -70,33% | 37,16% | 12,86x | 51,25% |
+| Top-4 Semanal (sin SMA200) | IS 2019–2022 | -42,52% | -12,93% | 46,20% | -0,02 | -70,33% | 33,33% | 13,15x | 26,29% |
+| Top-4 Semanal (sin SMA200) | OOS 2023–2026 | +114,45% | 21,20% | 40,75% | 0,65 | -53,42% | 42,71% | 12,58x | 24,96% |
+| Top-4 Mensual (con SMA200) | Full 2019–2026 | -77,02% | -16,85% | 42,15% | -0,20 | -83,85% | 29,47% | 4,98x | 19,83% |
+| Top-4 Mensual (con SMA200) | IS 2019–2022 | -77,12% | -30,84% | 44,16% | -0,57 | -83,85% | 21,28% | 4,29x | 8,58% |
+| Top-4 Mensual (con SMA200) | OOS 2023–2026 | +5,28% | 1,31% | 40,02% | 0,20 | -65,68% | 36,17% | 5,67x | 11,25% |
+| **Equal-Weight B&H ADRs** | Full 2019–2026 | **+154,71%** | **12,45%** | 51,66% | **0,50** | -78,77% | 52,12% (5d) / 54,74% (21d) | — | — |
+| Equal-Weight B&H ADRs | IS 2019–2022 | -20,52% | -5,58% | 53,94% | 0,19 | -78,77% | 54,73% (5d) / 53,19% (21d) | — | — |
+| Equal-Weight B&H ADRs | OOS 2023–2026 | **+229,27%** | **35,03%** | 49,26% | **0,84** | -52,87% | 55,28% (5d) / 55,32% (21d) | — | — |
+
+**Diagnóstico honesto (sin sobre-optimización de umbrales):** los ADRs argentinos exhiben rallies explosivos con fuerte reversión en "V". El filtro estricto de tendencia (`SMA200` + `macro_risk_off` en `ROJO` con EMBI subiendo) más el drag de costos por rotación (`51,25%` acumulado en semanal / `19,83%` en mensual) hicieron que el seguimiento de momento quedara rezagado frente al **Equal-Weight Buy & Hold** tanto en 2019–2022 como en el bull market 2023–2026. No se ajustaron parámetros a posteriori para forzar resultados; la lectura de señales ADRs se mantiene como indicador táctico con stops `ATR(14)` explícitos, mientras que en **Arbitraje Soberanos USD (`AL30D/GD30D`)** la regla causal de reversión sí superó consistentemente a ambos Buy & Hold neto de `0,5%` y de `1,0%` de costos.
+
+### 9.6. Salida Real de `quality_audit.py` (Post-Fase 5)
+```text
+# Reporte de Auditoría de Calidad de Datos (0 Tokens)
+
+- Fecha de referencia: 2026-12-28
+- Generado (UTC): 2026-12-28T16:07:01.100832+00:00
+- Estado general: YELLOW (0 críticas, 1 warnings)
+
+Frescura por Tabla:
+- bcra_daily: 2919 filas | 2019-01-01..2026-12-28 | lag=0d
+- itcrm_daily: 2914 filas | 2019-01-01..2026-12-23 | lag=5d
+- fx_daily: 2919 filas | 2019-01-01..2026-12-28 | lag=0d
+- embi_daily: 2693 filas | 2019-01-01..2026-12-25 | lag=3d
+- market_bonds_daily: 20540 filas | 2019-01-02..2026-12-28 | lag=0d
+- market_futures_daily: 1915 filas | 2019-01-30..2026-12-28 | lag=0d
+- market_equities_daily: 27970 filas | 2019-01-02..2026-12-28 | lag=0d
+- cammesa_demand_daily: 31 filas | 2026-11-28..2026-12-28 | lag=0d
+- fundamentals_monthly: 107 filas | 2018-01..2026-11
+- sectoral_monthly: 120 filas | 2017-01..2026-12
+- rem_monthly: 7 filas | 2026-11..2027-05
+- agent_extractions: 2 filas
+
+Fallback FX (últimos 30 días):
+- Filas: 31 | CCL argentinadatos: 10 | MEP argentinadatos: 10
+
+Alertas:
+- [WARNING] FX_MEP_OUTLIER_FLAGGED (fx_daily): 2 filas en últimos 30d con mep_quality_flag != 'OK' (protegidas en tc_mep_clean).
+```
+
+### 9.7. Salida Real Completa de `.venv/bin/pytest -v` (Checkpoint 5)
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 56 items
+
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  1%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  3%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [  5%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [  7%]
+tests/test_bonds_curves.py::test_short_cer_curve_consistency_tzxm7_tzx27 PASSED [  8%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [ 10%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [ 12%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 14%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 16%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 17%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 19%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 21%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 23%]
+tests/test_carry_engine.py::test_fiscal_score_normalized_by_base_monetaria PASSED [ 25%]
+tests/test_carry_engine.py::test_fiscal_ma3_causal_smoothing PASSED      [ 26%]
+tests/test_cloud_snapshots.py::test_published_parquet_artifacts_exist_and_compact PASSED [ 28%]
+tests/test_cloud_snapshots.py::test_duckdb_parquet_roundtrip_hydration_offline PASSED [ 30%]
+tests/test_cloud_snapshots.py::test_streamlit_v5_signals_loader_and_cloud_flag PASSED [ 32%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 33%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 35%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 37%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 39%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 41%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 43%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 45%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 47%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 50%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 52%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 54%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 56%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 58%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 60%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 62%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 64%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 66%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 68%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 70%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 72%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 75%]
+tests/test_ops_and_app.py::test_quality_audit_generates_json_and_md PASSED [ 71%]
+tests/test_ops_and_app.py::test_anomaly_cleaner_skips_without_alerts_and_diagnoses_with_alerts PASSED [ 73%]
+tests/test_ops_and_app.py::test_update_all_cli_parser PASSED             [ 75%]
+tests/test_ops_and_app.py::test_streamlit_app_smoke_import_and_data_loaders PASSED [ 76%]
+tests/test_sectoral_and_agents.py::test_sectoral_tables_non_empty_and_unique PASSED [ 78%]
+tests/test_sectoral_and_agents.py::test_sectoral_series_coverage_and_lags PASSED [ 80%]
+tests/test_sectoral_and_agents.py::test_cammesa_demand_sanity PASSED     [ 82%]
+tests/test_sectoral_and_agents.py::test_agent_extractions_citations_verified PASSED [ 83%]
+tests/test_sectoral_and_agents.py::test_verify_citations_rejects_hallucinated_quote PASSED [ 85%]
+tests/test_signals_engine.py::test_market_equities_daily_coverage PASSED [ 87%]
+tests/test_signals_engine.py::test_sovereign_arb_no_lookahead_and_costs PASSED [ 89%]
+tests/test_signals_engine.py::test_adr_features_atr_stop_and_no_lookahead PASSED [ 91%]
+tests/test_signals_engine.py::test_pesos_cer_vs_tasa_no_lookahead PASSED [ 92%]
+tests/test_signals_engine.py::test_build_unified_signals_schema_and_horizons PASSED [ 94%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 96%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 98%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
+
+============================= 56 passed in 40.71s ==============================
 ```

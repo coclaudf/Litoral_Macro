@@ -63,6 +63,12 @@ El sistema opera completamente a **0 tokens** por defecto. Si se desea habilitar
 - `OLLAMA_MODEL` (ej. `llama3.1`) y opcionalmente `OLLAMA_HOST` (default `http://localhost:11434`)
 - `GEMINI_API_KEY` o `OPENAI_API_KEY`
 
+## Despliegue en Streamlit Community Cloud (3 pasos)
+
+1. Subí el repositorio a GitHub asegurando que `data/published/*.parquet` y `data/published/manifest.json` estén trackeados (solo ~1,1 MB comprimidos en ZSTD).
+2. Entrá a [share.streamlit.io](https://share.streamlit.io), conectá tu repo `coclaudf/Litoral_Macro` (branch `main`) y seleccioná como **Main file path**: `app/app_litoral_macro.py`.
+3. La app detecta el entorno nube, hidrata DuckDB automáticamente en `/tmp/litoral_macro.duckdb` desde `data/published/*.parquet` (sin llamadas a red al arrancar) y se actualiza cada día hábil a las 22:30 UTC mediante `.github/workflows/daily_update.yml` (o con ejecución manual *Run workflow*).
+
 ## Tests
 
 ```bash

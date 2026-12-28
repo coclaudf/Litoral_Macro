@@ -1,4 +1,4 @@
-"""Dashboard interactivo de Litoral Macro (Streamlit + Plotly sobre DuckDB).
+"""Dashboard interactivo de Litoral Macro (Streamlit + Plotly sobre DuckDB / Parquet).
 
 Ejecución local:
     streamlit run app/app_litoral_macro.py
@@ -8,9 +8,16 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Dict
+
+# Garantizar imports de `src.*` y `data_scripts.*` en Windows y Streamlit Cloud
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 import duckdb
 import pandas as pd
@@ -18,18 +25,22 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.agents.anomaly_cleaner import LOGS_DIR, run_anomaly_cleaner
-from src.agents.doc_extractor import (
-    _extract_bcra_deterministic,
-    _extract_sec_6k_deterministic,
-    parse_html_sections,
-    parse_pdf_pages,
-)
+from src.agents.anomaly_cleaner import run_anomaly_cleaner
+from src.agents.doc_extractor import _extract_bcra_deterministic, parse_pdf_pages
 from src.models.bonds_curves import run_live_curves
 from src.models.carry_engine import compute_realized_carry, run_carry_monitor
+from src.models.signals_engine import build_unified_signals
 from src.ops.quality_audit import LATEST_JSON, run_quality_audit
 from src.ops.update_all import run_update
-from src.utils.db import DEFAULT_DB_PATH, get_connection, init_schema, upsert_df
+from src.utils.db import (
+    DEFAULT_DB_PATH,
+    DEFAULT_PUBLISHED_DIR,
+    ensure_db_ready,
+    get_connection,
+    init_schema,
+    load_published_manifest,
+    upsert_df,
+)
 
 st.set_page_config(
     page_title="Litoral Macro — Plataforma Quant Argentina",
@@ -45,11 +56,36 @@ SEMAFORO_COLORS = {
 }
 
 
-def _open_readonly(db_path: Path = DEFAULT_DB_PATH) -> duckdb.DuckDBPyConnection:
-    return duckdb.connect(str(db_path), read_only=True)
+def is_cloud_mode() -> bool:
+    """Detecta ejecución en Streamlit Community Cloud o entorno nube."""
+    if os.environ.get("LITORAL_CLOUD_MODE", "").lower() in ("1", "true", "yes"):
+        return True
+    if os.environ.get("STREAMLIT_RUNTIME_ENV") == "cloud":
+        return True
+    # En Community Cloud el filesystem del repo no suele tener data/litoral_macro.duckdb ni .venv
+    if not DEFAULT_DB_PATH.exists() and not (ROOT_DIR / ".venv").exists():
+        return True
+    return False
 
 
-def load_carry_bundle(db_path: Path = DEFAULT_DB_PATH) -> Dict[str, object]:
+def get_active_db_path() -> Path:
+    return ensure_db_ready(published_dir=DEFAULT_PUBLISHED_DIR, cloud_mode=is_cloud_mode())
+
+
+def _open_readonly(db_path: Path | None = None) -> duckdb.DuckDBPyConnection:
+    target = Path(db_path) if db_path is not None else get_active_db_path()
+    return duckdb.connect(str(target), read_only=True)
+
+
+def load_signals_bundle(db_path: Path | None = None) -> Dict[str, object]:
+    con = _open_readonly(db_path)
+    try:
+        return build_unified_signals(con)
+    finally:
+        con.close()
+
+
+def load_carry_bundle(db_path: Path | None = None) -> Dict[str, object]:
     con = _open_readonly(db_path)
     try:
         return run_carry_monitor(con, round_trip_cost=0.005)
@@ -57,7 +93,7 @@ def load_carry_bundle(db_path: Path = DEFAULT_DB_PATH) -> Dict[str, object]:
         con.close()
 
 
-def load_curves_bundle(db_path: Path = DEFAULT_DB_PATH) -> Dict[str, object]:
+def load_curves_bundle(db_path: Path | None = None) -> Dict[str, object]:
     con = _open_readonly(db_path)
     try:
         return run_live_curves(con, use_byma_fallback=False)
@@ -65,7 +101,7 @@ def load_curves_bundle(db_path: Path = DEFAULT_DB_PATH) -> Dict[str, object]:
         con.close()
 
 
-def load_sectoral_data(db_path: Path = DEFAULT_DB_PATH) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_sectoral_data(db_path: Path | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     con = _open_readonly(db_path)
     try:
         df_sec = con.execute("SELECT * FROM sectoral_monthly ORDER BY fecha_ym").fetchdf()
@@ -75,7 +111,7 @@ def load_sectoral_data(db_path: Path = DEFAULT_DB_PATH) -> tuple[pd.DataFrame, p
     return df_sec, df_cam
 
 
-def load_agent_extractions(db_path: Path = DEFAULT_DB_PATH) -> pd.DataFrame:
+def load_agent_extractions(db_path: Path | None = None) -> pd.DataFrame:
     con = _open_readonly(db_path)
     try:
         return con.execute("SELECT * FROM agent_extractions ORDER BY filing_date DESC").fetchdf()
@@ -84,11 +120,7 @@ def load_agent_extractions(db_path: Path = DEFAULT_DB_PATH) -> pd.DataFrame:
 
 
 def compute_sectoral_variations(df_sec: pd.DataFrame) -> pd.DataFrame:
-    """Calcula variaciones i.a. para todas las series y m/m SOLO para series desestacionalizadas.
-
-    Nota metodológica: `construccion_isac_desestac` almacena `33.2_ISAC_NIVELRAL_0_M_18_63`
-    (serie ORIGINAL Nivel General, base 2004=100), por lo que NO se calcula m/m sobre ella.
-    """
+    """Calcula variaciones i.a. para todas las series y m/m SOLO para series desestacionalizadas."""
     if df_sec.empty:
         return pd.DataFrame()
     df = df_sec.sort_values("fecha_ym").reset_index(drop=True)
@@ -137,6 +169,139 @@ def _df_to_excel_bytes(df: pd.DataFrame) -> bytes:
     return buf.getvalue()
 
 
+def render_signals_page() -> None:
+    st.header("Tablero de Órdenes y Señales")
+    st.caption(
+        "Motor estrictamente causal en doble horizonte: **Lectura Semanal (táctica 1–3M)** y "
+        "**Ventana Mensual (posicional)**. Sharpe calculado con `Rf_USD = 0%` y retornos aritméticos anualizados."
+    )
+    bundle = load_signals_bundle()
+    df_u = bundle["unified_table"]
+
+    c_h, c_f, c_a = st.columns([2, 2, 2])
+    hz_sel = c_h.selectbox(
+        "Horizonte:",
+        ["Comparar Ambos", "Lectura Semanal (Táctica 1–3M)", "Ventana Mensual (Posicional)"],
+    )
+    view_df = df_u.copy()
+    if hz_sel.startswith("Lectura"):
+        view_df = view_df[view_df["horizonte"] == "semanal_tactico"]
+    elif hz_sel.startswith("Ventana"):
+        view_df = view_df[view_df["horizonte"] == "mensual_posicional"]
+
+    frentes = ["Todos"] + sorted(view_df["frente"].unique().tolist())
+    f_sel = c_f.selectbox("Frente:", frentes)
+    if f_sel != "Todos":
+        view_df = view_df[view_df["frente"] == f_sel]
+
+    acciones = ["Todas"] + sorted(view_df["accion"].unique().tolist())
+    a_sel = c_a.selectbox("Acción:", acciones)
+    if a_sel != "Todas":
+        view_df = view_df[view_df["accion"] == a_sel]
+
+    # Resumen ejecutivo
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Carry Semáforo", bundle["carry"]["latest_signal"]["semaforo"], f"Score {bundle['carry']['latest_signal']['risk_score']:.1f}")
+    m2.metric("Señales COMPRA", int((view_df["accion"] == "COMPRA").sum()))
+    m3.metric("Señales ROTAR", int((view_df["accion"] == "ROTAR").sum()))
+    m4.metric("Señales VENTA", int((view_df["accion"] == "VENTA").sum()))
+
+    st.dataframe(view_df, use_container_width=True, hide_index=True)
+
+    # Validación histórica: Soberanos USD y ADRs USD
+    st.subheader("Validación Histórica (Neto de Costos)")
+    tab_sov, tab_adr, tab_pes = st.tabs(["Arbitraje Soberanos USD (AL30D/GD30D)", "ADRs Argentinos USD (Top-4)", "Pesos (DICP vs Tasa)"])
+
+    with tab_sov:
+        sov = bundle["sovereign_arb"]
+        bt_w = sov["bt_al30_gd30_weekly"]
+        bt_m = sov["bt_al30_gd30_monthly"]
+        fig_s = go.Figure()
+        fig_s.add_trace(go.Scatter(x=bt_w["fecha"], y=bt_w["eq_net"], name="Rotación Semanal (neto 0.5%)"))
+        fig_s.add_trace(go.Scatter(x=bt_m["fecha"], y=bt_m["eq_net"], name="Rotación Mensual (neto 0.5%)"))
+        fig_s.add_trace(go.Scatter(x=bt_w["fecha"], y=bt_w["eq_gd_bh"], name="Buy & Hold GD30D", line=dict(dash="dot")))
+        fig_s.add_trace(go.Scatter(x=bt_w["fecha"], y=bt_w["eq_al_bh"], name="Buy & Hold AL30D", line=dict(dash="dash")))
+        fig_s.update_layout(title="Curva de Capital Arbitraje AL30D/GD30D (USD)", yaxis_title="Base 1.0", height=340)
+        st.plotly_chart(fig_s, use_container_width=True)
+
+        rows_s = []
+        for lbl, d, key in [
+            ("Semanal (costo 0.5%)", sov["summary_weekly_05"], "arb_net"),
+            ("Mensual (costo 0.5%)", sov["summary_monthly_05"], "arb_net"),
+            ("Semanal (costo 1.0%)", sov["summary_weekly_10"], "arb_net"),
+            ("Mensual (costo 1.0%)", sov["summary_monthly_10"], "arb_net"),
+            ("Buy & Hold GD30D", sov["summary_weekly_05"], "bh_gd"),
+            ("Buy & Hold AL30D", sov["summary_weekly_05"], "bh_al"),
+        ]:
+            mf = d[key]["full"]
+            mo = d[key]["out_of_sample_2024_2026"]
+            rows_s.append(
+                {
+                    "Estrategia": lbl,
+                    "Full %": round(mf["retorno_acum"] * 100, 2),
+                    "Full Sharpe": mf["sharpe"],
+                    "Full MaxDD %": round(mf["max_drawdown"] * 100, 2),
+                    "Switches": mf.get("switches", 0),
+                    "Costo %": mf.get("total_tx_cost_pct", 0.0),
+                    "OOS 24-26 %": round(mo["retorno_acum"] * 100, 2),
+                    "OOS Sharpe": mo["sharpe"],
+                    "Hit Rate": mf.get("hit_rate"),
+                }
+            )
+        st.dataframe(pd.DataFrame(rows_s), use_container_width=True, hide_index=True)
+
+    with tab_adr:
+        adrs = bundle["adrs"]
+        fig_a = go.Figure()
+        fig_a.add_trace(go.Scatter(x=adrs["bt_weekly"]["fecha"], y=adrs["bt_weekly"]["eq_net"], name="Top-4 Semanal (neto 0.5%)"))
+        fig_a.add_trace(go.Scatter(x=adrs["bt_monthly"]["fecha"], y=adrs["bt_monthly"]["eq_net"], name="Top-4 Mensual (neto 0.5%)"))
+        fig_a.add_trace(go.Scatter(x=adrs["bt_weekly"]["fecha"], y=adrs["bt_weekly"]["eq_ew"], name="Equal-Weight B&H ADRs USD", line=dict(dash="dash")))
+        fig_a.update_layout(title="Curva de Capital ADRs Argentinos USD (2019–2026)", yaxis_title="Base 1.0 USD", height=340)
+        st.plotly_chart(fig_a, use_container_width=True)
+
+        rows_a = []
+        for lbl, sm, k in [
+            ("Top-4 Semanal (neto)", adrs["summary_weekly"], "strategy_net"),
+            ("Top-4 Mensual (neto)", adrs["summary_monthly"], "strategy_net"),
+            ("Equal-Weight B&H USD", adrs["summary_monthly"], "equal_weight_bh"),
+        ]:
+            for per_k, per_lbl in [("full_2019_2026", "Full 19-26"), ("in_sample_2019_2022", "IS 19-22"), ("out_of_sample_2023_2026", "OOS 23-26")]:
+                m = sm[k][per_k]
+                rows_a.append(
+                    {
+                        "Estrategia": lbl,
+                        "Período": per_lbl,
+                        "Ret. %": round(m["retorno_acum"] * 100, 2),
+                        "CAGR %": round(m["cagr"] * 100, 2),
+                        "Vol. %": round(m["vol_anual"] * 100, 2),
+                        "Sharpe (Rf=0)": m["sharpe"],
+                        "MaxDD %": round(m["max_drawdown"] * 100, 2),
+                        "Turnover/año": m.get("annual_turnover"),
+                        "Hit Rate": m.get("hit_rate"),
+                    }
+                )
+        st.dataframe(pd.DataFrame(rows_a), use_container_width=True, hide_index=True)
+
+    with tab_pes:
+        pbt = bundle["pesos_bt"]
+        st.write(f"Validación histórica `{pbt.get('symbol')}` (`{pbt.get('min_date')}` → `{pbt.get('max_date')}`) vs tasa fija empalmada `BADLAR -> TAMAR`:")
+        rows_p = []
+        for hz, d in pbt.get("metrics", {}).items():
+            for per_k, m in d.items():
+                rows_p.append(
+                    {
+                        "Horizonte": hz,
+                        "Período": per_k,
+                        "Ret. %": round(m["retorno_acum"] * 100, 2),
+                        "Sharpe": m["sharpe"],
+                        "MaxDD %": round(m["max_drawdown"] * 100, 2),
+                        "Switches": m.get("switches"),
+                        "Hit Rate": m.get("hit_rate"),
+                    }
+                )
+        st.dataframe(pd.DataFrame(rows_p), use_container_width=True, hide_index=True)
+
+
 def render_carry_page() -> None:
     st.header("Monitor de Carry Trade y Semáforo Macro")
     st.caption(
@@ -164,7 +329,6 @@ def render_carry_page() -> None:
     )
     c4.metric("Convención Sharpe", "Rf USD = 0%", help="Retornos diarios aritméticos anualizados / volatilidad anualizada.")
 
-    # Sub-scores
     sub_df = pd.DataFrame(
         [
             {"Componente": "Tasa real ex-post (20%)", "Score": sig["score_real_rate"]},
@@ -182,7 +346,6 @@ def render_carry_page() -> None:
     fig_sub.update_layout(height=300, yaxis_range=[0, 100])
     st.plotly_chart(fig_sub, use_container_width=True)
 
-    # Histórico Score vs FX
     fig_hist = go.Figure()
     fig_hist.add_trace(go.Scatter(x=df_scored["fecha"], y=df_scored["risk_score"], name="Risk Score", yaxis="y1", line=dict(color="#1f77b4", width=2)))
     fig_hist.add_trace(go.Scatter(x=df_scored["fecha"], y=df_scored["tc_ccl"], name="TC CCL", yaxis="y2", line=dict(color="#ff7f0e", dash="dot")))
@@ -197,7 +360,6 @@ def render_carry_page() -> None:
     )
     st.plotly_chart(fig_hist, use_container_width=True)
 
-    # Retornos rolling
     fx_choice = st.selectbox("Tipo de cambio para retornos rolling y backtest:", ["tc_mep_clean", "tc_ccl", "tc_oficial_a3500"])
     roll_df, _ = compute_realized_carry(df_scored, fx_choice)
     fig_roll = go.Figure()
@@ -207,7 +369,6 @@ def render_carry_page() -> None:
     fig_roll.update_layout(title=f"Retornos Rolling de Carry en USD ({fx_choice})", yaxis_title="% en USD", height=340)
     st.plotly_chart(fig_roll, use_container_width=True)
 
-    # Backtest equity & tabla comparativa
     if fx_choice in ("tc_mep_clean", "tc_ccl"):
         bt = bundle["backtest_mep"] if fx_choice == "tc_mep_clean" else bundle["backtest_ccl"]
         summ = bundle["summary_mep"] if fx_choice == "tc_mep_clean" else bundle["summary_ccl"]
@@ -354,13 +515,13 @@ def render_docs_page() -> None:
     st.subheader("Procesar nuevo PDF local")
     uploaded = st.file_uploader("Subí un PDF (ej. Comunicación BCRA o reporte CNV)", type=["pdf"])
     if uploaded is not None and st.button("Extraer y verificar citas"):
-        tmp_path = Path("data/docs_cache") / uploaded.name
+        tmp_path = ROOT_DIR / "data" / "docs_cache" / uploaded.name
         tmp_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path.write_bytes(uploaded.getvalue())
         pages = parse_pdf_pages(tmp_path)
         rep = _extract_bcra_deterministic(pages, f"local://{uploaded.name}")
         rep.doc_id = f"local_{tmp_path.stem}"
-        con = get_connection()
+        con = get_connection(get_active_db_path())
         try:
             init_schema(con)
             upsert_df(
@@ -391,6 +552,14 @@ def render_docs_page() -> None:
 
 def render_ops_page() -> None:
     st.header("Centro de Barrido y Auditoría de Datos (0 Tokens)")
+    cloud = is_cloud_mode()
+    if cloud:
+        st.info(
+            "☁️ **Modo Nube (solo lectura):** los datos se hidratan desde `data/published/*.parquet` actualizados "
+            "automáticamente vía GitHub Actions. Las descargas pesadas (ej. SIPA 29,5 MB) están deshabilitadas aquí; "
+            "cualquier refresco manual dura únicamente durante esta sesión."
+        )
+
     if LATEST_JSON.exists():
         rep = json.loads(LATEST_JSON.read_text(encoding="utf-8"))
         st.metric("Estado General de Calidad", rep["overall_status"], f"{rep['critical_count']} críticas | {rep['warning_count']} warnings")
@@ -400,17 +569,24 @@ def render_ops_page() -> None:
             for a in rep["alerts"]:
                 st.write(f"- **[{a['severity']}] `{a['code']}` (`{a['table']}`):** {a['message']}")
     else:
-        st.info("Todavía no existe `quality_report_latest.json`. Corré una auditoría.")
+        manifest = load_published_manifest()
+        if manifest:
+            st.metric("Último Snapshot Parquet", manifest.get("quality_status", "OK"), f"{manifest.get('total_mb', 0)} MB | {manifest.get('exported_at_utc', '')[:19]} UTC")
+            rows_m = [{"Tabla": k, **v} for k, v in manifest.get("tables", {}).items()]
+            st.dataframe(pd.DataFrame(rows_m), use_container_width=True, hide_index=True)
+        else:
+            st.info("Todavía no existe `quality_report_latest.json`. Corré una auditoría.")
 
     st.subheader("Ejecución Selectiva (0 Tokens)")
     cols = st.columns(5)
     for col, lbl, mode in zip(cols[:4], ["Diario", "Mensual", "Documentos", "Completo"], ["daily", "monthly", "docs", "all"]):
-        if col.button(f"Barrido {lbl}"):
+        disabled = cloud and mode in ("monthly", "all")
+        if col.button(f"Barrido {lbl}", disabled=disabled):
             with st.spinner(f"Ejecutando update_all --{mode}..."):
-                res = run_update(mode=mode)
+                res = run_update(mode=mode, db_path=get_active_db_path(), tolerant=cloud, export_parquet=not cloud)
             st.success(f"Finalizado: status={res['quality_status']} alerts={res['alerts_count']}")
     if cols[4].button("Auditar ahora"):
-        res = run_quality_audit()
+        res = run_quality_audit(db_path=get_active_db_path())
         st.success(f"Auditoría completa: {res['overall_status']}")
 
     if st.button("Ejecutar Anomaly Cleaner (solo por excepción)"):
@@ -432,10 +608,16 @@ def render_ops_page() -> None:
 
 def main() -> None:
     st.sidebar.title("Litoral Macro")
-    st.sidebar.caption("Plataforma Quant Argentina — MVP")
+    st.sidebar.caption("Plataforma Quant Argentina")
+    manifest = load_published_manifest()
+    if is_cloud_mode():
+        exp_ts = manifest.get("exported_at_utc", "n/d")[:16].replace("T", " ")
+        st.sidebar.info(f"☁️ Modo lectura (snapshot {exp_ts} UTC)")
+
     page = st.sidebar.radio(
         "Módulos",
         [
+            "0. Tablero de Órdenes y Señales",
             "1. Carry Trade & Semáforo",
             "2. Curvas & Breakevens Live",
             "3. Pulso Sectorial & CAMMESA",
@@ -443,7 +625,9 @@ def main() -> None:
             "5. Centro de Barrido (0 Tokens)",
         ],
     )
-    if page.startswith("1."):
+    if page.startswith("0."):
+        render_signals_page()
+    elif page.startswith("1."):
         render_carry_page()
     elif page.startswith("2."):
         render_curves_page()

@@ -1,0 +1,73 @@
+{
+  "exported_at_utc": "2026-12-28T16:07:01.330336+00:00",
+  "quality_status": "YELLOW",
+  "total_bytes": 1187695,
+  "total_mb": 1.133,
+  "tables": {
+    "ar_business_calendar": {
+      "rows": 1976,
+      "bytes": 4538,
+      "file": "ar_business_calendar.parquet"
+    },
+    "bcra_daily": {
+      "rows": 2919,
+      "bytes": 63518,
+      "file": "bcra_daily.parquet"
+    },
+    "itcrm_daily": {
+      "rows": 2914,
+      "bytes": 49870,
+      "file": "itcrm_daily.parquet"
+    },
+    "rem_monthly": {
+      "rows": 7,
+      "bytes": 1832,
+      "file": "rem_monthly.parquet"
+    },
+    "fx_daily": {
+      "rows": 2919,
+      "bytes": 127261,
+      "file": "fx_daily.parquet"
+    },
+    "embi_daily": {
+      "rows": 2693,
+      "bytes": 10469,
+      "file": "embi_daily.parquet"
+    },
+    "fundamentals_monthly": {
+      "rows": 107,
+      "bytes": 4764,
+      "file": "fundamentals_monthly.parquet"
+    },
+    "market_bonds_daily": {
+      "rows": 20540,
+      "bytes": 330452,
+      "file": "market_bonds_daily.parquet"
+    },
+    "market_futures_daily": {
+      "rows": 1915,
+      "bytes": 30754,
+      "file": "market_futures_daily.parquet"
+    },
+    "market_equities_daily": {
+      "rows": 27970,
+      "bytes": 542498,
+      "file": "market_equities_daily.parquet"
+    },
+    "sectoral_monthly": {
+      "rows": 120,
+      "bytes": 14139,
+      "file": "sectoral_monthly.parquet"
+    },
+    "cammesa_demand_daily": {
+      "rows": 31,
+      "bytes": 2679,
+      "file": "cammesa_demand_daily.parquet"
+    },
+    "agent_extractions": {
+      "rows": 2,
+      "bytes": 4921,
+      "file": "agent_extractions.parquet"
+    }
+  }
+}

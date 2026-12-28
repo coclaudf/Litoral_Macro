@@ -22,6 +22,11 @@ data/logs/
 data/docs_cache/
 data/sipa_cache/
 
+# Snapshots Parquet portables para Streamlit Community Cloud / GitHub Actions
+!data/published/
+!data/published/*.parquet
+!data/published/manifest.json
+
 # Logs y OS
 *.log
 .DS_Store

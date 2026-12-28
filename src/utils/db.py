@@ -176,7 +176,43 @@ SCHEMA_DDL: List[str] = [
         updated_at TIMESTAMP
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS market_equities_daily (
+        fecha DATE,
+        symbol VARCHAR,
+        sector VARCHAR,
+        is_benchmark BOOLEAN,
+        open DOUBLE,
+        high DOUBLE,
+        low DOUBLE,
+        close DOUBLE,
+        adj_close DOUBLE,
+        volume DOUBLE,
+        fuente VARCHAR,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (fecha, symbol)
+    )
+    """,
 ]
+
+BASE_TABLES: List[str] = [
+    "ar_business_calendar",
+    "bcra_daily",
+    "itcrm_daily",
+    "rem_monthly",
+    "fx_daily",
+    "embi_daily",
+    "fundamentals_monthly",
+    "market_bonds_daily",
+    "market_futures_daily",
+    "market_equities_daily",
+    "sectoral_monthly",
+    "cammesa_demand_daily",
+    "agent_extractions",
+]
+
+DEFAULT_PUBLISHED_DIR = PROJECT_ROOT / "data" / "published"
+CLOUD_DB_PATH = Path("/tmp/litoral_macro.duckdb")
 
 MIGRATION_DDL: List[str] = [
     "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS tc_mep_implicito_al30 DOUBLE",
@@ -349,3 +385,122 @@ def upsert_df(
 def table_row_counts(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> dict[str, int]:
     """Devuelve el conteo de filas para cada tabla/vista indicada."""
     return {t: int(con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in tables}
+
+
+def export_snapshots_parquet(
+    con: duckdb.DuckDBPyConnection,
+    out_dir: Path = DEFAULT_PUBLISHED_DIR,
+    quality_status: str | None = None,
+) -> dict:
+    """Exporta todas las tablas base a Parquet comprimidos (ZSTD) + `manifest.json`."""
+    import json
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tables_meta: dict[str, dict] = {}
+    total_bytes = 0
+
+    for tbl in BASE_TABLES:
+        exists = con.execute(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='main' AND table_name=?",
+            [tbl],
+        ).fetchone()[0]
+        if not exists:
+            continue
+        cnt = int(con.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0])
+        dest = out_dir / f"{tbl}.parquet"
+        con.execute(f"COPY {tbl} TO '{dest.as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD)")
+        size_b = int(dest.stat().st_size)
+        total_bytes += size_b
+        tables_meta[tbl] = {"rows": cnt, "bytes": size_b, "file": dest.name}
+
+    manifest = {
+        "exported_at_utc": datetime.now(timezone.utc).isoformat(),
+        "quality_status": quality_status or "UNKNOWN",
+        "total_bytes": total_bytes,
+        "total_mb": round(total_bytes / (1024 * 1024), 3),
+        "tables": tables_meta,
+    }
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return manifest
+
+
+def load_published_manifest(published_dir: Path = DEFAULT_PUBLISHED_DIR) -> dict:
+    import json
+
+    mpath = Path(published_dir) / "manifest.json"
+    if not mpath.exists():
+        return {}
+    return json.loads(mpath.read_text(encoding="utf-8"))
+
+
+def hydrate_db_from_parquet(
+    con: duckdb.DuckDBPyConnection,
+    published_dir: Path = DEFAULT_PUBLISHED_DIR,
+) -> dict[str, int]:
+    """Hidrata las tablas base en DuckDB desde `data/published/*.parquet` sin llamadas a red."""
+    published_dir = Path(published_dir)
+    init_schema(con)
+    loaded: dict[str, int] = {}
+    for tbl in BASE_TABLES:
+        pq = published_dir / f"{tbl}.parquet"
+        if not pq.exists():
+            continue
+        con.execute(f"DELETE FROM {tbl}")
+        pq_path = pq.as_posix()
+        table_cols = [r[1] for r in con.execute(f"PRAGMA table_info('{tbl}')").fetchall()]
+        pq_cols = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{pq_path}')").fetchall()]
+        common_cols = [c for c in table_cols if c in pq_cols]
+        cols_sql = ", ".join(f'"{c}"' for c in common_cols)
+        con.execute(f"INSERT INTO {tbl} ({cols_sql}) SELECT {cols_sql} FROM read_parquet('{pq_path}')")
+        loaded[tbl] = int(con.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0])
+    return loaded
+
+
+def ensure_db_ready(
+    db_path: Path | None = None,
+    published_dir: Path = DEFAULT_PUBLISHED_DIR,
+    cloud_mode: bool = False,
+) -> Path:
+    """Garantiza una base DuckDB operativa con esquema y vistas listas.
+
+    - En modo local, si `data/litoral_macro.duckdb` existe y tiene `bcra_daily`, la usa directo.
+    - Si no existe (Streamlit Cloud o clone recién descargado) o `cloud_mode=True` y falta en `/tmp`,
+      crea la DB en una ruta escribible (`/tmp/litoral_macro.duckdb` en nube o `db_path` en local)
+      y la hidrata desde `data/published/*.parquet` sin requerir red.
+    """
+    target = Path(db_path) if db_path is not None else (CLOUD_DB_PATH if cloud_mode else DEFAULT_DB_PATH)
+    published_dir = Path(published_dir)
+
+    if target.exists() and target.stat().st_size > 0:
+        try:
+            con = duckdb.connect(str(target), read_only=True)
+            cnt = con.execute("SELECT COUNT(*) FROM bcra_daily").fetchone()[0]
+            eq_cnt = con.execute(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='main' AND table_name='market_equities_daily'"
+            ).fetchone()[0]
+            con.close()
+            if cnt > 0 and eq_cnt > 0:
+                return target
+        except Exception:
+            pass
+
+    # Intentar hidratar desde Parquet publicado si existe
+    if any(published_dir.glob("*.parquet")):
+        con = get_connection(target)
+        try:
+            hydrate_db_from_parquet(con, published_dir=published_dir)
+        finally:
+            con.close()
+        return target
+
+    # Si tampoco hay Parquets, crear esquema vacío en target
+    con = get_connection(target)
+    try:
+        init_schema(con)
+    finally:
+        con.close()
+    return target
+
