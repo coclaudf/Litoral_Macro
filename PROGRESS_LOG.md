@@ -1,0 +1,646 @@
+# PROGRESS_LOG — Litoral Macro (Auditoría Externa)
+
+> **Estado actual:** Checkpoint 4 completado (FINAL — Dashboard Streamlit + Operativización Local a 0 Tokens). Proyecto listo para auditoría final externa.
+> **Fecha:** 2026-12-28
+
+---
+
+## 0. Hallazgos Iniciales del Repositorio (Discrepancias Documentales)
+
+1. **`MASTER_PLAN.md` no existe con ese nombre:** el plan maestro en la raíz del repositorio es [`plan_maestro_plataforma_quant_argentina.md`](plan_maestro_plataforma_quant_argentina.md).
+2. **`data_scripts/CONTEXTO_Y_ARQUITECTURA.md` y 3 archivos complementarios incorporados posteriormente (commit `af42b69`):** inicialmente no estaban presentes, pero fueron subidos por el usuario (`CONTEXTO_Y_ARQUITECTURA.md`, `SPEC_REGULADOS_TARIFAS.md`, `app_hub.py`, `consolidator.py`) y leídos completos. Se verificó **100% de consistencia** con los adaptadores construidos en `src/ingestion/`: `RIN_Neta_Tesoro` como serie canónica de reservas netas, factor de rebase ITCRM `1.2089054`, `reservas_usd` con escala `× 1e6`, `brecha_ccl = (tc_ccl / tc_oficial) - 1`, `embi_riesgo_pais`, `resultado_primario_mecon` (Cuenta AIF fila `XIV)` columna `TOTAL`), y desacople estricto sin modificar `data_scripts/`.
+3. **Integridad de `data_scripts/`:** **0 archivos fuente (`.py`, `.csv`, `.xlsx`) modificados.** Al importar módulos desde `.venv`, Python 3.12 regeneró archivos `__pycache__/*.pyc` previamente versionados en el repo (restaurados antes del `git pull` y no se tocaron fuentes).
+
+---
+
+## 1. Inventario de Reutilización (`data_scripts/` → `src/`)
+
+| Módulo en `data_scripts/` | Granularidad nativa | Estado en Fase 0–1 | Cómo se reutilizó / destino |
+| :--- | :--- | :--- | :--- |
+| `bcra_monetarias/` | Diaria (API) / exporta mensual | **Adaptado a diario** | `src/ingestion/bcra_adapter.py` importa `fetch_bcra_variable` y valida IDs contra `BCRA_VARIABLES` (IDs `1`, `15`, `5`, `7`). |
+| `bcra_itcrm_rem/` | Diaria en hoja Excel / exporta mensual | **Adaptado a diario** | `src/ingestion/itcrm_rem_adapter.py` importa `_download_cached`, `build_rem_latest_table`, `URL_ITCRM`, `CACHE_DIR`, `DEFAULT_TCR_REBASE_FACTOR`. Parsea la hoja completa `"ITCRM y bilaterales"` desde `2019-01-01` (el script original solo leía las últimas 90 filas para MTD). |
+| `ccl_brecha/` | Diaria (`ccl_diario.csv`) + mensual | **Adaptado a diario** | `src/ingestion/ccl_mep_adapter.py` reutiliza `fetch_ccl`, `_parse_ar_float` y `HTTP_HEADERS`, y añade conector MEP + brechas/canje diarios contra `bcra_daily.tc_oficial_a3500`. |
+| `embi_riesgo_pais/` | Diaria (`embi_argentina_diario.csv`) + mensual | **Adaptado a diario** | `src/ingestion/embi_adapter.py` reutiliza `fetch_argentinadatos_full` y `fetch_ambito_range`. |
+| `rin_bcra/` | Mensual (cierre balance semanal) | **Reutilizado tal cual (contexto)** | `src/ingestion/fundamentals_adapter.py` reutiliza `load_existing_series` sobre `rin_bcra_mensual_2004_2026.csv` agregando `fecha_disponible_rin` anti *look-ahead bias*. |
+| `resultado_primario_mecon/` | Mensual (Cuenta AIF Base Caja) | **Reutilizado tal cual (contexto)** | `src/ingestion/fundamentals_adapter.py` reutiliza `load_existing_series` sobre `resultado_primario_mecon_2004_2026.csv` agregando `fecha_disponible_fiscal` anti *look-ahead bias*. |
+| `bcra_credito_depositos/` | Mensual (IDs 117, 125, 108) | Reservado (Fase 3) | Auditado. Disponible para módulo sectorial. |
+| `indec_emae_ipi/` | Mensual (EMAE desestac. + IPI) | Reservado (Fase 3) | Auditado. Disponible para módulo sectorial. |
+| `sipa_empleo/` | Mensual (sin README.md) | Reservado (Fase 3) | Auditado (`build_sipa.py`, `app_sipa.py`, `cache/datos_gob_sipa_backfill.json`). |
+| `datos_gob_ar/` | Mensual (RIPTE + M2 privado ref.) | No requerido en Fase 1 | Auditado. |
+| `finanzas_deuda/` | Mensual (Deuda Bruta Adm. Central) | No requerido en Fase 1 | Auditado. |
+| `indec_api/` | Mensual/Trimestral (requiere `INDEC_API_KEY`) | No requerido en Fase 1 | Auditado. |
+| `indec_eph_desempleo/` | Trimestral (EPH desempleo) | No requerido en Fase 1 | Auditado. |
+| `indec_pib/` | Trimestral (PIB INDEC) | No requerido en Fase 1 | Auditado. |
+| `indec_tot/` | Mensual/Trimestral (TOT ICA) | No requerido en Fase 1 | Auditado. |
+
+> **Archivos de orquestación y especificación en la raíz de `data_scripts/` (commit `af42b69`, intactos):**
+> - `CONTEXTO_Y_ARQUITECTURA.md`: documento maestro de arquitectura y reglas de negocio de `data_scripts/` (leído y alineado con `src/ingestion/`).
+> - `consolidator.py` y `app_hub.py`: consolidador y lanzador Streamlit mensual heredados de `pampa-macrolab` (no sobreescriben `data/Base_de_datos.csv`; se preservan sin cambios).
+> - `SPEC_REGULADOS_TARIFAS.md`: especificación futura para un scraper híbrido de tarifas / `IPC Regulados` (combustibles Res. 1104/314, ENReGE, Boletín Oficial, Subte CABA, prepagas); queda fuera del alcance de Fase 0–1.
+
+### Código Nuevo Desarrollado (`src/`, `tests/`, config)
+- **Configuración e infraestructura (Fase 0):** `.gitignore`, `pyproject.toml` (Python 3.12 en `.venv`), estructura `src/{ingestion,models,agents,utils}/`, `app/`, `data/`, `tests/`.
+- **Utilidades (Fase 0):**
+  - `src/utils/calendar.py` — calendario financiero argentino (días hábiles y feriados vía ArgentinaDatos con caché `data/holidays_ar_cache.json` y fallback mínimo de feriados inamovibles nacionales).
+  - `src/utils/db.py` — conexión, esquema DDL idempotente en DuckDB (`data/litoral_macro.duckdb`), helper `upsert_df` transaccional y vista `v_macro_daily` con *as-of join* anti *look-ahead bias*.
+- **Ingesta nueva (Fase 1):**
+  - `src/ingestion/bcra_adapter.py` — suma **CER** (ID 30), **TAMAR TNA/TEA** (IDs 44, 45) y **Tasa de Política Monetaria TNA/TEA** (IDs 160, 161) desde BCRA v4.0.
+  - `src/ingestion/ccl_mep_adapter.py` — suma conector diario de **Dólar MEP** (Ámbito / ArgentinaDatos) y cálculo de `brecha_ccl`, `brecha_mep` y `canje_ccl_mep`.
+  - `src/ingestion/market_bonds_futures.py` — conector público para **bonos soberanos USD**, **Boncer (CER)**, **Lecaps/Boncaps**, **Dollar-Linked** (`data912.com`), sonda de validación contra BYMA Open Data (`POST`), snapshot público de **dólar futuro** (Ámbito) y **proxies diarios de devaluación implícita** (`is_proxy=True`) derivados de `bcra_daily`.
+  - `src/ingestion/run_phase1.py` — orquestador idempotente completo de Fase 1.
+- **Tests:** `tests/test_smoke.py`, `tests/test_calendar.py`, `tests/test_ingestion_integrity.py`.
+
+---
+
+## 2. Decisiones Técnicas y Esquema de Base de Datos (`data/litoral_macro.duckdb`)
+
+- **Motor local:** DuckDB `2.0.1` (`data/litoral_macro.duckdb`, excluido de git vía `.gitignore`).
+- **Estrategia de idempotencia:** `upsert_df(con, table_name, df, pk_cols)` ejecuta `DELETE ... USING` + `INSERT` dentro de una transacción para garantizar cero duplicados ante re-ejecuciones.
+- **Calendario financiero:** ArgentinaDatos `/v1/feriados/{year}` (2021–2026) con caché local; para años sin respuesta (2019–2020 dieron HTTP 404) aplica fallback de los 9 feriados nacionales inamovibles fijos (sin inventar trasladables ni puentes).
+- **Manejo de rezago de publicación (anti *look-ahead bias*):**
+  - `fecha_disponible_rin = max(fecha_corte_balance + 7 días, primer día del mes siguiente a fecha_ym)`. *(Nota: en diciembre de 2018, 2019, 2020, 2021 y 2023 el corte del balance semanal del BCRA fue el 23/12; aplicando la cota del primer día del mes siguiente se garantiza que ninguna observación mensual `YYYY-MM` sea visible dentro del mismo mes `YYYY-MM`.)*
+  - `fecha_disponible_fiscal = día 20 del mes siguiente` (rezago habitual de la Cuenta AIF MECON).
+  - La vista `v_macro_daily` une `fundamentals_monthly` con `LATERAL ... WHERE fecha_disponible <= d.fecha ORDER BY fecha_disponible DESC LIMIT 1`.
+- **Tablas y vista creadas:**
+  - `bcra_daily` (PK: `fecha`) — `reservas_brutas_usd`, `base_monetaria_miles_ars`, `tc_oficial_a3500`, `tasa_badlar_tna`, `cer`, `tamar_tna`, `tamar_tea`, `tasa_pol_mon_tna`, `tasa_pol_mon_tea`, `updated_at`.
+  - `itcrm_daily` (PK: `fecha`) — `itcrm_base_2015`, `tcr_base_datos`, `is_mtd`, `updated_at`.
+  - `rem_monthly` (PK: `fuente_rem`, `fecha_ym`) — `referencia`, `rem_ipc_mediana_m`, `rem_ipc_promedio_m`, `desvio`, `updated_at`.
+  - `fx_daily` (PK: `fecha`) — `tc_ccl`, `fuente_ccl`, `tc_mep`, `fuente_mep`, `tc_oficial_a3500`, `brecha_ccl`, `brecha_mep`, `canje_ccl_mep`, `updated_at`.
+  - `embi_daily` (PK: `fecha`) — `embi_pbs`, `fuente`, `updated_at`.
+  - `fundamentals_monthly` (PK: `fecha_ym`) — `rin_liquidez_bcra_musd`, `rin_neta_tesoro_musd`, `rin_neta_tesoro_sin_bopreal_musd`, `fecha_corte_rin`, `fecha_disponible_rin`, `resultado_primario_mm_ars`, `fecha_disponible_fiscal`, `updated_at`.
+  - `market_bonds_daily` (PK: `fecha`, `symbol`) — `segment`, `currency`, `open`, `high`, `low`, `close`, `volume`, `bid`, `ask`, `fuente`, `updated_at`.
+  - `market_futures_daily` (PK: `fecha`, `contract`) — `price`, `tc_spot_ref`, `implied_deval_pct`, `is_proxy`, `fuente`, `updated_at`.
+  - Vista `v_macro_daily` — consolidación diaria con *as-of join* de fundamentos mensuales.
+
+---
+
+## 3. Fuentes de Datos y Endpoints Verificados (Sin Mocks)
+
+| Fuente / Variable | Endpoint exacto | Estado | Notas / Fallback aplicado |
+| :--- | :--- | :--- | :--- |
+| BCRA v4.0 Catálogo y Series | `https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias/{id}` (`1, 5, 7, 15, 30, 44, 45, 160, 161`) | **OK (HTTP 200)** | SSL con `verify=False` (igual que `data_scripts/`). |
+| BCRA ITCRM | `https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/itcrm-serie.xlsx` | **OK (HTTP 200 + caché)** | Se parsea hoja diaria completa `"ITCRM y bilaterales"`. |
+| BCRA REM | `relevamiento-expectativas-mercado-tablas-2026-11.xlsx` (vía caché local de `bcra_itcrm_rem`) | **OK (caché validada)** | 7 horizontes mensuales (`2026-11` a `2027-05`). |
+| Feriados AR | `https://api.argentinadatos.com/v1/feriados/{year}` | **PARCIAL** | **OK** para 2021–2026 (incluye `2026-07-10` puente turístico). **HTTP 404** para `2019` y `2020` → fallback inamovibles fijos. |
+| Dólar CCL (primaria) | `https://mercados.ambito.com/dolarrava/cl/historico-general/2019-01-01/2026-12-28` | **FALLÓ (HTTP 500)** | Error 500 en rango largo 2019–2026 (en prueba de rango corto `2026-12-01/2026-12-28` sí respondió HTTP 200). Se activó fallback automático. |
+| Dólar CCL (fallback) | `https://api.argentinadatos.com/v1/cotizaciones/dolares/contadoconliqui` | **OK (HTTP 200)** | 2.918 filas diarias (`2019-01-01`..`2026-12-27`). |
+| Dólar MEP (primaria) | `https://mercados.ambito.com/dolarrava/mep/historico-general/2019-01-01/2026-12-28` | **FALLÓ (HTTP 500)** | Error 500 en rango largo 2019–2026. Se activó fallback automático. |
+| Dólar MEP (fallback) | `https://api.argentinadatos.com/v1/cotizaciones/dolares/bolsa` | **OK (HTTP 200)** | 2.918 filas diarias (`2019-01-01`..`2026-12-27`). **Ver anomalía en Sección 5.** |
+| EMBI+ Riesgo País | `https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais` + Ámbito rango corto | **OK (HTTP 200)** | 2.693 filas diarias (`2019-01-01`..`2026-12-25`). |
+| Bonos Live | `https://data912.com/live/arg_bonds` | **OK (HTTP 200)** | 48 instrumentos clasificados (soberanos USD, Boncer, Boncaps). |
+| Letras Live | `https://data912.com/live/arg_notes` | **OK (HTTP 200)** | 14 instrumentos clasificados (Lecaps y Dollar-Linked). |
+| Bonos Histórico | `https://data912.com/historical/bonds/{SYMBOL}` | **PARCIAL** | **OK (15 tickers):** `AL30 (1286)`, `AL30D (1281)`, `GD30 (1285)`, `GD30D (1280)`, `AL35 (1286)`, `AL35D (1281)`, `GD35 (1285)`, `GD35D (1279)`, `AE38D (1280)`, `GD38D (1262)`, `AL41D (1280)`, `GD41D (1269)`, `TX28 (1270)`, `DICP (1944)`, `PARP (1910)`. **Vacío (8 tickers):** `TX31`, `TZX27`, `TZX28`, `TZXD7`, `T15E7`, `T30A7`, `T31Y7`, `T30J7` (presentes igual en snapshot live). |
+| Letras Histórico | `https://data912.com/historical/notes/{SYMBOL}` | **FALLÓ (HTTP 404)** | Endpoint inexistente para notas (probado con `BAS27`). Se usa snapshot live `arg_notes`. |
+| BYMA Open Data | `https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free/public-bonds` (`POST`) | **OK (HTTP 200)** | `GET` devuelve HTTP 405; `POST` con JSON devuelve 189 bonos. Solo sonda de disponibilidad en Fase 1. |
+| Dólar Futuro Ámbito | `https://mercados.ambito.com/dolarfuturo/variacion` | **OK (HTTP 200, parcial)** | Devuelve 1 cotización headline (`AMBITO_DOLAR_FUTURO_REF`: `1629.5` vs A3500 `1629.9277`), no la curva por vencimiento. |
+| Matba Rofex / A3 API | API autenticada (Primary) | **NO ACCESIBLE sin credenciales** | Se agregaron proxies diarios etiquetados `is_proxy=True` (`PROXY_A3500_20D_ANUAL` y `PROXY_TAMAR_PARITY_30D`) usando solo datos reales de `bcra_daily`. |
+
+---
+
+## 4. Cobertura Real en DuckDB y Salida de `pytest`
+
+### Resumen de Tablas
+| Tabla / Vista | Filas | Cobertura temporal |
+| :--- | ---: | :--- |
+| `bcra_daily` | 2.919 | `2019-01-01` → `2026-12-28` (`cer` 2.919; `reservas_brutas_usd` 1.932; `base_monetaria_miles_ars` 1.932; `tc_oficial_a3500` 1.934; `tasa_badlar_tna` 1.933; `tamar_tna/tea` 535 desde `2024-10-01`; `tasa_pol_mon_tna` 1.583 hasta `2025-07-10`; `tasa_pol_mon_tea` 1.325 hasta `2025-07-10`) |
+| `itcrm_daily` | 2.914 | `2019-01-01` → `2026-12-23` |
+| `rem_monthly` | 7 | `2026-11` → `2027-05` (fuente: `relevamiento-expectativas-mercado-tablas-2026-11.xlsx`) |
+| `fx_daily` | 2.918 | `2019-01-01` → `2026-12-27` |
+| `embi_daily` | 2.693 | `2019-01-01` → `2026-12-25` |
+| `fundamentals_monthly` | 107 | `2018-01` → `2026-11` (RIN y Resultado Primario con fechas de disponibilidad) |
+| `market_bonds_daily` | 20.540 | `soberano_usd` (20 tickers, 15.374 filas); `boncer` (24 tickers, 5.148 filas); `lecap_boncap` (11 tickers, 11 filas live); `dollar_linked` (7 tickers, 7 filas live) |
+| `market_futures_daily` | 3.848 | `AMBITO_DOLAR_FUTURO_REF` (1 fila `is_proxy=False`), `PROXY_A3500_20D_ANUAL` (1.914 filas `is_proxy=True`), `PROXY_TAMAR_PARITY_30D` (1.933 filas `is_proxy=True`) |
+| `v_macro_daily` | 2.919 | Vista consolidada sin *look-ahead bias* |
+
+### Salida real de `.venv/bin/pytest -v`
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 27 items
+
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [  3%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [  7%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 11%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 14%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 18%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 22%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 25%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 29%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 33%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 37%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 40%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 44%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 48%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 51%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 55%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 59%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 62%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 66%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 70%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 74%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 77%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 81%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 85%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 88%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 92%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 96%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
+
+============================== 27 passed in 1.63s ==============================
+```
+
+*(Nota: la primera corrida de pytest detectó 2 fallos que fueron corregidos antes de cerrar el Checkpoint: (1) `test_fixed_fallback_without_network` leía la caché viva con el puente turístico oficial `2026-07-10`, por lo que se aisló con `tmp_path`; (2) `rin_bcra` tiene fecha de corte `YYYY-12-23` en diciembres, por lo que `_rin_available_date` se ajustó a `max(fecha_corte + 7d, primer día del mes siguiente)`.)*
+
+---
+
+## 5. Riesgos, Bloqueos y Supuestos Financieros para Validación Humana
+
+1. **Anomalía real detectada en ArgentinaDatos MEP (`2026-12-24`..`2026-12-26`):** `tc_mep = 1928.80` (vs `1663.10` el `2026-12-23` y `1664.79` el `2026-12-27`), generando `canje_ccl_mep = -9.2%`. No se eliminó ni alteró el dato crudo. **Recomendación para Fase 2:** validar/corregir MEP contra el implícito de `AL30/AL30D` (`data912.com`) o consultar Ámbito en ventanas cortas (por año o trimestre) donde no devuelve HTTP 500.
+2. **Curva de futuros Matba Rofex / A3:** sin credenciales de bróker solo hay 1 cotización pública de Ámbito (`AMBITO_DOLAR_FUTURO_REF`). Los proxies `PROXY_A3500_20D_ANUAL` y `PROXY_TAMAR_PARITY_30D` permiten continuar pruebas técnicas, pero el auditor debe confirmar si acepta estos proxies para el Monitor de Carry en Fase 2 o si proveerá CSV/API de Rofex.
+3. **Tasa de Política Monetaria BCRA (`IDs 160 y 161`):** la serie oficial en v4.0 deja de informar el `2025-07-10`. En su lugar, **TAMAR (`IDs 44/45`)** está activa desde `2024-10-01` hasta `2026-12-23` y **BADLAR (`ID 7`)** desde `2019-01-02` hasta `2026-12-23`.
+4. **Histórico de Lecaps/Boncaps y Boncer nuevos (`TZX*`, `T15E7`, `S*`):** `data912.com/historical/bonds/` devuelve vacío para las emisiones nuevas y `/historical/notes/` devuelve 404. Las curvas completas existen en snapshot diario live (`live/arg_bonds` y `live/arg_notes`), por lo que el histórico se irá acumulando a partir de la ejecución diaria (`run_phase1.py`).
+5. **Rezagos supuestos en `fundamentals_monthly`:** `fecha_disponible_rin = max(fecha_corte + 7d, 1° del mes siguiente)` y `fecha_disponible_fiscal = día 20 del mes siguiente`. Validar si coinciden con el criterio conservador deseado para el backtesting de Fase 2.
+6. ~~**Archivos ausentes (`CONTEXTO_Y_ARQUITECTURA.md`):**~~ **Resuelto** en commit `af42b69` (incorporados `CONTEXTO_Y_ARQUITECTURA.md`, `SPEC_REGULADOS_TARIFAS.md`, `app_hub.py` y `consolidator.py`).
+
+---
+
+## 6. Checkpoint 2 — Ajustes de Higiene (Post-Auditoría CP1) + Fase 2 (Motores Cuantitativos)
+
+> **Reglas verificadas:** `data_scripts/` intacto (0 cambios en archivos fuente). Sin pantallas Streamlit ni avance a Fase 3. Sin datos simulados (mocks).
+
+### 6.1. Ajustes de Higiene Aplicados sobre Fase 1
+1. **Calendario hábil para modelado (`v_macro_business_days`):**
+   - Tabla `ar_business_calendar` poblada con `ar_business_days_range('2019-01-01', '2026-12-28')` → **1.976 ruedas hábiles**.
+   - Vista `v_macro_business_days` = `v_macro_daily INNER JOIN ar_business_calendar` (**1.976 filas**, 0 fines de semana y 0 feriados nacionales argentinos).
+2. **Corrección MEP / Ámbito en ventanas anuales + `tc_mep_clean`:**
+   - `src/ingestion/ccl_mep_adapter.py` ahora consulta Ámbito CCL y MEP en ventanas anuales (`YYYY-01-01..YYYY-12-31`). Resultado real: **Ámbito cubrió 2.013 filas CCL y 1.719 filas MEP** (solo el año `2025` devolvió HTTP 500 en Ámbito y se completó automáticamente con ArgentinaDatos; `2019` MEP tuvo solo 1 fila en Ámbito y se completó con ArgentinaDatos).
+   - Se preservó `tc_mep` crudo y se creó `tc_mep_clean` + `mep_quality_flag` validado contra `AL30/AL30D` implícito con **guarda de sanidad** (`|al30_mep / tc_ccl - 1| <= 15%`), evitando dos glitches reales descubiertos en el histórico de `data912.com` (`2021-11-04`: `0.179167` y `2023-08-03`: `371.6446`). Umbral de reemplazo `al30_tol = 8%`, `ccl_outlier_tol = 25%` (preserva salto real PASO `2019-08-12`).
+   - Resultado en `fx_daily` (**2.919 filas**): solo **2 filas** marcadas `!= OK`:
+     - `2026-12-26`: `tc_mep = 1928.80` (crudo preservado) → `tc_mep_clean = 1664.7866` (`OUTLIER_REPLACED_AL30`).
+     - `2026-12-28`: `tc_mep = NaN` → `tc_mep_clean = 1661.2053` (`MISSING_FILLED_AL30`).
+3. **Rezago RIN:** `fecha_disponible_rin = max(fecha_corte_rin + 10 días, primer día del mes siguiente)` en `src/ingestion/fundamentals_adapter.py`.
+4. **Proxies de futuros:** `PROXY_TAMAR_PARITY_30D` eliminado de DuckDB y del código para evitar tautología. Se renombró el indicador backward-looking a `crawl_realizado_20d_anual` (`1.914` filas, `is_proxy=True`, `fuente='proxy_bcra_a3500'`). Se agregó el cargador opcional `load_manual_rofex_csv()` para `data/manual_rofex.csv` (`fecha,contract,price`).
+5. **Orden de ingesta en `run_phase1.py`:** `ar_business_calendar` → `bcra_daily` → `itcrm/rem` → `market_bonds_futures` → `fx_daily` (para disponer de `AL30/AL30D` en la misma corrida) → `embi_daily` → `fundamentals_monthly`.
+
+### 6.2. Tabla Explícita de Unidades y Escalas (Verificación Pre-Modelado)
+
+| Variable / Columna | Tabla / Origen | Unidad / Escala exacta | Conversión en `src/models/` |
+| :--- | :--- | :--- | :--- |
+| `tasa_badlar_tna`, `tamar_tna`, `tamar_tea` | `bcra_daily` (IDs `7, 44, 45`) | **% TNA / % TEA** (ej. `24.625` = 24,625%) | Dividir por `100.0` |
+| `cer` | `bcra_daily` (ID `30`) | Índice (`base 2.2.02 = 1`, ej. `895.4218`) | Ratio `CER_settle / CER_base` (sin dividir por 100) |
+| `itcrm_base_2015` | `itcrm_daily` | Índice (`base 17-12-15 = 100`, ej. `81.96`) | Ratio `(itcrm / media_expansiva) - 1` |
+| `brecha_ccl`, `brecha_mep_clean`, `canje_ccl_mep_clean` | `fx_daily` | **Decimal** (ej. `0.075` = 7,5%) | Directo (multiplicar por `100` solo para display) |
+| `rem_ipc_mediana_m`, `rem_ipc_promedio_m` | `rem_monthly` | **% mensual** (ej. `1.80` = 1,80% m/m) | Dividir por `100.0` al comparar vs `breakeven_mensual` |
+| `rin_neta_tesoro_musd` | `fundamentals_monthly` | **Millones de USD** (MM USD) | Directo |
+| `resultado_primario_mm_ars` | `fundamentals_monthly` | **Millones de ARS** (MM ARS) | Directo |
+| `close` (soberanos USD / Boncer / Lecaps / Boncaps) | `market_bonds_daily` (`data912`) | **Por cada 100 VN originales** (USD para `*D`, ARS resto) | Directo contra flujos por 100 VN |
+| Salidas de `bonds_curves.py` (`tir`, `tir_real`, `tna`, `tea`, `tem`, `paridad`, `breakeven_*`) | `src/models/bonds_curves.py` | **Decimal** (`mod_duration` en años, `spread_bps` en bps) | — |
+
+### 6.3. Motor de Valuación y Curvas Live (`src/models/bonds_curves.py`)
+
+- **Valuación:** `valuation_date = 2026-12-28`, liquidación estándar `T+1` hábil → `settlement_date = 2026-12-29`. `missing_symbols = []` (los 23 instrumentos objetivo valuados desde `market_bonds_daily` sin necesidad de fallback BYMA).
+- **Supuestos y fórmulas:**
+  - *Soberanos USD (canje 2020):* flujos exactos por 100 VN originales con cupones semestrales step-up (9-ene y 9-jul, devengado 30/360) y amortizaciones contractuales (`AL30/GD30` VN residual = `64.0`; `AL35/GD35`, `AE38/GD38`, `AL41/GD41` VN residual = `100.0`). YTM semestral compuesta `(1 + y/2)^(-2*t)` con `t = days/365.0`; `ModDur = MacDur / (1 + y/2)`; `Paridad = P_sucio / (VN_res + IC)`.
+  - *LECAPs / BONCAPs:* ACT/365 bullet sobre `pago_final` por 100 VN verificado de mercado: `TNA = (VF/P - 1)*(365/d)`, `TEA = (VF/P)^(365/d) - 1`, `TEM = (VF/P)^(30/d) - 1`, `ModDur = (d/365)/(1+TEA)`.
+  - *BONCER:* `CER_base = CER(emisión - 10 días hábiles)`, `CER_settle = CER(settlement - 10 días hábiles)`. Flujos deflactados en términos reales; TIR real en TEA anual `(1 + r)^(-t)`.
+    - `TZXM7` (emisión `2024-05-17`, vto `2027-03-31`, cero cupón)
+    - `TZX27` (emisión `2024-02-01`, vto `2027-06-30`, cero cupón)
+    - `TZXD7` (emisión `2024-03-15`, vto `2027-12-15`, cero cupón)
+    - `TZX28` (emisión `2024-02-01`, vto `2028-06-30`, cero cupón)
+    - `TX28` (emisión `2020-09-04`, vto `2028-11-09`, cupón `2.25%` semestral 9-may/9-nov, 10 amort. de 10% desde `2024-05-09`; VN residual = `40.0`).
+  - *Inflación Breakeven:* `(1 + TEA_nominal_interp) / (1 + TIR_real) - 1` anual, convertido a mensual `(1 + BE_anual)^(1/12) - 1`.
+
+#### Soberanos USD (`2026-12-28`, `T+1 = 2026-12-29`)
+| Ticker | Ley | Precio (USD) | VN Res. | IC | Paridad | TIR | Mod. Dur. |
+| :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `AL30D` | ARG | 53.10 | 64.0 | 0.2267 | 82.68% | **13.23%** | 1.51 |
+| `GD30D` | NY | 55.02 | 64.0 | 0.2267 | 85.67% | **10.91%** | 1.55 |
+| `AL35D` | ARG | 68.99 | 100.0 | 1.9479 | 67.67% | **12.72%** | 4.71 |
+| `GD35D` | NY | 72.40 | 100.0 | 1.9479 | 71.02% | **11.70%** | 4.78 |
+| `AE38D` | ARG | 71.58 | 100.0 | 2.3611 | 69.93% | **13.50%** | 3.77 |
+| `GD38D` | NY | 77.44 | 100.0 | 2.3611 | 75.65% | **11.46%** | 3.97 |
+| `AL41D` | ARG | 65.19 | 100.0 | 1.6528 | 64.13% | **12.30%** | 4.98 |
+| `GD41D` | NY | 68.61 | 100.0 | 1.6528 | 67.49% | **11.29%** | 5.13 |
+
+#### Spreads de Legislación (`AL - GD`)
+| Par | TIR AL | TIR GD | Spread (bps) | Ratio GD/AL |
+| :--- | ---: | ---: | ---: | ---: |
+| `AL30D/GD30D` | 13.23% | 10.91% | **+232.61** | 1.0362 |
+| `AL35D/GD35D` | 12.72% | 11.70% | **+101.72** | 1.0494 |
+| `AE38D/GD38D` | 13.50% | 11.46% | **+203.23** | 1.0819 |
+| `AL41D/GD41D` | 12.30% | 11.29% | **+101.09** | 1.0525 |
+
+#### LECAPs y BONCAPs (`2026-12-28`, `T+1 = 2026-12-29`)
+| Ticker | Vto. | Días | Precio | Pago Final | TNA | TEA | TEM | Mod. Dur. |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `T15E7` | `2027-01-15` | 17 | 159.270 | 161.10 | 24.67% | 27.80% | 2.04% | 0.0364 |
+| `S29E7` | `2027-01-29` | 31 | 109.380 | 111.68 | 24.76% | 27.76% | 2.03% | 0.0665 |
+| `S16F7` | `2027-02-16` | 49 | 102.206 | 105.67 | 25.25% | 28.18% | 2.06% | 0.1047 |
+| `S26F7` | `2027-02-26` | 59 | 104.100 | 108.37 | 25.38% | 28.23% | 2.07% | 0.1261 |
+| `S16A7` | `2027-04-16` | 108 | 101.893 | 109.86 | 26.43% | 28.97% | 2.11% | 0.2294 |
+| `T30A7` | `2027-04-30` | 122 | 144.400 | 157.34 | 26.81% | 29.27% | 2.13% | 0.2586 |
+| `T31Y7` | `2027-05-31` | 153 | 135.938 | 151.56 | 27.42% | 29.63% | 2.16% | 0.3234 |
+| `T30J7` | `2027-06-30` | 183 | 136.756 | 156.04 | 28.13% | 30.10% | 2.19% | 0.3854 |
+| `S16L7` | `2027-07-16` | 199 | 103.525 | 120.44 | 29.97% | 31.99% | 2.31% | 0.4131 |
+| `S31G7` | `2027-08-31` | 245 | 102.950 | 124.49 | 31.17% | 32.72% | 2.35% | 0.5058 |
+
+#### BONCER (`CER_settle = 889.203335`)
+| Ticker | Vto. | Días | Precio | CER Base | Paridad | TIR Real | Mod. Dur. |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `TZXM7` | `2027-03-31` | 92 | 242.10 | 357.5665 | 97.35% | **11.23%** | 0.2266 |
+| `TZX27` | `2027-06-30` | 183 | 432.05 | 200.3880 | 97.37% | **5.47%** | 0.4754 |
+| `TZXD7` | `2027-12-15` | 351 | 297.90 | 271.0476 | 90.81% | **10.55%** | 0.8699 |
+| `TZX28` | `2028-06-30` | 549 | 374.40 | 200.3880 | 84.37% | **11.96%** | 1.3434 |
+| `TX28` | `2028-11-09` | 681 | 1449.00 | 22.5440 | 91.56% | **10.92%** | 0.9673 |
+
+#### Inflación Breakeven vs. REM (`REM mediana prom. 2026-12..2027-05 = 1.76% m/m`)
+| Boncer | Días | TIR Real | Par Nominal | TEA Interp. | BE Anual | BE Mensual | Diff vs REM (pp) |
+| :--- | ---: | ---: | :--- | ---: | ---: | ---: | ---: |
+| `TZXM7` | 92 | 11.23% | `S16A7` (108d) | 28.73% | 15.74% | **1.23%** | -0.53 pp |
+| `TZX27` | 183 | 5.47% | `T30J7` (183d) | 30.10% | 23.35% | **1.76%** | +0.01 pp |
+
+### 6.4. Monitor de Carry Trade y Backtesting 2019–2026 (`src/models/carry_engine.py`)
+
+- **Empalme benchmark ARS:** `BADLAR` (`2019-01` → `2024-09-30`) + `TAMAR` (`2024-10-01` → actualidad). Devengamiento strictly causal ACT/365 sobre `tna_{t-1}`.
+- **Score de Riesgo (0–100, causal al cierre de `t`):** Tasa real ex-post (20%), desvío ITCRM vs media expansiva (25%), nivel+variación 20d de brecha CCL (20%), nivel+tendencia 60d de RIN (20%, con `fecha_disponible_rin <= fecha`), Resultado Primario fiscal (15%, con `fecha_disponible_fiscal <= fecha`). Semáforo: `VERDE < 40`, `AMARILLO 40–65`, `ROJO >= 65`.
+- **Regla de backtest con histéresis:** decisión en `t-1` para el retorno `t-1 → t`. Sale a USD si `score >= 65`, reingresa a ARS si `score < 55`. **Costo transaccional explícito:** `0.5%` ida/vuelta (`0.25%` por switch).
+- **Señal actual (`2026-12-28`, última TAMAR `2026-12-23`: `24.625% TNA`):** **`VERDE` (`score = 34.03`)** — `real_rate=37.24`, `itcrm=87.15` *(principal alerta)*, `brecha=0.00`, `rin=23.97`, `fiscal=0.00`.
+
+#### Resultados Realizados *Always-In Carry* (`2019-01-01` → `2026-12-28`, 1.976 ruedas)
+| FX | Ret. Acum. | CAGR | Vol. Anual | Sharpe | Max DD | Worst 20d | Worst 60d | % Pos 20d | % Pos 60d | % Pos 90d |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `tc_ccl` | -4.10% | -0.53% | 29.70% | 0.13 | -68.62% | -27.90% | -38.13% | 55.4% | 52.7% | 54.9% |
+| `tc_mep_clean` | +1.54% | +0.19% | 26.34% | 0.14 | -62.34% | -27.29% | -33.95% | 55.1% | 49.6% | 52.2% |
+| `tc_oficial_a3500` | +3.80% | +0.48% | 24.05% | 0.19 | -54.02% | -51.39% | -44.16% | 62.2% | 57.8% | 58.1% |
+
+#### Backtest: *Always-In* vs *Regla Semáforo (neta de 0.5% ida/vuelta)*
+| FX | Período | Estrategia | Ret. Acum. | CAGR | Vol. Anual | Sharpe | Max DD | Switches | Costos | % ARS |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **MEP clean** | Full `2019–2026` | Always-In | +1.54% | +0.19% | 26.34% | 0.14 | -62.34% | — | — | 100.0% |
+| **MEP clean** | Full `2019–2026` | **Semáforo (neto)** | **+11.58%** | **+1.41%** | **22.48%** | **0.18** | **-58.79%** | 10 | 2.50% | 80.5% |
+| **MEP clean** | IS `2019–2022` | Always-In | -39.71% | -11.97% | 27.20% | -0.33 | -60.83% | — | — | 100.0% |
+| **MEP clean** | IS `2019–2022` | Semáforo (neto) | -41.57% | -12.66% | 24.14% | -0.44 | -58.79% | 4 | 1.00% | 82.5% |
+| **MEP clean** | **OOS `2023–2026`** | Always-In | +68.11% | +14.35% | 25.42% | 0.66 | -30.20% | — | — | 100.0% |
+| **MEP clean** | **OOS `2023–2026`** | **Semáforo (neto)** | **+90.60%** | **+18.12%** | **20.61%** | **0.91** | **-24.33%** | 6 | 1.50% | 78.5% |
+| **CCL** | Full `2019–2026` | Always-In | -4.10% | -0.53% | 29.70% | 0.13 | -68.62% | — | — | 100.0% |
+| **CCL** | Full `2019–2026` | **Semáforo (neto)** | **-3.06%** | **-0.40%** | **24.07%** | 0.10 | **-62.79%** | 10 | 2.50% | 80.5% |
+| **CCL** | IS `2019–2022` | Always-In | -42.56% | -13.04% | 29.92% | -0.32 | -62.79% | — | — | 100.0% |
+| **CCL** | IS `2019–2022` | Semáforo (neto) | -45.67% | -14.25% | 26.10% | -0.46 | -62.79% | 4 | 1.00% | 82.5% |
+| **CCL** | **OOS `2023–2026`** | Always-In | +66.37% | +14.05% | 29.47% | 0.59 | -40.48% | — | — | 100.0% |
+| **CCL** | **OOS `2023–2026`** | **Semáforo (neto)** | **+77.82%** | **+16.02%** | **21.77%** | **0.79** | **-28.59%** | 6 | 1.50% | 78.5% |
+
+*(Referencia Buy & Hold USD = `0.00%`.)*
+
+### 6.5. Salida Real Completa de `.venv/bin/pytest -v` (Checkpoint 2)
+
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 36 items
+
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  2%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  5%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [  8%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [ 11%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [ 13%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [ 16%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 19%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 22%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 25%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 27%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 30%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 33%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 36%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 38%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 41%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 44%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 47%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 50%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 52%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 55%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 58%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 61%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 63%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 66%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 69%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 72%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 75%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 77%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 80%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 83%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 86%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 88%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 91%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 94%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 97%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
+
+============================== 36 passed in 2.86s ==============================
+```
+
+### 6.6. Observaciones para el Auditor Externo (Checkpoint 2)
+1. **In-Sample vs Out-of-Sample:** En `2019–2022`, el régimen de cepo estricto + inflación acelerada llevó ambas estrategias a pérdidas en USD (`-39.7%` vs `-41.6%` MEP); la regla redujo volatilidad (`-3.1 pp`) y drawdown (`-2.0 pp`), mientras que en `2023–2026` (OOS) mejoró tanto retorno (`+90.6%` vs `+68.1%`) como Sharpe (`0.91` vs `0.66`) y MaxDD (`-24.3%` vs `-30.2%`). No se optimizaron umbrales sobre el set completo.
+2. **Escala del score fiscal:** El umbral fijo `±500.000 MM ARS` funciona bien en 2024–2026 pero podría resultar pequeño frente a la inflación acumulada; en una iteración futura puede normalizarse contra `base_monetaria` o `reservas`.
+3. **Glitches detectados en `data912.com`:** `AL30/AL30D` presentó 2 cierres anómalos históricos (`2021-11-04` y `2023-08-03`), ya aislados por la guarda `al30_vs_ccl_guard = 15%` en `ccl_mep_adapter.py`.
+
+---
+
+## 7. Checkpoint 3 — Correcciones Quirúrgicas Fase 2 + Fase 3 (Sectorial y Extracción Documental)
+
+> **Reglas verificadas:** `data_scripts/` intacto (0 cambios en archivos fuente). Sin pantallas Streamlit ni avance a Fase 4. Sin datos simulados (mocks).
+
+### 7.1. Correcciones Quirúrgicas Aplicadas sobre Fase 2
+
+#### 1. Fecha de emisión oficial de `TZXM7` (`2024-05-17` → `2024-05-20`)
+- Corregida en `src/models/bonds_curves.py` (`BONCER_SPECS["TZXM7"]`).
+- Impacto inmediato en la curva CER corta (`2026-12-28`, `T+1 = 2026-12-29`, `CER_settle = 889.203335`):
+
+| Métrica `TZXM7` | Antes (`2024-05-17`) | Después (`2024-05-20`) | Referencia `TZX27` (183d) |
+| :--- | ---: | ---: | ---: |
+| `cer_base` | `357.566500` | **`361.317603`** | `200.388015` |
+| `valor_tecnico` | `248.6819` | **`246.1002`** | `443.7408` |
+| `paridad` | `97.35%` | **`98.37%`** | `97.37%` |
+| `tir_real` | `11.23%` | **`6.72%`** | `5.47%` |
+| `mod_duration` | `0.2266` | **`0.2362`** | `0.4754` |
+| `breakeven_mensual` (vs REM `1.76%`) | `1.23%` (-0.53 pp) | **`1.58%`** (-0.18 pp) | `1.76%` (+0.01 pp) |
+
+El salto espurio `|TIR_real(TZXM7) - TIR_real(TZX27)|` bajó de **576 bps** a **125 bps**, cubierto ahora por `test_short_cer_curve_consistency_tzxm7_tzx27`.
+
+#### 2. Normalización Estacionaria del Score Fiscal (`% de Base Monetaria`) + Hallazgo de Unidad BCRA ID 15
+- **Hallazgo crítico de unidad verificado directamente contra `api.bcra.gob.ar/estadisticas/v4.0/Monetarias`:**
+  - `ID 15` (`Base monetaria`) tiene `unidadExpresion = "En millones de ARS"` (`ultValorInformado = 51918830.0`, es decir 51,9 billones ARS), **no** miles de ARS como indicaba el comentario heredado en `data_scripts/bcra_monetarias/config.py`.
+  - Por lo tanto, `resultado_primario_mm_ars` y la columna `base_monetaria_miles_ars` están en la **misma unidad (MM ARS)** → ratio exacto **`fisc_pct_bm = resultado_primario_mm_ars / base_monetaria_miles_ars`** (ratio 1:1, **sin** multiplicar por `1000`).
+  - Se conserva el nombre de columna `base_monetaria_miles_ars` en DuckDB por compatibilidad de esquema de Fase 1, dejando esta aclaración documentada en código y aquí.
+- **Distribución real estacionaria 2019–2026 (`1.976` ruedas):**
+  - `fisc_pct_bm`: `min = -13.99%`, `p25 = -3.92%`, `mediana = -0.42%`, `media = -0.77%`, `p75 = +1.98%`, `max = +19.52%`, `std = 5.14%`.
+  - `score_fiscal` (rango simétrico fijo `[-5%, +5%]`, **sin sobre-optimizar**): `p25 = 30.21`, `mediana = 54.18`, `media = 55.58`, `p75 = 89.24`, `std = 33.50`.
+- **Señal actual (`2026-12-28`, última TAMAR `2026-12-23`: `24.625% TNA`):**
+  - **`VERDE` (`score = 35.68`, antes `34.03`)** — `real_rate=37.24`, `itcrm=87.15`, `brecha=0.00`, `rin=23.97`, **`fiscal=10.99`** (superávit primario de `+3.90%` de BM).
+
+#### 3. Convención Explícita de Sharpe Ratio
+- Documentado en `src/models/carry_engine.py` (`compute_perf_metrics`) y aquí:
+  - **Tasa libre de riesgo USD:** `Rf_USD = 0%` (caja USD / Buy & Hold USD).
+  - **Fórmula:** `(mean(r_1d) * 252) / (std(r_1d, ddof=1) * sqrt(252))` (retornos diarios aritméticos anualizados).
+
+#### Comparativo Backtest: Pre-fix (`±500k MM ARS`) vs Post-fix (`fisc_pct_bm ∈ [-5%, +5%]`)
+| FX | Período | Estrategia | Ret. Acum. (Antes) | Ret. Acum. (Ahora) | Vol. (Ahora) | Sharpe (Ahora) | Max DD (Ahora) | Switches / Costo | % ARS |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: |
+| **MEP clean** | Full `2019–2026` | Always-In | +1.54% | +1.54% | 26.34% | 0.14 | -62.34% | — | 100.0% |
+| **MEP clean** | Full `2019–2026` | Semáforo neto | +11.58% | **-20.01%** | **21.02%** | -0.03 | **-59.29%** | 16 / 4.00% | 72.4% |
+| **MEP clean** | IS `2019–2022` | Always-In | -39.71% | -39.71% | 27.20% | -0.33 | -60.83% | — | 100.0% |
+| **MEP clean** | IS `2019–2022` | Semáforo neto | -41.57% | **-49.55%** | **22.71%** | -0.64 | **-59.29%** | 8 / 2.00% | 75.0% |
+| **MEP clean** | **OOS `2023–2026`** | Always-In | +68.11% | +68.11% | 25.42% | 0.66 | -30.20% | — | 100.0% |
+| **MEP clean** | **OOS `2023–2026`** | **Semáforo neto** | +90.60% | **+58.24%** | **19.11%** | **0.72** | **-21.09%** | 8 / 2.00% | 69.7% |
+| **CCL** | Full `2019–2026` | Always-In | -4.10% | -4.10% | 29.70% | 0.13 | -68.62% | — | 100.0% |
+| **CCL** | Full `2019–2026` | Semáforo neto | -3.06% | **-28.97%** | **22.69%** | -0.08 | **-62.88%** | 16 / 4.00% | 72.4% |
+| **CCL** | IS `2019–2022` | Always-In | -42.56% | -42.56% | 29.92% | -0.32 | -62.79% | — | 100.0% |
+| **CCL** | IS `2019–2022` | Semáforo neto | -45.67% | **-53.44%** | **24.65%** | -0.66 | **-62.17%** | 8 / 2.00% | 75.0% |
+| **CCL** | **OOS `2023–2026`** | Always-In | +66.37% | +66.37% | 29.47% | 0.59 | -40.48% | — | 100.0% |
+| **CCL** | **OOS `2023–2026`** | **Semáforo neto** | +77.82% | **+52.01%** | **20.45%** | **0.63** | **-28.59%** | 8 / 2.00% | 69.7% |
+
+> **Lectura económica honesta:** El umbral nominal previo subestimaba el riesgo fiscal en `2019–2022` (cuando la BM era 37× más chica). Con la normalización estacionaria `fisc_pct_bm`, el semáforo sale más veces en estrés (16 switches vs 10; 4.0% de costos vs 2.5%), reduciendo drásticamente el riesgo en todos los períodos (`Vol` MEP `-5.3 pp` full y `-6.3 pp` OOS; `MaxDD` MEP OOS `-30.2% → -21.1%` y CCL OOS `-40.5% → -28.6%`) y **manteniendo Sharpe superior a Always-In en OOS 2023–2026** (`0.72` vs `0.66` MEP; `0.63` vs `0.59` CCL), a costa de menor retorno acumulado por salidas defensivas y costos transaccionales. **No se sobre-optimizaron umbrales.**
+
+---
+
+### 7.2. Fase 3 — Inventario de Reutilización, Fuentes y Esquemas
+
+#### Tablas nuevas en `data/litoral_macro.duckdb`
+- `sectoral_monthly` (PK `fecha_ym`, **120 filas**, `2017-01..2026-12`): EMAE, IPI, SIPA, Crédito/Depósitos BCRA, Supermercados INDEC, ISAC Nivel General y sus fechas de disponibilidad (`fecha_disponible_*` > fin de mes).
+- `cammesa_demand_daily` (PK `fecha, region`, **31 filas**, `0` errores): `demanda_media_mw`, `demanda_pico_mw`, `energia_gwh`, `temp_media_c`, `obs_count`, `fuente`.
+- `agent_extractions` (PK `doc_id`, **2 filas**, ambas `citations_verified = TRUE`): `doc_type`, `issuer`, `filing_date`, `source_url`, `extraction_mode`, `citations_verified`, `metrics_count`, `risk_mentions_count`, `payload_json`.
+
+#### Ingesta Sectorial Estructurada (`src/ingestion/sectoral_adapter.py`)
+| Serie / Sector | Origen | Estado | Cobertura verificada | Nota / Limitación |
+| :--- | :--- | :--- | :--- | :--- |
+| EMAE desestac. e IPI manuf. | `data_scripts/indec_emae_ipi/data/indec_emae_ipi_mensual.csv` | **Reutilizado** | 274 filas (`2004-01..2026-10`) | Rezago `fecha_disponible_emae = día 22 m+2`. |
+| Crédito ARS/USD y Depósitos USD | `data_scripts/bcra_credito_depositos/data/bcra_credito_depositos_mensual.csv` | **Reutilizado** | 276 filas (`2004-01..2026-12`) | Rezago `fecha_disponible_credito = día 5 m+1`. |
+| Empleo Asalariado y Monotributo (SIPA) | `data_scripts/output/Base_de_datos_actualizada.csv` | **Reutilizado (output)** | 213 filas (`2009-01..2026-09`) | **Limitación del repo:** faltan `config.py`/`download.py`/`parse_sipa.py` dentro de `data_scripts/sipa_empleo/`; se reutilizó la salida consolidada ya generada (`Base_de_datos_actualizada.csv`). |
+| Energía — Demanda SADI diaria | `https://api.cammesa.com/demanda-svc/demanda/ObtieneDemandaYTemperaturaRegionByFecha` (`id_region=1002`) | **Nuevo (HTTP 200)** | 31 días (`2026-11-28..2026-12-28`) | 0 errores. Muestra últimos 5 días: `15.847–20.901 MW` medios (`380–502 GWh/día`). |
+| Consumo — Supermercados INDEC | `apis.datos.gob.ar`: `455.1_VENTAS_PREADA_0_M_44_44` | **Nuevo (HTTP 200)** | 116 filas (`2017-01..2026-08`) | Precios constantes desestacionalizada. |
+| Construcción — ISAC | `apis.datos.gob.ar`: `33.2_ISAC_NIVELRAL_0_M_18_63` | **Nuevo (HTTP 200)** | 117 filas (`2017-01..2026-09`) | **Nota:** `apis.datos.gob.ar` no publica ISAC Nivel General desestacionalizado; se usa la **serie original Nivel General base 2004=100** (el primer match de búsqueda devolvió `isac_cales`, descartado tras auditoría de metadatos). |
+
+#### Extracción Documental con Citas Verificadas (`src/agents/doc_extractor.py`)
+- **Dependencia agregada:** `pypdf>=4.0` (`7.4.2`).
+- **Backend ejecutado:** `deterministic_regex_no_llm_key` (no hay `GEMINI_API_KEY` ni `OPENAI_API_KEY` en el entorno; la arquitectura ya soporta plug-in LLM y aplica el mismo verificador anti-alucinación `verify_citations()` sobre cada `quote` y `page_or_section`).
+- **Documentos oficiales reales descargados y cacheados en `data/docs_cache/`:**
+  1. **BCRA Comunicación "A" 8137** (`https://www.bcra.gob.ar/Pdfs/comytexord/A8137.pdf`, `2024-11-28`): `citations_verified = true`, 2 métricas (`comunicacion_numero = A 8137`, `fecha_comunicacion = 28/11/2024`), 4 menciones regulatorias `fx_regulatory_bcra` sobre acceso al mercado de cambios y pagos de importaciones (`page_1`).
+  2. **YPF S.A. (ADR) — Form 6-K 3Q26** (`https://www.sec.gov/Archives/edgar/data/904851/000155485526002241/MainDocument.htm`, `2026-10-28`): `citations_verified = true`, **4/4 métricas financieras extraídas con cita literal verificada** + 3 menciones `tariff_risk`:
+     - `ebitda`: **`US$ 2,503 million`** (`section_1`: *"Adjusted EBITDA reached US$2,503 million (-11% q/q; +84% y/y)..."*)
+     - `capex`: **`US$ 1,287 million`** (`section_2`: *"YPF 3Q26 CAPEX totaled US$1,287 million (-4% q/q; +26% y/y)..."*)
+     - `revenues`: **`US$ 6,557 million`** (`section_3`: *"YPF 3Q26 Net Revenues amounted to US$6,557 million..."*)
+     - `net_debt`: **`US$ 6,596 million`** (`section_11`: *"As of September 30, 2026, YPF’s consolidated net debt totaled US$6,596 million..."*)
+- **Orquestador:** `src/ingestion/run_phase3.py` (idempotente).
+
+---
+
+### 7.3. Salida Real Completa de `.venv/bin/pytest -v` (Checkpoint 3)
+
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 43 items
+
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  2%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  4%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [  6%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [  9%]
+tests/test_bonds_curves.py::test_short_cer_curve_consistency_tzxm7_tzx27 PASSED [ 11%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [ 13%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [ 16%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 18%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 20%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 23%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 25%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 27%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 30%]
+tests/test_carry_engine.py::test_fiscal_score_normalized_by_base_monetaria PASSED [ 32%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 34%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 37%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 39%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 41%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 44%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 46%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 48%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 51%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 53%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 55%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 58%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 60%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 62%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 65%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 67%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 69%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 72%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 74%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 76%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 79%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 81%]
+tests/test_sectoral_and_agents.py::test_sectoral_tables_non_empty_and_unique PASSED [ 83%]
+tests/test_sectoral_and_agents.py::test_sectoral_series_coverage_and_lags PASSED [ 86%]
+tests/test_sectoral_and_agents.py::test_cammesa_demand_sanity PASSED     [ 88%]
+tests/test_sectoral_and_agents.py::test_agent_extractions_citations_verified PASSED [ 90%]
+tests/test_sectoral_and_agents.py::test_verify_citations_rejects_hallucinated_quote PASSED [ 93%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 95%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 97%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
+
+============================== 43 passed in 3.34s ==============================
+```
+
+---
+
+## 8. Checkpoint 4 (FINAL) — Fase 4: Dashboard Streamlit + Operativización Local a 0 Tokens
+
+> **Reglas verificadas:** `data_scripts/` intacto (0 cambios en archivos fuente). Cero datos simulados (mocks). Todo el flujo diario opera localmente a **0 tokens**.
+
+### 8.1. Ajustes Previos al Tablero
+
+#### 1. Suavizado Estacional del Score Fiscal (`fisc_pct_bm_ma3`)
+- En `src/models/carry_engine.py`, se reemplazó el valor mensual puntual `fisc_pct_bm` por el **promedio móvil causal de los últimos 3 meses fiscales distintos ya publicados** (`fiscal_fecha_ym`, respetando `fecha_disponible_fiscal <= fecha`).
+- Se mantuvo **exactamente el mismo rango fijo `[-5%, +5%]`** sin optimizar umbrales.
+- **Señal actual (`2026-12-28`, última TAMAR `2026-12-23`: `24.625% TNA`):** **`VERDE` (`score = 36.00`, `score_fiscal = 13.13`)**, `real_rate=37.24`, `itcrm=87.15`, `brecha=0.00`, `rin=23.97`.
+- **Comparativo Backtest: Puntual (`fisc_pct_bm`) vs Suavizado Estacional (`fisc_pct_bm_ma3`)** *(neto de 0.5% costos ida/vuelta; Sharpe con `Rf_USD = 0%`)*:
+
+| FX | Período | Estrategia | Ret. (Puntual) | Ret. (`MA3`) | Vol. (`MA3`) | Sharpe (`MA3`) | Max DD (`MA3`) | Switches / Costo (`MA3`) | % ARS |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: |
+| **MEP clean** | Full `2019–2026` | Always-In | +1.54% | +1.54% | 26.34% | 0.14 | -62.34% | — | 100.0% |
+| **MEP clean** | Full `2019–2026` | **Semáforo (neto)** | -20.01% | **+22.78%** | **22.07%** | **0.23** | **-58.79%** | **6 / 1.50%** | 77.2% |
+| **MEP clean** | IS `2019–2022` | Always-In | -39.71% | -39.71% | 27.20% | -0.33 | -60.83% | — | 100.0% |
+| **MEP clean** | IS `2019–2022` | Semáforo (neto) | -49.55% | **-44.59%** | **23.34%** | -0.52 | **-58.79%** | 3 / 0.75% | 72.0% |
+| **MEP clean** | **OOS `2023–2026`** | Always-In | +68.11% | +68.11% | 25.42% | 0.66 | -30.20% | — | 100.0% |
+| **MEP clean** | **OOS `2023–2026`** | **Semáforo (neto)** | +58.24% | **+121.58%** | **20.64%** | **1.10** | **-24.33%** | **3 / 0.75%** | 82.6% |
+| **CCL** | Full `2019–2026` | Always-In | -4.10% | -4.10% | 29.70% | 0.13 | -68.62% | — | 100.0% |
+| **CCL** | Full `2019–2026` | **Semáforo (neto)** | -28.97% | **+2.41%** | **23.65%** | **0.13** | **-62.79%** | **6 / 1.50%** | 77.2% |
+| **CCL** | IS `2019–2022` | Always-In | -42.56% | -42.56% | 29.92% | -0.32 | -62.79% | — | 100.0% |
+| **CCL** | IS `2019–2022` | Semáforo (neto) | -53.44% | **-48.75%** | **25.29%** | -0.54 | **-62.79%** | 3 / 0.75% | 72.0% |
+| **CCL** | **OOS `2023–2026`** | Always-In | +66.37% | +66.37% | 29.47% | 0.59 | -40.48% | — | 100.0% |
+| **CCL** | **OOS `2023–2026`** | **Semáforo (neto)** | +52.01% | **+99.82%** | **21.80%** | **0.93** | **-28.59%** | **3 / 0.75%** | 82.6% |
+
+> **Impacto real del suavizado causal MA3:** eliminó falsos switches por estacionalidad de aguinaldos bajando de **16 → 6 switches** (costos `4.00% → 1.50%`), mejorando retorno, Sharpe, volatilidad y drawdown en ambos dólares (MEP y CCL) tanto en Full `2019–2026` como en OOS `2023–2026` **sin tocar ningún umbral**.
+
+#### 2. Actualización Autónoma de SIPA (`src/ingestion/sectoral_adapter.py`)
+- Se implementó `discover_sipa_xlsx_url()` (limpiando el prefijo `blank:#` de `argentina.gob.ar`) y `fetch_sipa_autonomous()`, que descarga/cachea `trabajoregistrado_2609_estadisticas.xlsx` (29.5 MB) en `data/sipa_cache/` y parsea la hoja `T.2.2` (`empleo_asalariado_privado` col 1, `empleo_monotributo` col 5, miles desestacionalizado).
+- Mantiene `data_scripts/output/Base_de_datos_actualizada.csv` como backfill `2009–2011` y fallback automático ante errores de red/parseo.
+- Cobertura verificada en `sectoral_monthly`: **117 filas (`2017-01..2026-09`)**.
+
+### 8.2. Inventario Final de Archivos Creados en el Proyecto
+- **Configuración, lanzadores y docs:** `.gitignore`, `pyproject.toml`, `README.md`, `PROGRESS_LOG.md`, `actualizar_datos.bat`, `abrir_dashboard.bat`.
+- **Utilidades (`src/utils/`):** `calendar.py`, `db.py`.
+- **Ingesta (`src/ingestion/`):** `bcra_adapter.py`, `itcrm_rem_adapter.py`, `ccl_mep_adapter.py`, `embi_adapter.py`, `fundamentals_adapter.py`, `market_bonds_futures.py`, `sectoral_adapter.py`, `run_phase1.py`, `run_phase3.py`.
+- **Modelos cuantitativos (`src/models/`):** `bonds_curves.py`, `carry_engine.py`.
+- **Agentes (`src/agents/`):** `doc_extractor.py`, `anomaly_cleaner.py` *(solo por excepción)*.
+- **Operación local 0 tokens (`src/ops/`):** `update_all.py`, `quality_audit.py`.
+- **Dashboard (`app/`):** `app_litoral_macro.py` (5 módulos: Carry & Semáforo, Curvas & Breakevens, Pulso Sectorial & CAMMESA, Inteligencia Documental, Centro de Barrido 0 Tokens).
+- **Tests (`tests/`):** `test_smoke.py`, `test_calendar.py`, `test_ingestion_integrity.py`, `test_bonds_curves.py`, `test_carry_engine.py`, `test_sectoral_and_agents.py`, `test_ops_and_app.py`.
+
+### 8.3. Salida Real de `src/ops/quality_audit.py` (0 Tokens)
+
+```markdown
+# Reporte de Auditoría de Calidad de Datos (0 Tokens)
+
+- **Fecha de referencia:** `2026-12-28`
+- **Generado (UTC):** `2026-12-28T15:29:05.597376+00:00`
+- **Estado general:** **`YELLOW`** (0 críticas, 1 warnings)
+
+## Frescura por Tabla
+| Tabla | Filas | Mín | Máx | Lag (días) |
+| :--- | ---: | :--- | :--- | ---: |
+| `bcra_daily` | 2919 | 2019-01-01 | 2026-12-28 | 0 |
+| `itcrm_daily` | 2914 | 2019-01-01 | 2026-12-23 | 5 |
+| `fx_daily` | 2919 | 2019-01-01 | 2026-12-28 | 0 |
+| `embi_daily` | 2693 | 2019-01-01 | 2026-12-25 | 3 |
+| `market_bonds_daily` | 20540 | 2019-01-02 | 2026-12-28 | 0 |
+| `market_futures_daily` | 1915 | 2019-01-30 | 2026-12-28 | 0 |
+| `cammesa_demand_daily` | 31 | 2026-11-28 | 2026-12-28 | 0 |
+| `fundamentals_monthly` | 107 | 2018-01 | 2026-11 | - |
+| `sectoral_monthly` | 120 | 2017-01 | 2026-12 | - |
+| `rem_monthly` | 7 | 2026-11 | 2027-05 | - |
+| `agent_extractions` | 2 | - | - | - |
+
+## Fallback FX (últimos 30 días)
+- Filas: `31` | CCL `argentinadatos`: `10` | MEP `argentinadatos`: `10`
+
+## Alertas
+- **[WARNING] `FX_MEP_OUTLIER_FLAGGED` (`fx_daily`):** 2 filas en últimos 30d con mep_quality_flag != 'OK' (protegidas en tc_mep_clean).
+```
+
+*(Al invocarse `src/agents/anomaly_cleaner.py` sobre esa alerta, generó `data/logs/anomaly_diagnosis_latest.{json,md}` en modo `deterministic_rules_safe` con `auto_mutated_raw_data: false`.)*
+
+### 8.4. Salida Real Completa de `.venv/bin/pytest -v` (Checkpoint 4 — Final)
+
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 48 items
+
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  2%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  4%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [  6%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [  8%]
+tests/test_bonds_curves.py::test_short_cer_curve_consistency_tzxm7_tzx27 PASSED [ 10%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [ 12%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [ 14%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 16%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 18%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 20%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 22%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 25%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 27%]
+tests/test_carry_engine.py::test_fiscal_score_normalized_by_base_monetaria PASSED [ 29%]
+tests/test_carry_engine.py::test_fiscal_ma3_causal_smoothing PASSED      [ 31%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 33%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 35%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 37%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 39%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 41%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 43%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 45%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 47%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 50%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 52%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 54%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 56%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 58%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 60%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 62%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 64%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 66%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 68%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 70%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 72%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 75%]
+tests/test_ops_and_app.py::test_quality_audit_generates_json_and_md PASSED [ 77%]
+tests/test_ops_and_app.py::test_anomaly_cleaner_skips_without_alerts_and_diagnoses_with_alerts PASSED [ 79%]
+tests/test_ops_and_app.py::test_update_all_cli_parser PASSED             [ 81%]
+tests/test_ops_and_app.py::test_streamlit_app_smoke_import_and_data_loaders PASSED [ 83%]
+tests/test_sectoral_and_agents.py::test_sectoral_tables_non_empty_and_unique PASSED [ 85%]
+tests/test_sectoral_and_agents.py::test_sectoral_series_coverage_and_lags PASSED [ 87%]
+tests/test_sectoral_and_agents.py::test_cammesa_demand_sanity PASSED     [ 89%]
+tests/test_sectoral_and_agents.py::test_agent_extractions_citations_verified PASSED [ 91%]
+tests/test_sectoral_and_agents.py::test_verify_citations_rejects_hallucinated_quote PASSED [ 93%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 95%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 97%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
+
+============================== 48 passed in 3.75s ==============================
+```

@@ -1,0 +1,351 @@
+"""Capa de persistencia local en DuckDB para Litoral Macro."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterable, List, Sequence
+
+import duckdb
+import pandas as pd
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "litoral_macro.duckdb"
+
+SCHEMA_DDL: List[str] = [
+    """
+    CREATE TABLE IF NOT EXISTS ar_business_calendar (
+        fecha DATE PRIMARY KEY
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS bcra_daily (
+        fecha DATE PRIMARY KEY,
+        reservas_brutas_usd DOUBLE,
+        base_monetaria_miles_ars DOUBLE,
+        tc_oficial_a3500 DOUBLE,
+        tasa_badlar_tna DOUBLE,
+        cer DOUBLE,
+        tamar_tna DOUBLE,
+        tamar_tea DOUBLE,
+        tasa_pol_mon_tna DOUBLE,
+        tasa_pol_mon_tea DOUBLE,
+        updated_at TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS itcrm_daily (
+        fecha DATE PRIMARY KEY,
+        itcrm_base_2015 DOUBLE,
+        tcr_base_datos DOUBLE,
+        is_mtd BOOLEAN,
+        updated_at TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS rem_monthly (
+        fuente_rem VARCHAR,
+        fecha_ym VARCHAR,
+        referencia VARCHAR,
+        rem_ipc_mediana_m DOUBLE,
+        rem_ipc_promedio_m DOUBLE,
+        desvio DOUBLE,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (fuente_rem, fecha_ym)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS fx_daily (
+        fecha DATE PRIMARY KEY,
+        tc_ccl DOUBLE,
+        fuente_ccl VARCHAR,
+        tc_mep DOUBLE,
+        fuente_mep VARCHAR,
+        tc_mep_implicito_al30 DOUBLE,
+        tc_mep_clean DOUBLE,
+        mep_quality_flag VARCHAR,
+        tc_oficial_a3500 DOUBLE,
+        brecha_ccl DOUBLE,
+        brecha_mep DOUBLE,
+        brecha_mep_clean DOUBLE,
+        canje_ccl_mep DOUBLE,
+        canje_ccl_mep_clean DOUBLE,
+        updated_at TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS embi_daily (
+        fecha DATE PRIMARY KEY,
+        embi_pbs DOUBLE,
+        fuente VARCHAR,
+        updated_at TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS fundamentals_monthly (
+        fecha_ym VARCHAR PRIMARY KEY,
+        rin_liquidez_bcra_musd DOUBLE,
+        rin_neta_tesoro_musd DOUBLE,
+        rin_neta_tesoro_sin_bopreal_musd DOUBLE,
+        fecha_corte_rin DATE,
+        fecha_disponible_rin DATE,
+        resultado_primario_mm_ars DOUBLE,
+        fecha_disponible_fiscal DATE,
+        updated_at TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS market_bonds_daily (
+        fecha DATE,
+        symbol VARCHAR,
+        segment VARCHAR,
+        currency VARCHAR,
+        open DOUBLE,
+        high DOUBLE,
+        low DOUBLE,
+        close DOUBLE,
+        volume DOUBLE,
+        bid DOUBLE,
+        ask DOUBLE,
+        fuente VARCHAR,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (fecha, symbol)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS market_futures_daily (
+        fecha DATE,
+        contract VARCHAR,
+        price DOUBLE,
+        tc_spot_ref DOUBLE,
+        implied_deval_pct DOUBLE,
+        is_proxy BOOLEAN,
+        fuente VARCHAR,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (fecha, contract)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sectoral_monthly (
+        fecha_ym VARCHAR PRIMARY KEY,
+        emae_desestac DOUBLE,
+        emae_original DOUBLE,
+        ipi_manufacturero DOUBLE,
+        ipi_original DOUBLE,
+        fecha_disponible_emae DATE,
+        empleo_asalariado_privado DOUBLE,
+        empleo_monotributo DOUBLE,
+        fecha_disponible_sipa DATE,
+        credito_privado_ars DOUBLE,
+        credito_privado_usd DOUBLE,
+        depositos_privados_usd DOUBLE,
+        fecha_disponible_credito DATE,
+        consumo_supermercados_desestac DOUBLE,
+        fecha_disponible_consumo DATE,
+        construccion_isac_desestac DOUBLE,
+        fecha_disponible_construccion DATE,
+        updated_at TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cammesa_demand_daily (
+        fecha DATE,
+        region VARCHAR,
+        demanda_media_mw DOUBLE,
+        demanda_pico_mw DOUBLE,
+        energia_gwh DOUBLE,
+        temp_media_c DOUBLE,
+        obs_count INTEGER,
+        fuente VARCHAR,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (fecha, region)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS agent_extractions (
+        doc_id VARCHAR PRIMARY KEY,
+        doc_type VARCHAR,
+        issuer VARCHAR,
+        filing_date DATE,
+        source_url VARCHAR,
+        extraction_mode VARCHAR,
+        citations_verified BOOLEAN,
+        metrics_count INTEGER,
+        risk_mentions_count INTEGER,
+        payload_json VARCHAR,
+        updated_at TIMESTAMP
+    )
+    """,
+]
+
+MIGRATION_DDL: List[str] = [
+    "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS tc_mep_implicito_al30 DOUBLE",
+    "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS tc_mep_clean DOUBLE",
+    "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS mep_quality_flag VARCHAR",
+    "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS brecha_mep_clean DOUBLE",
+    "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS canje_ccl_mep_clean DOUBLE",
+]
+
+VIEWS_DDL: List[str] = [
+    """
+    CREATE OR REPLACE VIEW v_macro_daily AS
+    WITH all_dates AS (
+        SELECT fecha FROM bcra_daily
+        UNION
+        SELECT fecha FROM itcrm_daily
+        UNION
+        SELECT fecha FROM fx_daily
+        UNION
+        SELECT fecha FROM embi_daily
+    )
+    SELECT
+        d.fecha,
+        b.reservas_brutas_usd,
+        b.base_monetaria_miles_ars,
+        b.tc_oficial_a3500,
+        b.tasa_badlar_tna,
+        b.cer,
+        b.tamar_tna,
+        b.tamar_tea,
+        b.tasa_pol_mon_tna,
+        b.tasa_pol_mon_tea,
+        i.itcrm_base_2015,
+        i.tcr_base_datos,
+        i.is_mtd AS itcrm_is_mtd,
+        f.tc_ccl,
+        f.tc_mep,
+        f.tc_mep_implicito_al30,
+        f.tc_mep_clean,
+        f.mep_quality_flag,
+        f.brecha_ccl,
+        f.brecha_mep,
+        f.brecha_mep_clean,
+        f.canje_ccl_mep,
+        f.canje_ccl_mep_clean,
+        e.embi_pbs,
+        rin_sub.fecha_ym AS rin_fecha_ym,
+        rin_sub.rin_liquidez_bcra_musd,
+        rin_sub.rin_neta_tesoro_musd,
+        rin_sub.rin_neta_tesoro_sin_bopreal_musd,
+        rin_sub.fecha_disponible_rin,
+        fis_sub.fecha_ym AS fiscal_fecha_ym,
+        fis_sub.resultado_primario_mm_ars,
+        fis_sub.fecha_disponible_fiscal
+    FROM all_dates d
+    LEFT JOIN bcra_daily b ON d.fecha = b.fecha
+    LEFT JOIN itcrm_daily i ON d.fecha = i.fecha
+    LEFT JOIN fx_daily f ON d.fecha = f.fecha
+    LEFT JOIN embi_daily e ON d.fecha = e.fecha
+    LEFT JOIN LATERAL (
+        SELECT
+            fm.fecha_ym,
+            fm.rin_liquidez_bcra_musd,
+            fm.rin_neta_tesoro_musd,
+            fm.rin_neta_tesoro_sin_bopreal_musd,
+            fm.fecha_disponible_rin
+        FROM fundamentals_monthly fm
+        WHERE fm.rin_neta_tesoro_musd IS NOT NULL
+          AND fm.fecha_disponible_rin IS NOT NULL
+          AND fm.fecha_disponible_rin <= d.fecha
+        ORDER BY fm.fecha_disponible_rin DESC, fm.fecha_ym DESC
+        LIMIT 1
+    ) rin_sub ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT
+            fm.fecha_ym,
+            fm.resultado_primario_mm_ars,
+            fm.fecha_disponible_fiscal
+        FROM fundamentals_monthly fm
+        WHERE fm.resultado_primario_mm_ars IS NOT NULL
+          AND fm.fecha_disponible_fiscal IS NOT NULL
+          AND fm.fecha_disponible_fiscal <= d.fecha
+        ORDER BY fm.fecha_disponible_fiscal DESC, fm.fecha_ym DESC
+        LIMIT 1
+    ) fis_sub ON TRUE
+    ORDER BY d.fecha
+    """,
+    """
+    CREATE OR REPLACE VIEW v_macro_business_days AS
+    SELECT m.*
+    FROM v_macro_daily m
+    INNER JOIN ar_business_calendar c ON m.fecha = c.fecha
+    ORDER BY m.fecha
+    """,
+]
+
+
+def get_connection(db_path: Path = DEFAULT_DB_PATH) -> duckdb.DuckDBPyConnection:
+    """Abre conexión DuckDB creando el directorio padre si no existe."""
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    return duckdb.connect(str(db_path))
+
+
+def init_schema(con: duckdb.DuckDBPyConnection) -> None:
+    """Crea tablas, migraciones de columnas y vistas de forma idempotente."""
+    for ddl in SCHEMA_DDL:
+        con.execute(ddl)
+    for mig in MIGRATION_DDL:
+        con.execute(mig)
+    for vddl in VIEWS_DDL:
+        con.execute(vddl)
+
+
+def upsert_df(
+    con: duckdb.DuckDBPyConnection,
+    table_name: str,
+    df: pd.DataFrame,
+    pk_cols: Sequence[str],
+) -> int:
+    """Inserta o reemplaza filas en `table_name` de manera idempotente por `pk_cols`."""
+    if df is None or df.empty:
+        return 0
+
+    table_info = con.execute(f"PRAGMA table_info('{table_name}')").fetchall()
+    table_cols = [row[1] for row in table_info]
+    if not table_cols:
+        raise ValueError(f"La tabla '{table_name}' no existe en DuckDB.")
+
+    work = df.copy()
+    if "updated_at" in table_cols and "updated_at" not in work.columns:
+        work["updated_at"] = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    missing_pk = [c for c in pk_cols if c not in work.columns]
+    if missing_pk:
+        raise ValueError(f"Faltan columnas PK {missing_pk} para upsert en '{table_name}'.")
+
+    work = work.drop_duplicates(subset=list(pk_cols), keep="last").reset_index(drop=True)
+
+    for col in table_cols:
+        if col not in work.columns:
+            work[col] = None
+    work = work[table_cols]
+
+    date_cols = [row[1] for row in table_info if str(row[2]).upper() == "DATE"]
+    for col in date_cols:
+        work[col] = pd.to_datetime(work[col], errors="coerce").dt.date
+
+    cols_sql = ", ".join(f'"{c}"' for c in table_cols)
+    join_cond = " AND ".join(f't."{c}" = s."{c}"' for c in pk_cols)
+    temp_view = f"_tmp_upsert_{table_name}"
+
+    con.register(temp_view, work)
+    try:
+        con.execute("BEGIN TRANSACTION")
+        con.execute(
+            f"DELETE FROM {table_name} AS t USING {temp_view} AS s WHERE {join_cond}"
+        )
+        con.execute(f"INSERT INTO {table_name} ({cols_sql}) SELECT {cols_sql} FROM {temp_view}")
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    finally:
+        con.unregister(temp_view)
+
+    return len(work)
+
+
+def table_row_counts(con: duckdb.DuckDBPyConnection, tables: Iterable[str]) -> dict[str, int]:
+    """Devuelve el conteo de filas para cada tabla/vista indicada."""
+    return {t: int(con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in tables}

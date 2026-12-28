@@ -1,0 +1,28 @@
+# Entorno virtual Python
+.venv/
+venv/
+env/
+
+# Cache Python y pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Base de datos local y archivos temporales generados en runtime
+data/*.duckdb
+data/*.duckdb.wal
+data/*.db
+data/*.parquet
+data/*.tmp
+data/logs/
+data/docs_cache/
+data/sipa_cache/
+
+# Logs y OS
+*.log
+.DS_Store
+Thumbs.db
