@@ -10,7 +10,7 @@ import io
 import json
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Dict
 
@@ -27,8 +27,25 @@ import streamlit as st
 
 from src.agents.anomaly_cleaner import run_anomaly_cleaner
 from src.agents.doc_extractor import _extract_bcra_deterministic, parse_pdf_pages
-from src.models.bonds_curves import run_live_curves
+from src.models.bonds_curves import BONCER_SPECS, LECAP_BONCAP_SPECS, run_live_curves
 from src.models.carry_engine import compute_realized_carry, run_carry_monitor
+from src.models.replay_lab import (
+    ADR_SYMBOLS,
+    LIVE_PROXIES_NOTE,
+    REPLAY_UNIVERSE,
+    SOVEREIGN_SYMBOLS,
+    get_as_of_snapshot,
+    get_replay_date_bounds,
+    run_chained_experiment,
+    simulate_historical_experiment,
+)
+from src.models.scenario_lab import (
+    SCENARIO_DISCLAIMER,
+    estimate_adr_betas,
+    get_scenario_presets_with_rem,
+    run_what_if_scenario,
+    suggest_current_portfolio_weights,
+)
 from src.models.signals_engine import build_unified_signals
 from src.ops.quality_audit import LATEST_JSON, run_quality_audit
 from src.ops.update_all import run_update
@@ -252,17 +269,23 @@ def render_signals_page() -> None:
 
     with tab_adr:
         adrs = bundle["adrs"]
+        st.caption(
+            "Regla v5.1: entrada **Top-4** (momentum 63d/126d ajustado por vol. + `Px > SMA50` o `ret_63d > 0`), "
+            "permanencia con histéresis hasta **Top-7**, trailing stop causal `ATR(14)` y filtro macro graduado "
+            "(25% / 50% / 100%). **Nota honesta:** si una variante no supera a Equal-Weight B&H en OOS, se etiqueta "
+            "como *Referencia táctica / No supera B&H* en la matriz."
+        )
         fig_a = go.Figure()
-        fig_a.add_trace(go.Scatter(x=adrs["bt_weekly"]["fecha"], y=adrs["bt_weekly"]["eq_net"], name="Top-4 Semanal (neto 0.5%)"))
-        fig_a.add_trace(go.Scatter(x=adrs["bt_monthly"]["fecha"], y=adrs["bt_monthly"]["eq_net"], name="Top-4 Mensual (neto 0.5%)"))
+        fig_a.add_trace(go.Scatter(x=adrs["bt_weekly"]["fecha"], y=adrs["bt_weekly"]["eq_net"], name="v5.1 Semanal (Top-4/7, neto 0.5%)"))
+        fig_a.add_trace(go.Scatter(x=adrs["bt_monthly"]["fecha"], y=adrs["bt_monthly"]["eq_net"], name="v5.1 Mensual (Top-4/7, neto 0.5%)"))
         fig_a.add_trace(go.Scatter(x=adrs["bt_weekly"]["fecha"], y=adrs["bt_weekly"]["eq_ew"], name="Equal-Weight B&H ADRs USD", line=dict(dash="dash")))
-        fig_a.update_layout(title="Curva de Capital ADRs Argentinos USD (2019–2026)", yaxis_title="Base 1.0 USD", height=340)
+        fig_a.update_layout(title="Curva de Capital ADRs Argentinos USD v5.1 (2019–2026)", yaxis_title="Base 1.0 USD", height=340)
         st.plotly_chart(fig_a, use_container_width=True)
 
         rows_a = []
         for lbl, sm, k in [
-            ("Top-4 Semanal (neto)", adrs["summary_weekly"], "strategy_net"),
-            ("Top-4 Mensual (neto)", adrs["summary_monthly"], "strategy_net"),
+            ("v5.1 Semanal (neto)", adrs["summary_weekly"], "strategy_net"),
+            ("v5.1 Mensual (neto)", adrs["summary_monthly"], "strategy_net"),
             ("Equal-Weight B&H USD", adrs["summary_monthly"], "equal_weight_bh"),
         ]:
             for per_k, per_lbl in [("full_2019_2026", "Full 19-26"), ("in_sample_2019_2022", "IS 19-22"), ("out_of_sample_2023_2026", "OOS 23-26")]:
@@ -277,6 +300,7 @@ def render_signals_page() -> None:
                         "Sharpe (Rf=0)": m["sharpe"],
                         "MaxDD %": round(m["max_drawdown"] * 100, 2),
                         "Turnover/año": m.get("annual_turnover"),
+                        "Costo %": m.get("total_tx_cost_pct"),
                         "Hit Rate": m.get("hit_rate"),
                     }
                 )
@@ -284,22 +308,14 @@ def render_signals_page() -> None:
 
     with tab_pes:
         pbt = bundle["pesos_bt"]
-        st.write(f"Validación histórica `{pbt.get('symbol')}` (`{pbt.get('min_date')}` → `{pbt.get('max_date')}`) vs tasa fija empalmada `BADLAR -> TAMAR`:")
-        rows_p = []
-        for hz, d in pbt.get("metrics", {}).items():
-            for per_k, m in d.items():
-                rows_p.append(
-                    {
-                        "Horizonte": hz,
-                        "Período": per_k,
-                        "Ret. %": round(m["retorno_acum"] * 100, 2),
-                        "Sharpe": m["sharpe"],
-                        "MaxDD %": round(m["max_drawdown"] * 100, 2),
-                        "Switches": m.get("switches"),
-                        "Hit Rate": m.get("hit_rate"),
-                    }
-                )
-        st.dataframe(pd.DataFrame(rows_p), use_container_width=True, hide_index=True)
+        st.write(
+            f"Validación histórica homogénea `{pbt.get('symbol')}` (`{pbt.get('min_date')}` → `{pbt.get('max_date')}`): "
+            "Rotación neta (0,5% i/v) vs **Always-In Tasa Fija (`BADLAR→TAMAR`)** y **Always-In `DICP`**, "
+            "expresados en **ARS reales (CER)**, **USD MEP limpio** y **ARS nominales**."
+        )
+        comp_df = pbt.get("comparison_df", pd.DataFrame())
+        if comp_df is not None and not comp_df.empty:
+            st.dataframe(comp_df, use_container_width=True, hide_index=True)
 
 
 def render_carry_page() -> None:
@@ -606,6 +622,314 @@ def render_ops_page() -> None:
     d3.download_button("Sectorial mensual (CSV)", df_sec.to_csv(index=False).encode("utf-8"), "sectoral_monthly.csv", "text/csv")
 
 
+def load_replay_bounds(db_path: Path | None = None) -> tuple[date, date, list[date]]:
+    con = _open_readonly(db_path)
+    try:
+        return get_replay_date_bounds(con)
+    finally:
+        con.close()
+
+
+def load_what_if_defaults(db_path: Path | None = None) -> Dict[str, object]:
+    con = _open_readonly(db_path)
+    try:
+        return {
+            "presets": get_scenario_presets_with_rem(con),
+            "suggested_weights": suggest_current_portfolio_weights(con),
+            "betas": estimate_adr_betas(con),
+            "curves": run_live_curves(con, use_byma_fallback=False),
+        }
+    finally:
+        con.close()
+
+
+def render_replay_lab_page() -> None:
+    st.header("Laboratorio Histórico (Máquina del Tiempo)")
+    st.caption(
+        "Simulación estrictamente causal (*point-in-time / as-of*): al posicionarte en una rueda pasada "
+        "solo se muestra información observable al cierre de ese día (respetando rezagos RIN y fiscal)."
+    )
+    st.info(LIVE_PROXIES_NOTE)
+
+    min_d, max_d, b_dates = load_replay_bounds()
+    last_avail = b_dates[-1]
+
+    if "replay_revealed" not in st.session_state:
+        st.session_state["replay_revealed"] = False
+    if "replay_steps" not in st.session_state:
+        st.session_state["replay_steps"] = []
+
+    c1, c2, c3 = st.columns([2, 2, 2])
+    default_idx = max(0, len(b_dates) - 130)
+    as_of_d = c1.date_input(
+        "Fecha de parada (as-of):",
+        value=st.session_state.get("replay_as_of", b_dates[default_idx]),
+        min_value=min_d,
+        max_value=max_d,
+    )
+    st.session_state["replay_as_of"] = as_of_d
+
+    jump_opt = c2.selectbox(
+        "Salto rápido hacia adelante:",
+        ["+1 mes", "+1 semana", "+3 meses", "+6 meses", "Fecha libre"],
+    )
+    if jump_opt == "+1 semana":
+        target_exit = min(last_avail, as_of_d + timedelta(days=7))
+    elif jump_opt == "+1 mes":
+        target_exit = min(last_avail, as_of_d + timedelta(days=30))
+    elif jump_opt == "+3 meses":
+        target_exit = min(last_avail, as_of_d + timedelta(days=91))
+    elif jump_opt == "+6 meses":
+        target_exit = min(last_avail, as_of_d + timedelta(days=182))
+    else:
+        target_exit = c3.date_input(
+            "Fecha de salida:",
+            value=min(last_avail, as_of_d + timedelta(days=60)),
+            min_value=min(last_avail, as_of_d + timedelta(days=1)),
+            max_value=last_avail,
+        )
+    if jump_opt != "Fecha libre":
+        c3.metric("Fecha salida estimada", str(target_exit))
+
+    tx_cost_pct = st.slider("Costo transaccional ida/vuelta (%)", 0.0, 2.0, 0.5, 0.1)
+
+    con = _open_readonly()
+    try:
+        snap = get_as_of_snapshot(con, as_of_d)
+    finally:
+        con.close()
+
+    m = snap["macro"]
+    st.subheader(f"Estado observable al cierre de {snap['as_of_date']} (futuro oculto)")
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("Semáforo Carry", m["semaforo"], f"Score {m['risk_score']}")
+    k2.metric("MEP limpio", m["tc_mep_clean"], f"Brecha {m['brecha_ccl_pct']}%")
+    k3.metric("ITCRM", m["itcrm"])
+    k4.metric("EMBI (pbs)", m["embi_pbs"])
+    k5.metric("Amplitud ADRs", f"{m['breadth_above_sma50']}/12", f"Exp. {int(m['adr_target_exposure']*100)}%")
+
+    with st.expander("Ver señales exactas emitidas ese día (as-of)", expanded=True):
+        st.dataframe(snap["signals_table"], use_container_width=True, hide_index=True)
+
+    st.subheader("Armar Cartera Experimental (pesos relativos, se normalizan a 100%)")
+    if st.button("Cargar cartera sugerida por el modelo (as-of)"):
+        st.session_state["replay_weights"] = dict(snap["model_suggested_weights"])
+        st.session_state["replay_revealed"] = False
+
+    cur_w = st.session_state.get("replay_weights", dict(snap["model_suggested_weights"]))
+    sel_assets = st.multiselect(
+        "Activos en cartera:",
+        REPLAY_UNIVERSE,
+        default=[a for a in cur_w.keys() if a in REPLAY_UNIVERSE],
+    )
+    edited_w: Dict[str, float] = {}
+    if sel_assets:
+        w_cols = st.columns(min(4, len(sel_assets)))
+        for idx, sym in enumerate(sel_assets):
+            col = w_cols[idx % len(w_cols)]
+            edited_w[sym] = col.number_input(
+                f"{sym} (%)",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(round(cur_w.get(sym, 100.0 / len(sel_assets)) * 100.0, 1)),
+                step=5.0,
+                key=f"rep_w_{sym}",
+            ) / 100.0
+    else:
+        edited_w = {"CASH_USD": 1.0}
+
+    b_col1, b_col2, b_col3 = st.columns([2, 2, 2])
+    if b_col1.button("Revelar / Simular tramo", type="primary"):
+        st.session_state["replay_revealed"] = True
+        st.session_state["replay_weights"] = edited_w
+    if b_col2.button("Agregar tramo encadenado y avanzar"):
+        if target_exit > as_of_d:
+            st.session_state["replay_steps"].append(
+                {"start_date": as_of_d, "end_date": target_exit, "weights": edited_w}
+            )
+            st.session_state["replay_as_of"] = min(max_d, target_exit)
+            st.session_state["replay_revealed"] = False
+            st.rerun()
+    if b_col3.button("Reiniciar cadena"):
+        st.session_state["replay_steps"] = []
+        st.session_state["replay_revealed"] = False
+
+    if st.session_state["replay_revealed"] and target_exit > as_of_d:
+        con = _open_readonly()
+        try:
+            sim = simulate_historical_experiment(
+                con,
+                as_of_date=as_of_d,
+                exit_date=target_exit,
+                weights_dict=st.session_state["replay_weights"],
+                tx_cost_roundtrip=tx_cost_pct / 100.0,
+            )
+        finally:
+            con.close()
+
+        curve = sim["equity_curve"]
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=curve["fecha"], y=curve["user_usd"], name="Tu Cartera Experimental (USD)"))
+        fig.add_trace(go.Scatter(x=curve["fecha"], y=curve["model_usd"], name="Modelo as-of (USD)", line=dict(dash="dash")))
+        fig.add_trace(go.Scatter(x=curve["fecha"], y=curve["equal_weight_usd"], name="Equal-Weight Universo", line=dict(dash="dot")))
+        fig.add_trace(go.Scatter(x=curve["fecha"], y=curve["cash_usd"], name="Cash USD", line=dict(color="#888888", dash="dot")))
+        fig.update_layout(
+            title=f"Resultado en USD: {sim['actual_start_date']} → {sim['actual_end_date']} (neto de {tx_cost_pct:.1f}% i/v)",
+            yaxis_title="Base 1.0 USD",
+            height=360,
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+        mu = sim["metrics"]["user"]
+        mm = sim["metrics"]["model"]
+        me = sim["metrics"]["equal_weight"]
+        r1, r2, r3, r4 = st.columns(4)
+        r1.metric("Tu Retorno USD", f"{mu['retorno_acum']*100:+.2f}%", f"MaxDD {mu['max_drawdown']*100:.2f}%")
+        r2.metric("Modelo as-of USD", f"{mm['retorno_acum']*100:+.2f}%", f"Sharpe {mm['sharpe']}")
+        r3.metric("Equal-Weight USD", f"{me['retorno_acum']*100:+.2f}%", f"Sharpe {me['sharpe']}")
+        r4.metric("Costo tramo", f"{mu['cost_pct']:.2f}%", f"Bruto {mu['gross_return_pct']:+.2f}%")
+
+        st.subheader("Contribución por Activo (USD bruto)")
+        st.dataframe(sim["asset_contributions"], use_container_width=True, hide_index=True)
+
+    if st.session_state["replay_steps"]:
+        st.subheader(f"Cadena Acumulada ({len(st.session_state['replay_steps'])} tramos)")
+        con = _open_readonly()
+        try:
+            ch = run_chained_experiment(con, st.session_state["replay_steps"], tx_cost_roundtrip=tx_cost_pct / 100.0)
+        finally:
+            con.close()
+        fc = ch["equity_curve"]
+        fig_c = go.Figure()
+        fig_c.add_trace(go.Scatter(x=fc["fecha"], y=fc["user_usd"], name="Tu Cadena Rebalanceada (USD)"))
+        fig_c.add_trace(go.Scatter(x=fc["fecha"], y=fc["model_usd"], name="Modelo Encadenado (USD)", line=dict(dash="dash")))
+        fig_c.add_trace(go.Scatter(x=fc["fecha"], y=fc["equal_weight_usd"], name="Equal-Weight", line=dict(dash="dot")))
+        fig_c.update_layout(title="Curva de Capital Encadenada (USD neto)", yaxis_title="Base 1.0 USD", height=320)
+        st.plotly_chart(fig_c, use_container_width=True)
+        st.dataframe(ch["legs"], use_container_width=True, hide_index=True)
+
+
+def render_scenario_lab_page() -> None:
+    st.header("Escenarios Prospectivos (What-If)")
+    st.warning(SCENARIO_DISCLAIMER)
+
+    defs = load_what_if_defaults()
+    presets = defs["presets"]
+    curves = defs["curves"]
+    betas_df = defs["betas"]
+
+    if "whatif_params" not in st.session_state:
+        st.session_state["whatif_params"] = dict(presets["base_rem"])
+    if "whatif_weights" not in st.session_state:
+        st.session_state["whatif_weights"] = dict(defs["suggested_weights"])
+
+    st.subheader("Presets Argentinos (1 clic)")
+    p_cols = st.columns(4)
+    for col, (pk, pv) in zip(p_cols, presets.items()):
+        if col.button(pv["label"], help=pv["description"]):
+            st.session_state["whatif_params"] = dict(pv)
+            st.rerun()
+
+    wp = st.session_state["whatif_params"]
+    st.subheader("Parámetros del Escenario")
+    s1, s2, s3 = st.columns(3)
+    h_meses = s1.select_slider("Horizonte (meses)", options=[1, 3, 6, 12], value=int(wp.get("horizonte_meses", 3)))
+    d_fx = s2.slider("Variación MEP/CCL en el horizonte (%)", -20.0, 80.0, float(wp.get("delta_fx_pct", 4.5)), 0.5)
+    inf_m = s3.slider("Inflación mensual promedio (% m/m)", 0.5, 10.0, float(wp.get("inflacion_mensual_pct", 1.8)), 0.1)
+
+    s4, s5, s6 = st.columns(3)
+    d_tasa_ars = s4.slider("Shift curva nominal ARS (bps)", -1500, 3000, int(wp.get("delta_tasa_ars_bps", 0)), 50)
+    d_tir_usd = s5.slider("Shift TIR soberana USD / EMBI (bps)", -500, 1000, int(wp.get("delta_tir_usd_bps", 0)), 25)
+    d_tir_real = s6.slider("Shift TIR real BONCER (bps)", -500, 1000, int(wp.get("delta_tir_real_bps", 0)), 25)
+
+    s7, s8, s9 = st.columns(3)
+    use_betas = s7.checkbox("Usar betas empíricos ADRs (EMBI + SPY)", value=bool(wp.get("use_empirical_betas", True)))
+    sh_spy = s8.slider("Shock SPY (%)", -30.0, 30.0, float(wp.get("shock_spy_pct", 2.0)), 1.0)
+    sh_adr = s9.slider("Shock directo adicional ADRs (%)", -40.0, 40.0, float(wp.get("shock_adrs_pct", 0.0)), 1.0)
+
+    params = {
+        "horizonte_meses": h_meses,
+        "delta_fx_pct": d_fx,
+        "inflacion_mensual_pct": inf_m,
+        "delta_tasa_ars_bps": d_tasa_ars,
+        "delta_tir_usd_bps": d_tir_usd,
+        "delta_tir_real_bps": d_tir_real,
+        "use_empirical_betas": use_betas,
+        "shock_spy_pct": sh_spy,
+        "shock_adrs_pct": sh_adr,
+    }
+
+    st.subheader("Cartera a Evaluar")
+    if st.button("Cargar cartera sugerida actual del Tablero de Órdenes"):
+        st.session_state["whatif_weights"] = dict(defs["suggested_weights"])
+        st.rerun()
+
+    live_lec = curves.get("lecap_boncap", pd.DataFrame())["symbol"].tolist() if not curves.get("lecap_boncap", pd.DataFrame()).empty else list(LECAP_BONCAP_SPECS.keys())
+    live_bon = curves.get("boncer", pd.DataFrame())["symbol"].tolist() if not curves.get("boncer", pd.DataFrame()).empty else list(BONCER_SPECS.keys())
+    universe_wi = ["CASH_USD"] + live_lec + live_bon + SOVEREIGN_SYMBOLS + ADR_SYMBOLS
+
+    cw = st.session_state["whatif_weights"]
+    chosen = st.multiselect(
+        "Instrumentos vigentes:",
+        universe_wi,
+        default=[a for a in cw.keys() if a in universe_wi],
+    )
+    edited_wi: Dict[str, float] = {}
+    if chosen:
+        cols_w = st.columns(min(4, len(chosen)))
+        for idx, sym in enumerate(chosen):
+            c = cols_w[idx % len(cols_w)]
+            edited_wi[sym] = c.number_input(
+                f"{sym} (%)",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(round(cw.get(sym, 100.0 / len(chosen)) * 100.0, 1)),
+                step=5.0,
+                key=f"wi_w_{sym}",
+            ) / 100.0
+    else:
+        edited_wi = {"CASH_USD": 1.0}
+
+    con = _open_readonly()
+    try:
+        res = run_what_if_scenario(con, edited_wi, params, curves=curves, betas_df=betas_df)
+    finally:
+        con.close()
+
+    sm = res["summary"]
+    wf = res["waterfall"]
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Retorno Proyectado USD", f"{sm['total_ret_usd']*100:+.2f}%", f"Hasta {sm['horizon_end_date']}")
+    k2.metric("Retorno Proyectado ARS Real", f"{sm['total_ret_ars_real']*100:+.2f}%", f"IPC acum. {sm['cpi_cum_pct']:+.2f}%")
+    k3.metric("FX Proyectado (MEP)", f"{sm['fx_end']:,.1f}", f"Desde {sm['fx_start']:,.1f}")
+    k4.metric("Horizonte", f"{sm['horizonte_meses']} meses", f"Base {sm['settlement_date']}")
+
+    fig_wf = go.Figure(
+        go.Waterfall(
+            orientation="v",
+            measure=["relative", "relative", "relative", "relative", "total"],
+            x=["Carry / Cupón", "Reval. TIR / Duration", "Efecto FX", "Riesgo Accionario (Beta)", "Total USD"],
+            y=[
+                wf["carry_cupon_usd"] * 100.0,
+                wf["reval_tir_usd"] * 100.0,
+                wf["efecto_fx_usd"] * 100.0,
+                wf["riesgo_equity_usd"] * 100.0,
+                wf["total_ret_usd"] * 100.0,
+            ],
+            texttemplate="%{y:+.2f}%",
+            textposition="outside",
+        )
+    )
+    fig_wf.update_layout(title="Atribución de P&L Proyectado en USD (pp)", yaxis_title="%", height=360)
+    st.plotly_chart(fig_wf, use_container_width=True)
+
+    st.subheader("Detalle por Instrumento")
+    st.dataframe(res["asset_table"], use_container_width=True, hide_index=True)
+
+    with st.expander("Betas empíricos ADRs USD (retornos 5d vs ΔEMBI/100bps y SPY)"):
+        st.dataframe(betas_df, use_container_width=True, hide_index=True)
+
+
 def main() -> None:
     st.sidebar.title("Litoral Macro")
     st.sidebar.caption("Plataforma Quant Argentina")
@@ -623,6 +947,8 @@ def main() -> None:
             "3. Pulso Sectorial & CAMMESA",
             "4. Inteligencia Documental",
             "5. Centro de Barrido (0 Tokens)",
+            "6. Laboratorio Histórico (Máquina del Tiempo)",
+            "7. Escenarios Prospectivos (What-If)",
         ],
     )
     if page.startswith("0."):
@@ -635,8 +961,12 @@ def main() -> None:
         render_sectoral_page()
     elif page.startswith("4."):
         render_docs_page()
-    else:
+    elif page.startswith("5."):
         render_ops_page()
+    elif page.startswith("6."):
+        render_replay_lab_page()
+    else:
+        render_scenario_lab_page()
 
 
 if __name__ == "__main__":

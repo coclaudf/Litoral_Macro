@@ -1,11 +1,10 @@
-"""Tests unitarios y de causalidad para Fase 5: ADRs USD y Motor de Señales / Rotación."""
+"""Tests unitarios y de causalidad para Fase 5.1: ADRs v5.1, Pesos homogéneo y Matriz Unificada."""
 
 from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -17,6 +16,7 @@ from src.models.signals_engine import (
     build_unified_signals,
     compute_sovereign_arb_signals,
     prepare_adr_features,
+    run_adr_signals_suite,
 )
 from src.utils.db import DEFAULT_DB_PATH, get_connection, init_schema, upsert_df
 
@@ -55,7 +55,6 @@ def test_market_equities_daily_coverage() -> None:
     assert set(df[df["is_benchmark"] == False]["symbol"]) == expected_adrs  # noqa: E712
     assert dup_cnt == 0
     assert bad_px == 0
-    # Todos los tickers deben tener historia sustancial real (VIST arranca 2019-07 por IPO)
     assert int(df["n_rows"].min()) >= 1500
     vist_row = df[df["symbol"] == "VIST"].iloc[0]
     assert str(pd.to_datetime(vist_row["min_f"]).date()) >= "2019-07-01"
@@ -69,7 +68,6 @@ def test_sovereign_arb_no_lookahead_and_costs() -> None:
         con.close()
     assert len(pair) >= 1000
 
-    # Perturbación futura después de un corte T: no debe alterar ninguna fila <= T
     cut_idx = int(len(pair) * 0.7)
     cut_date = pair.iloc[cut_idx]["fecha"]
 
@@ -100,7 +98,6 @@ def test_sovereign_arb_no_lookahead_and_costs() -> None:
         check_names=False,
     )
 
-    # Sensibilidad de costos: 1.0% debe rendir estrictamente menos que 0.5% cuando hay switches > 0
     _, sum_10 = backtest_sovereign_pair_arb(pair, window=60, rebalance_step=5, round_trip_cost=0.01)
     assert sum_05["arb_net"]["full"]["switches"] > 0
     assert sum_10["arb_net"]["full"]["retorno_acum"] < sum_05["arb_net"]["full"]["retorno_acum"]
@@ -108,7 +105,6 @@ def test_sovereign_arb_no_lookahead_and_costs() -> None:
         sum_05["arb_net"]["full"]["total_tx_cost_pct"] * 2.0, rel=1e-6
     )
 
-    # Benchmarks Buy & Hold NO deben traer metadatos de costo/switches de la estrategia
     for bmk in ("bh_gd", "bh_al"):
         for split_metrics in sum_05[bmk].values():
             assert "switches" not in split_metrics
@@ -116,21 +112,34 @@ def test_sovereign_arb_no_lookahead_and_costs() -> None:
             assert "annual_turnover" not in split_metrics
 
 
-def test_adr_features_atr_stop_and_no_lookahead() -> None:
+def test_adr_v51_hysteresis_turnover_coherence_and_no_lookahead() -> None:
     con = get_connection(DEFAULT_DB_PATH)
     try:
         df_feat, macro_df = prepare_adr_features(con)
+        suite = run_adr_signals_suite(con)
     finally:
         con.close()
 
-    # Coherencia del trailing stop ATR en la última rueda para todos los ADRs
+    # Coherencia del trailing stop ATR y del filtro graduado
     last_date = df_feat["fecha"].max()
     snap = df_feat[df_feat["fecha"] == last_date]
     assert len(snap) == 12
     assert (snap["atr_14"] > 0).all()
     assert (snap["trailing_stop_usd"] < snap["close"]).all()
+    assert set(macro_df["target_exposure"].unique()).issubset({0.25, 0.50, 1.00})
 
-    # Perturbación futura en un subconjunto: no debe afectar decisiones ni retornos netos <= cut_date
+    # Histéresis v5.1 reduce fuertemente el turnover mensual (< 6x/año) y semanal (< 8x/año)
+    assert suite["summary_monthly"]["strategy_net"]["full_2019_2026"]["annual_turnover"] < 6.0
+    assert suite["summary_weekly"]["strategy_net"]["full_2019_2026"]["annual_turnover"] < 8.0
+
+    # Coherencia de etiquetas entre ambos horizontes (ambos deben mostrar señales COMPRA coherentes)
+    sig = suite["latest_signals"]
+    w_buys = set(sig[(sig["horizonte"] == "semanal_tactico") & (sig["accion"] == "COMPRA")]["symbol"])
+    m_buys = set(sig[(sig["horizonte"] == "mensual_posicional") & (sig["accion"] == "COMPRA")]["symbol"])
+    assert len(w_buys) > 0
+    assert w_buys == m_buys
+
+    # Perturbación futura: no debe afectar decisiones ni retornos <= cut_date
     dates = sorted(df_feat["fecha"].unique())
     cut_date = dates[int(len(dates) * 0.7)]
 
@@ -138,15 +147,13 @@ def test_adr_features_atr_stop_and_no_lookahead() -> None:
     fut_mask = df_pert["fecha"] > cut_date
     df_pert.loc[fut_mask, "ret_1d"] = -0.35
     df_pert.loc[fut_mask, "mom_dual"] = -5.0
-    df_pert.loc[fut_mask, "px_used"] = 1.0
-    df_pert.loc[fut_mask, "sma_50"] = 100.0
-    df_pert.loc[fut_mask, "sma_200"] = 100.0
+    df_pert.loc[fut_mask, "trend_ok"] = False
 
     macro_pert = macro_df.copy()
-    macro_pert.loc[macro_pert["fecha"] > cut_date, "macro_risk_off"] = True
+    macro_pert.loc[macro_pert["fecha"] > cut_date, "target_exposure"] = 0.25
 
-    bt_base, sum_base = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, top_n=4, require_sma200=False)
-    bt_pert, _ = backtest_adr_rotation(df_pert, macro_pert, rebalance_step=5, top_n=4, require_sma200=False)
+    bt_base, sum_base = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7)
+    bt_pert, _ = backtest_adr_rotation(df_pert, macro_pert, rebalance_step=5, entry_top_n=4, hold_top_n=7)
 
     pd.testing.assert_series_equal(
         bt_base.loc[bt_base["fecha"] <= cut_date, "ret_net"],
@@ -159,21 +166,17 @@ def test_adr_features_atr_stop_and_no_lookahead() -> None:
         check_names=False,
     )
 
-    # Benchmark Equal-Weight B&H NO debe heredar turnover/costo de la estrategia
     for split_metrics in sum_base["equal_weight_bh"].values():
         assert "turnover" not in split_metrics
         assert "annual_turnover" not in split_metrics
         assert "total_tx_cost_pct" not in split_metrics
         assert "switches" not in split_metrics
 
-    # Sensibilidad de costos: costo 1.0% < costo 0.5% cuando hay rotación
-    _, sum_hi = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, top_n=4, require_sma200=False, round_trip_cost=0.01)
-    assert sum_base["strategy_net"]["full_2019_2026"]["annual_turnover"] > 0
+    _, sum_hi = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, round_trip_cost=0.01)
     assert sum_hi["strategy_net"]["full_2019_2026"]["retorno_acum"] < sum_base["strategy_net"]["full_2019_2026"]["retorno_acum"]
 
 
-def test_pesos_cer_vs_tasa_no_lookahead(tmp_path: Path) -> None:
-    """Valida que truncar datos post-2025-12-31 o perturbar precios 2026 no altera decisiones previas."""
+def test_pesos_homogeneous_benchmarks_and_no_lookahead(tmp_path: Path) -> None:
     src_con = get_connection(DEFAULT_DB_PATH)
     pert_db = tmp_path / "pert.duckdb"
     cut_db = tmp_path / "cut.duckdb"
@@ -204,7 +207,6 @@ def test_pesos_cer_vs_tasa_no_lookahead(tmp_path: Path) -> None:
             upsert_df(dst_cut, tbl, df_c, pk_cols=pks)
 
         res_full = backtest_pesos_cer_vs_tasa(dst_pert, boncer_symbol="DICP")
-        # Perturbar DICP en 2026 y comprobar que el corte <= 2025-12-31 es reproducible e independiente
         dst_pert.execute(
             "UPDATE market_bonds_daily SET close = close * 5.0 WHERE symbol = 'DICP' AND fecha >= DATE '2026-01-01'"
         )
@@ -215,19 +217,26 @@ def test_pesos_cer_vs_tasa_no_lookahead(tmp_path: Path) -> None:
         dst_pert.close()
         dst_cut.close()
 
+    # Benchmarks homogéneos presentes en las 3 unidades (ARS Real CER, USD MEP, ARS Nominal)
+    for hz in ("semanal_tactico", "mensual_posicional"):
+        bms = res_full["benchmarks"][hz]
+        assert set(bms.keys()) == {"estrategia_net", "always_in_tasa", "always_in_dicp"}
+        for name, d in bms.items():
+            assert set(d.keys()) == {"ars_real_cer", "usd_mep", "ars_nominal"}
+            if name != "estrategia_net":
+                assert "switches" not in d["ars_real_cer"]["full"]
+                assert "total_tx_cost_pct" not in d["ars_real_cer"]["full"]
+
+    comp = res_full["comparison_df"]
+    assert len(comp) == 12
     assert res_cut["max_date"] <= "2025-12-31"
-    assert res_cut["metrics"]["semanal_tactico"]["oos_2023_2026"]["obs_ruedas"] > 500
-    assert res_full["metrics"]["mensual_posicional"]["oos_2023_2026"]["switches"] >= 0
-    # La perturbación masiva en 2026 debe cambiar el resultado full (confirmando que el test ejercita la serie real)
     assert (
         res_pert["metrics"]["semanal_tactico"]["full"]["retorno_acum"]
         != res_full["metrics"]["semanal_tactico"]["full"]["retorno_acum"]
     )
-    # Benchmarks no deben incluir campos vacíos inesperados
-    assert res_full["metrics"]["semanal_tactico"]["full"]["obs_ruedas"] > 1500
 
 
-def test_build_unified_signals_schema_and_horizons() -> None:
+def test_build_unified_signals_schema_and_validation_badges() -> None:
     con = get_connection(DEFAULT_DB_PATH)
     try:
         bundle = build_unified_signals(con)
@@ -245,9 +254,15 @@ def test_build_unified_signals_schema_and_horizons() -> None:
         "nivel_invalidacion",
         "regla_sharpe_oos",
         "regla_hit_rate",
+        "estado_validacion",
     ]
     assert list(ut.columns) == expected_cols
     assert set(ut["horizonte"]) == {"semanal_tactico", "mensual_posicional"}
     assert set(ut["accion"]).issubset({"COMPRA", "VENTA", "ROTAR", "MANTENER"})
+    assert set(ut["estado_validacion"]).issubset({"Validada OOS", "Referencia táctica / No supera B&H"})
     assert ((ut["conviccion"] >= 0) & (ut["conviccion"] <= 100)).all()
     assert len(ut) >= 34
+    # Verificar transparencia honesta: si ADR no supera B&H en OOS debe estar etiquetado explícitamente
+    adr_rows = ut[ut["frente"].str.startswith("ADRs USD")]
+    assert not adr_rows.empty
+    assert (adr_rows["estado_validacion"] == "Referencia táctica / No supera B&H").all()

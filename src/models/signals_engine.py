@@ -152,11 +152,14 @@ def backtest_pesos_cer_vs_tasa(
     con: duckdb.DuckDBPyConnection,
     boncer_symbol: str = "DICP",
     round_trip_cost: float = 0.005,
-) -> Dict[str, dict]:
+) -> Dict[str, object]:
     """Validación histórica causal: rotar entre bono CER líquido y tasa fija empalmada BADLAR→TAMAR.
 
-    Regla causal al cierre de `t-1`: si inflación CER 60d anualizada > TNA benchmark → posicionado en CER;
-    caso contrario → posicionado en tasa fija benchmark.
+    Incluye benchmarks homogéneos **Always-In Tasa Fija (`BADLAR→TAMAR`)** y **Always-In `DICP`**,
+    expresando los tres portafolios en:
+    - **ARS Reales (deflactados por CER)**
+    - **USD MEP limpio**
+    - **ARS Nominales**
     """
     panel = splice_ars_benchmark_rate(load_business_day_panel(con))
     df_b = con.execute(
@@ -166,17 +169,26 @@ def backtest_pesos_cer_vs_tasa(
     if df_b.empty:
         return {}
     df_b["fecha"] = pd.to_datetime(df_b["fecha"]).dt.date
-    merged = panel[["fecha", "ret_ars_1d", "benchmark_tna_pct", "cer"]].merge(df_b, on="fecha", how="inner")
+    cols = ["fecha", "ret_ars_1d", "benchmark_tna_pct", "cer", "tc_mep_clean"]
+    merged = panel[cols].merge(df_b, on="fecha", how="inner")
     merged = merged.sort_values("fecha").reset_index(drop=True)
     merged["cer_ret_1d"] = merged["close"].pct_change().fillna(0.0).clip(-0.5, 0.5)
+
     cer = merged["cer"].astype(float).ffill()
+    mep = merged["tc_mep_clean"].astype(float).ffill()
+    cer_factor_1d = (cer / cer.shift(1)).replace([np.inf, -np.inf], np.nan).fillna(1.0)
+    mep_factor_1d = (mep / mep.shift(1)).replace([np.inf, -np.inf], np.nan).fillna(1.0)
+    cer_factor_1d = cer_factor_1d.where(cer_factor_1d > 0.5, 1.0)
+    mep_factor_1d = mep_factor_1d.where(mep_factor_1d > 0.5, 1.0)
+
     cer_60d_ann = ((cer / cer.shift(60)) ** (252.0 / 60.0) - 1.0) * 100.0
     tna = merged["benchmark_tna_pct"].astype(float).ffill()
-    # Señal causal: True = CER, False = Tasa fija
     raw_sig = (cer_60d_ann > tna).astype(int)
 
     one_way = round_trip_cost / 2.0
     results: Dict[str, dict] = {}
+    benchmarks_by_hz: Dict[str, dict] = {}
+    comp_rows: List[dict] = []
     splits = [
         ("full", merged["fecha"].min(), merged["fecha"].max()),
         ("oos_2023_2026", date(2023, 1, 1), merged["fecha"].max()),
@@ -191,16 +203,81 @@ def backtest_pesos_cer_vs_tasa(
             if (i - 1) % step == 0 and pd.notna(cer_60d_ann.iloc[i - 1]):
                 cur = int(raw_sig.iloc[i - 1])
             pos_list.append(cur)
+
         bt = merged[["fecha", "ret_ars_1d", "cer_ret_1d"]].copy()
         bt["pos_cer"] = pos_list
         bt["switch_flag"] = (bt["pos_cer"].diff().abs().fillna(0) > 0).astype(int)
         bt["tx_cost"] = bt["switch_flag"] * one_way
         bt["ret_gross"] = bt["pos_cer"] * bt["cer_ret_1d"] + (1 - bt["pos_cer"]) * bt["ret_ars_1d"]
         bt["ret_net"] = (1.0 + bt["ret_gross"]) * (1.0 - bt["tx_cost"]) - 1.0
-        bt["eq_net"] = (1.0 + bt["ret_net"]).cumprod()
-        results[label] = _split_periods_metrics(bt, "ret_net", "eq_net", splits, hit_step=step)
 
-    return {"symbol": boncer_symbol, "min_date": str(merged["fecha"].min()), "max_date": str(merged["fecha"].max()), "metrics": results}
+        # Conversión homogénea a ARS Reales (CER) y USD MEP limpio
+        for prefix, nom_col in [
+            ("strat", "ret_net"),
+            ("tasa", "ret_ars_1d"),
+            ("dicp", "cer_ret_1d"),
+        ]:
+            bt[f"{prefix}_real"] = (1.0 + bt[nom_col]) / cer_factor_1d - 1.0
+            bt[f"{prefix}_usd"] = (1.0 + bt[nom_col]) / mep_factor_1d - 1.0
+            bt[f"{prefix}_eq_nom"] = (1.0 + bt[nom_col]).cumprod()
+            bt[f"{prefix}_eq_real"] = (1.0 + bt[f"{prefix}_real"]).cumprod()
+            bt[f"{prefix}_eq_usd"] = (1.0 + bt[f"{prefix}_usd"]).cumprod()
+
+        # Mantener `metrics[label]` con clave compatible y sub-unidades completas
+        strat_real = _split_periods_metrics(bt, "strat_real", "strat_eq_real", splits, hit_step=step, include_cost_cols=True)
+        strat_usd = _split_periods_metrics(bt, "strat_usd", "strat_eq_usd", splits, hit_step=step, include_cost_cols=True)
+        strat_nom = _split_periods_metrics(bt, "ret_net", "strat_eq_nom", splits, hit_step=step, include_cost_cols=True)
+        results[label] = strat_nom
+
+        tasa_real = _split_periods_metrics(bt, "tasa_real", "tasa_eq_real", splits, hit_step=step, include_cost_cols=False)
+        tasa_usd = _split_periods_metrics(bt, "tasa_usd", "tasa_eq_usd", splits, hit_step=step, include_cost_cols=False)
+        tasa_nom = _split_periods_metrics(bt, "ret_ars_1d", "tasa_eq_nom", splits, hit_step=step, include_cost_cols=False)
+
+        dicp_real = _split_periods_metrics(bt, "dicp_real", "dicp_eq_real", splits, hit_step=step, include_cost_cols=False)
+        dicp_usd = _split_periods_metrics(bt, "dicp_usd", "dicp_eq_usd", splits, hit_step=step, include_cost_cols=False)
+        dicp_nom = _split_periods_metrics(bt, "cer_ret_1d", "dicp_eq_nom", splits, hit_step=step, include_cost_cols=False)
+
+        benchmarks_by_hz[label] = {
+            "estrategia_net": {"ars_real_cer": strat_real, "usd_mep": strat_usd, "ars_nominal": strat_nom},
+            "always_in_tasa": {"ars_real_cer": tasa_real, "usd_mep": tasa_usd, "ars_nominal": tasa_nom},
+            "always_in_dicp": {"ars_real_cer": dicp_real, "usd_mep": dicp_usd, "ars_nominal": dicp_nom},
+        }
+
+        for est_lbl, est_dict in [
+            ("Rotación (neto 0.5%)", benchmarks_by_hz[label]["estrategia_net"]),
+            ("Always-In Tasa (BADLAR→TAMAR)", benchmarks_by_hz[label]["always_in_tasa"]),
+            (f"Always-In {boncer_symbol}", benchmarks_by_hz[label]["always_in_dicp"]),
+        ]:
+            for per_k, _, _ in splits:
+                mr = est_dict["ars_real_cer"][per_k]
+                mu = est_dict["usd_mep"][per_k]
+                mn = est_dict["ars_nominal"][per_k]
+                comp_rows.append(
+                    {
+                        "horizonte": label,
+                        "estrategia": est_lbl,
+                        "periodo": per_k,
+                        "ret_real_cer_pct": round(mr["retorno_acum"] * 100.0, 2),
+                        "sharpe_real_cer": mr["sharpe"],
+                        "max_dd_real_pct": round(mr["max_drawdown"] * 100.0, 2),
+                        "ret_usd_mep_pct": round(mu["retorno_acum"] * 100.0, 2),
+                        "sharpe_usd_mep": mu["sharpe"],
+                        "max_dd_usd_pct": round(mu["max_drawdown"] * 100.0, 2),
+                        "ret_nominal_pct": round(mn["retorno_acum"] * 100.0, 2),
+                        "switches": mn.get("switches"),
+                        "costo_pct": mn.get("total_tx_cost_pct"),
+                        "hit_rate_real": mr.get("hit_rate"),
+                    }
+                )
+
+    return {
+        "symbol": boncer_symbol,
+        "min_date": str(merged["fecha"].min()),
+        "max_date": str(merged["fecha"].max()),
+        "metrics": results,
+        "benchmarks": benchmarks_by_hz,
+        "comparison_df": pd.DataFrame(comp_rows),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -377,16 +454,33 @@ def compute_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
     return tr.rolling(period, min_periods=period).mean()
 
 
-def prepare_adr_features(con: duckdb.DuckDBPyConnection) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Carga ADRs USD (excluyendo benchmarks externos), calcula SMA50/200, mom 21/63d y ATR(14)."""
-    df_eq = con.execute(
-        """
-        SELECT fecha, symbol, sector, high, low, close, adj_close, volume
-        FROM market_equities_daily
-        WHERE is_benchmark = FALSE AND close > 0
-        ORDER BY symbol, fecha
-        """
-    ).fetchdf()
+def prepare_adr_features(
+    con: duckdb.DuckDBPyConnection,
+    as_of_date: Optional[date] = None,
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Carga ADRs USD (excluyendo benchmarks externos), calcula SMA50/200, mom 63/126d, ATR(14) y amplitud.
+
+    Si se pasa `as_of_date`, filtra estrictamente `fecha <= as_of_date` en todas las tablas (cero look-ahead).
+    """
+    if as_of_date is not None:
+        df_eq = con.execute(
+            """
+            SELECT fecha, symbol, sector, high, low, close, adj_close, volume
+            FROM market_equities_daily
+            WHERE is_benchmark = FALSE AND close > 0 AND fecha <= ?
+            ORDER BY symbol, fecha
+            """,
+            [as_of_date],
+        ).fetchdf()
+    else:
+        df_eq = con.execute(
+            """
+            SELECT fecha, symbol, sector, high, low, close, adj_close, volume
+            FROM market_equities_daily
+            WHERE is_benchmark = FALSE AND close > 0
+            ORDER BY symbol, fecha
+            """
+        ).fetchdf()
     df_eq["fecha"] = pd.to_datetime(df_eq["fecha"]).dt.date
 
     feat_frames: List[pd.DataFrame] = []
@@ -394,80 +488,155 @@ def prepare_adr_features(con: duckdb.DuckDBPyConnection) -> Tuple[pd.DataFrame, 
         g = grp.sort_values("fecha").reset_index(drop=True).copy()
         px = g["adj_close"].astype(float).fillna(g["close"].astype(float))
         ret_1d = px.pct_change()
-        vol_21 = ret_1d.rolling(21, min_periods=15).std(ddof=1)
         vol_63 = ret_1d.rolling(63, min_periods=40).std(ddof=1)
+        vol_126 = ret_1d.rolling(126, min_periods=60).std(ddof=1)
 
         g["ret_1d"] = ret_1d.fillna(0.0).clip(-0.6, 0.8)
         g["sma_50"] = px.rolling(50, min_periods=35).mean()
         g["sma_200"] = px.rolling(200, min_periods=120).mean()
         g["ret_21d"] = px.pct_change(21)
         g["ret_63d"] = px.pct_change(63)
-        g["mom_21d_adj"] = np.where(vol_21 > 1e-6, g["ret_21d"] / (vol_21 * np.sqrt(21.0)), np.nan)
+        g["ret_126d"] = px.pct_change(126)
         g["mom_63d_adj"] = np.where(vol_63 > 1e-6, g["ret_63d"] / (vol_63 * np.sqrt(63.0)), np.nan)
-        g["mom_dual"] = 0.4 * g["mom_21d_adj"] + 0.6 * g["mom_63d_adj"]
+        g["mom_126d_adj"] = np.where(vol_126 > 1e-6, g["ret_126d"] / (vol_126 * np.sqrt(126.0)), np.nan)
+        # Momento dual 63d/126d (con fallback causal a 63d en IPOs tempranos como VIST)
+        g["mom_dual"] = np.where(
+            pd.notna(g["mom_126d_adj"]),
+            0.5 * g["mom_63d_adj"] + 0.5 * g["mom_126d_adj"],
+            g["mom_63d_adj"],
+        )
+        g["trend_ok"] = (px > g["sma_50"]) | (g["ret_63d"] > 0)
         g["atr_14"] = compute_atr(g, 14)
         g["trailing_stop_usd"] = g["close"].astype(float) - 2.5 * g["atr_14"]
         g["px_used"] = px
+        g["above_sma50"] = (px > g["sma_50"]).fillna(False)
         feat_frames.append(g)
 
     df_feat = pd.concat(feat_frames, ignore_index=True).sort_values(["fecha", "symbol"]).reset_index(drop=True)
 
-    # Filtro macro causal (semáforo carry + aceleración EMBI 20d)
-    carry_df = compute_carry_risk_score(splice_ars_benchmark_rate(load_business_day_panel(con)))
-    embi = carry_df[["fecha", "semaforo", "risk_score", "embi_pbs"]].copy()
-    embi["embi_chg_20d"] = embi["embi_pbs"].astype(float).ffill().diff(20)
-    embi["macro_risk_off"] = (embi["semaforo"] == "ROJO") & (embi["embi_chg_20d"] > 0)
-    return df_feat, embi
+    # Amplitud diaria causal (# ADRs arriba de SMA50)
+    breadth = (
+        df_feat.groupby("fecha")["above_sma50"]
+        .sum()
+        .astype(int)
+        .rename("breadth_above_sma50")
+        .reset_index()
+    )
+
+    # Panel macro estrictamente causal (respetando as_of_date si fue provisto)
+    panel = load_business_day_panel(con)
+    if as_of_date is not None:
+        panel = panel[panel["fecha"] <= as_of_date].copy()
+    carry_df = compute_carry_risk_score(splice_ars_benchmark_rate(panel))
+    macro = carry_df[["fecha", "semaforo", "risk_score", "embi_pbs"]].copy()
+    macro["embi_chg_20d"] = macro["embi_pbs"].astype(float).ffill().diff(20)
+    macro = macro.merge(breadth, on="fecha", how="left")
+    macro["breadth_above_sma50"] = macro["breadth_above_sma50"].ffill().fillna(0).astype(int)
+
+    # Filtro macro graduado (en lugar de apagado binario 0%):
+    # - 25% si semáforo ROJO + amplitud <= 1/12 + EMBI acelerando
+    # - 50% si semáforo ROJO + amplitud < 4/12
+    # - 100% en el resto de los regímenes
+    severe = (macro["semaforo"] == "ROJO") & (macro["breadth_above_sma50"] <= 1) & (macro["embi_chg_20d"] > 0)
+    cautious = (macro["semaforo"] == "ROJO") & (macro["breadth_above_sma50"] < 4)
+    macro["target_exposure"] = np.where(severe, 0.25, np.where(cautious, 0.50, 1.00))
+    macro["macro_risk_off"] = macro["target_exposure"] < 1.0
+    return df_feat, macro
 
 
 def backtest_adr_rotation(
     df_feat: pd.DataFrame,
     macro_df: pd.DataFrame,
     rebalance_step: int,
-    top_n: int = 4,
-    require_sma200: bool = True,
+    entry_top_n: int = 4,
+    hold_top_n: int = 7,
     round_trip_cost: float = 0.005,
 ) -> Tuple[pd.DataFrame, Dict[str, dict]]:
-    """Backtest causal Top-N ADRs USD vs Equal-Weight Buy & Hold (neto de costos por rotación)."""
+    """Backtest causal v5.1 de ADRs USD con histéresis de ranking y filtro macro graduado.
+
+    - **Entrada (`COMPRA`):** estar en el Top-4 por momentum ajustado por volatilidad (63d/126d)
+      y cumplir `trend_ok` (`Px > SMA50` o `ret_63d > 0`).
+    - **Permanencia (`MANTENER`):** no se vende al caer al puesto 5°; solo se rota si sale del
+      Top-7 o si perfora su trailing stop causal `ATR(14)` (`close < max(stop_prev, close - 2.5*ATR14)`).
+    - **Exposición graduada:** `target_exposure` en `{0.25, 0.50, 1.00}` repartida equitativamente
+      entre los activos en cartera; el remanente rinde `0%` en Cash USD.
+    """
     px_ret = df_feat.pivot(index="fecha", columns="symbol", values="ret_1d").fillna(0.0).sort_index()
+    close_piv = df_feat.pivot(index="fecha", columns="symbol", values="close").sort_index()
+    stop_piv = df_feat.pivot(index="fecha", columns="symbol", values="trailing_stop_usd").sort_index()
     mom_piv = df_feat.pivot(index="fecha", columns="symbol", values="mom_dual").sort_index()
-    above50 = (df_feat["px_used"] > df_feat["sma_50"])
-    above200 = (df_feat["px_used"] > df_feat["sma_200"])
-    trend_ok_df = df_feat[["fecha", "symbol"]].copy()
-    trend_ok_df["ok"] = (above50 & above200) if require_sma200 else above50
-    trend_piv = trend_ok_df.pivot(index="fecha", columns="symbol", values="ok").fillna(False).sort_index()
+    trend_piv = df_feat.pivot(index="fecha", columns="symbol", values="trend_ok").fillna(False).sort_index()
 
     dates = list(px_ret.index)
     macro_idx = macro_df.set_index("fecha").reindex(dates).ffill()
-    risk_off_s = macro_idx["macro_risk_off"].fillna(False).astype(bool)
+    exp_s = macro_idx["target_exposure"].fillna(1.0).astype(float)
 
     one_way_cost = round_trip_cost / 2.0
     syms = list(px_ret.columns)
     cur_w = pd.Series(0.0, index=syms)
+    held: List[str] = []
+    held_stops: Dict[str, float] = {}
 
     rows: List[dict] = []
     for i, d in enumerate(dates):
-        # Decisión tomada exclusivamente al cierre de t-1
+        # Actualizar trailing stops causales al cierre previo (t-1) para posiciones abiertas
+        if i > 0:
+            prev_d = dates[i - 1]
+            for s in list(held):
+                cand_stop = stop_piv.loc[prev_d, s]
+                if pd.notna(cand_stop):
+                    prev_st = held_stops.get(s, -np.inf)
+                    held_stops[s] = max(prev_st, float(cand_stop))
+
+        # Decisión estrictamente causal al cierre de t-1 en fechas de rebalanceo
         if i > 0 and (i - 1) % rebalance_step == 0:
             prev_d = dates[i - 1]
-            if bool(risk_off_s.loc[prev_d]):
-                new_w = pd.Series(0.0, index=syms)
-            else:
-                m_prev = mom_piv.loc[prev_d]
-                t_prev = trend_piv.loc[prev_d]
-                elig = m_prev[t_prev & m_prev.notna() & (m_prev > 0)].sort_values(ascending=False)
-                picks = list(elig.index[:top_n])
-                new_w = pd.Series(0.0, index=syms)
-                if picks:
-                    new_w.loc[picks] = 1.0 / len(picks)
+            m_prev = mom_piv.loc[prev_d].dropna().sort_values(ascending=False)
+            ranks = {sym: r_idx + 1 for r_idx, sym in enumerate(m_prev.index)}
+            t_prev = trend_piv.loc[prev_d]
+            c_prev = close_piv.loc[prev_d]
+            target_exp = float(exp_s.loc[prev_d])
+
+            # 1. Evaluar permanencia con banda de histéresis Top-7 y stop ATR
+            kept: List[str] = []
+            for s in held:
+                rk = ranks.get(s, 999)
+                px_p = c_prev.get(s, np.nan)
+                st_p = held_stops.get(s, -np.inf)
+                stopped = pd.notna(px_p) and float(px_p) < st_p
+                if rk <= hold_top_n and not stopped:
+                    kept.append(s)
+                else:
+                    held_stops.pop(s, None)
+
+            # 2. Completar cupos vacantes hasta Top-4 solo con activos elegibles en Top-4 y trend_ok
+            for s in m_prev.index[:entry_top_n]:
+                if len(kept) >= entry_top_n:
+                    break
+                if s in kept:
+                    continue
+                if bool(t_prev.get(s, False)):
+                    kept.append(s)
+                    cand_stop = stop_piv.loc[prev_d, s]
+                    if pd.notna(cand_stop):
+                        held_stops[s] = float(cand_stop)
+
+            held = kept
+            new_w = pd.Series(0.0, index=syms)
+            if held:
+                per_w = target_exp / len(held)
+                new_w.loc[held] = per_w
+
             turnover = float((new_w - cur_w).abs().sum() / 2.0)  # 1.0 = rotación completa
             cur_w = new_w
+            active_exp = float(cur_w.sum())
         else:
             turnover = 0.0
+            active_exp = float(cur_w.sum())
 
         r_day_vec = px_ret.loc[d]
         ret_gross = float((cur_w * r_day_vec).sum())
-        tx_cost = turnover * one_way_cost * 2.0  # 0.5% sobre cada unidad rotada (venta + compra)
+        tx_cost = turnover * one_way_cost * 2.0  # 0.5% por unidad rotada (venta + compra)
         ret_net = (1.0 + ret_gross) * (1.0 - tx_cost) - 1.0
         # Benchmark Equal-Weight sobre tickers con datos reales ese día
         valid_eq = df_feat[df_feat["fecha"] == d]["ret_1d"]
@@ -481,6 +650,7 @@ def backtest_adr_rotation(
                 "ret_ew": ret_ew,
                 "turnover": turnover,
                 "tx_cost": tx_cost,
+                "exposure": active_exp,
                 "n_active": int((cur_w > 0).sum()),
             }
         )
@@ -494,48 +664,69 @@ def backtest_adr_rotation(
         ("in_sample_2019_2022", date(2019, 1, 1), date(2022, 12, 31)),
         ("out_of_sample_2023_2026", date(2023, 1, 1), bt["fecha"].max()),
     ]
-    summary = {
+    summary: Dict[str, dict] = {
         "strategy_net": _split_periods_metrics(bt, "ret_net", "eq_net", splits, hit_step=rebalance_step),
         "equal_weight_bh": _split_periods_metrics(bt, "ret_ew", "eq_ew", splits, hit_step=rebalance_step, include_cost_cols=False),
+        "meta": {
+            "last_held_symbols": sorted(held),
+            "last_target_exposure": round(float(exp_s.iloc[-1]), 2),
+        },
     }
     return bt, summary
 
 
-def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
-    df_feat, macro_df = prepare_adr_features(con)
-    bt_w, sum_w = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, top_n=4, require_sma200=False)
-    bt_m, sum_m = backtest_adr_rotation(df_feat, macro_df, rebalance_step=21, top_n=4, require_sma200=True)
-
+def _build_adr_snapshot_signals(
+    df_feat: pd.DataFrame,
+    macro_df: pd.DataFrame,
+    held_weekly: Optional[List[str]] = None,
+    held_monthly: Optional[List[str]] = None,
+    entry_top_n: int = 4,
+    hold_top_n: int = 7,
+) -> pd.DataFrame:
+    """Genera señales ADR coherentes en ambos horizontes usando la regla v5.1 Top-4 / Top-7."""
     last_date = df_feat["fecha"].max()
     last_macro = macro_df[macro_df["fecha"] <= last_date].iloc[-1]
-    macro_off = bool(last_macro["macro_risk_off"])
+    target_exp = float(last_macro["target_exposure"])
+    breadth = int(last_macro["breadth_above_sma50"])
+    macro_off = bool(target_exp < 1.0)
 
     snap = df_feat[df_feat["fecha"] == last_date].copy()
-    snap = snap.sort_values("mom_dual", ascending=False).reset_index(drop=True)
+    snap = snap.sort_values("mom_dual", ascending=False, na_position="last").reset_index(drop=True)
     snap["rank_global"] = np.arange(1, len(snap) + 1)
 
+    held_map = {
+        "semanal_tactico": set(held_weekly or []),
+        "mensual_posicional": set(held_monthly or []),
+    }
+
     sig_rows: List[dict] = []
-    for hz, req200 in [("semanal_tactico", False), ("mensual_posicional", True)]:
-        elig_mask = (snap["px_used"] > snap["sma_50"]) & (snap["mom_dual"] > 0)
-        if req200:
-            elig_mask = elig_mask & (snap["px_used"] > snap["sma_200"])
-        elig_syms = set(snap[elig_mask].head(4)["symbol"])
+    for hz in ("semanal_tactico", "mensual_posicional"):
+        held_set = held_map[hz]
         for _, r in snap.iterrows():
             sym = r["symbol"]
-            px_v = float(r["px_used"])
+            rk = int(r["rank_global"])
             s50 = float(r["sma_50"]) if pd.notna(r["sma_50"]) else np.nan
             s200 = float(r["sma_200"]) if pd.notna(r["sma_200"]) else np.nan
             stop_v = float(r["trailing_stop_usd"]) if pd.notna(r["trailing_stop_usd"]) else np.nan
             md = float(r["mom_dual"]) if pd.notna(r["mom_dual"]) else np.nan
+            trend_ok = bool(r["trend_ok"]) if pd.notna(r["trend_ok"]) else False
 
-            if macro_off:
-                accion, conv = "VENTA", 80
-            elif sym in elig_syms:
-                accion, conv = "COMPRA", min(95, max(60, int(65 + md * 15)))
-            elif (pd.notna(s50) and px_v < s50) or (pd.notna(md) and md < -0.5):
-                accion, conv = "VENTA", min(90, max(55, int(60 + abs(md if pd.notna(md) else 0) * 15)))
+            # Regla coherente v5.1 en ambos horizontes (sin bloqueo binario destructivo por SMA200):
+            # - COMPRA: Top-4 y trend_ok (Px > SMA50 o ret_63d > 0)
+            # - MANTENER: dentro de banda de permanencia Top-7 (o actualmente en cartera dentro del Top-7)
+            # - VENTA: fuera del Top-7
+            if rk <= entry_top_n and trend_ok:
+                accion = "COMPRA"
+                base_c = 65 + (0 if pd.isna(md) else max(0.0, md) * 18.0)
+                if target_exp < 1.0:
+                    base_c -= 10
+                conv = int(min(95, max(55, base_c)))
+            elif rk <= hold_top_n or (sym in held_set and rk <= hold_top_n):
+                accion = "MANTENER"
+                conv = 55 if sym in held_set else 50
             else:
-                accion, conv = "MANTENER", 50
+                accion = "VENTA"
+                conv = int(min(90, max(55, 60 + (0 if pd.isna(md) else abs(md) * 15.0))))
 
             sig_rows.append(
                 {
@@ -543,24 +734,43 @@ def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
                     "sector": r["sector"],
                     "horizonte": hz,
                     "fecha": str(r["fecha"]),
+                    "rank_global": rk,
                     "close_usd": round(float(r["close"]), 2),
                     "sma_50": None if pd.isna(s50) else round(s50, 2),
                     "sma_200": None if pd.isna(s200) else round(s200, 2),
                     "mom_dual": None if pd.isna(md) else round(md, 3),
+                    "trend_ok": trend_ok,
                     "atr_14": None if pd.isna(r["atr_14"]) else round(float(r["atr_14"]), 2),
                     "trailing_stop_usd": None if pd.isna(stop_v) else round(stop_v, 2),
                     "accion": accion,
                     "conviccion": conv,
+                    "breadth_above_sma50": breadth,
+                    "target_exposure": round(target_exp, 2),
                     "macro_filter_off": macro_off,
                 }
             )
+    return pd.DataFrame(sig_rows)
+
+
+def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
+    df_feat, macro_df = prepare_adr_features(con)
+    bt_w, sum_w = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7)
+    bt_m, sum_m = backtest_adr_rotation(df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7)
+
+    sig_df = _build_adr_snapshot_signals(
+        df_feat,
+        macro_df,
+        held_weekly=sum_w["meta"]["last_held_symbols"],
+        held_monthly=sum_m["meta"]["last_held_symbols"],
+    )
 
     return {
-        "latest_signals": pd.DataFrame(sig_rows),
+        "latest_signals": sig_df,
         "bt_weekly": bt_w,
         "bt_monthly": bt_m,
         "summary_weekly": sum_w,
         "summary_monthly": sum_m,
+        "target_exposure": sum_m["meta"]["last_target_exposure"],
     }
 
 
@@ -569,7 +779,7 @@ def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
 # ---------------------------------------------------------------------------
 
 def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
-    """Consolida los 3 frentes + Semáforo de Carry en una matriz estandarizada."""
+    """Consolida los 3 frentes + Semáforo de Carry en una matriz estandarizada con badge OOS."""
     from src.models.carry_engine import run_carry_monitor
 
     carry = run_carry_monitor(con, round_trip_cost=0.005)
@@ -585,7 +795,13 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
     sig_c = carry["latest_signal"]
     c_accion = "MANTENER" if sig_c["semaforo"] == "VERDE" else ("VENTA" if sig_c["semaforo"] == "ROJO" else "MANTENER")
     c_conv = int(100 - sig_c["risk_score"]) if sig_c["semaforo"] == "VERDE" else int(sig_c["risk_score"])
-    c_mep_oos = carry["summary_mep"]["out_of_sample_2023_2026"]["semaforo_rule_net"]
+    c_mep_oos_rule = carry["summary_mep"]["out_of_sample_2023_2026"]["semaforo_rule_net"]
+    c_mep_oos_bh = carry["summary_mep"]["out_of_sample_2023_2026"]["always_in_carry"]
+    c_valid = (
+        "Validada OOS"
+        if c_mep_oos_rule["sharpe"] >= c_mep_oos_bh["sharpe"]
+        else "Referencia táctica / No supera B&H"
+    )
     for hz in ("semanal_tactico", "mensual_posicional"):
         unified.append(
             {
@@ -596,15 +812,25 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
                 "conviccion": max(0, min(100, c_conv)),
                 "gatillo_numerico": f"Score={sig_c['risk_score']:.1f} ({sig_c['semaforo']})",
                 "nivel_invalidacion": "Salir a USD si Score >= 65",
-                "regla_sharpe_oos": c_mep_oos["sharpe"],
-                "regla_hit_rate": c_mep_oos.get("pos_pct_60d"),
+                "regla_sharpe_oos": c_mep_oos_rule["sharpe"],
+                "regla_hit_rate": c_mep_oos_rule.get("pos_pct_60d"),
+                "estado_validacion": c_valid,
             }
         )
 
     # 1. Rotación Pesos
     for _, r in pesos_live.iterrows():
         hz = r["horizonte"]
-        bm = pesos_bt.get("metrics", {}).get(hz, {}).get("oos_2023_2026", {})
+        bm_all = pesos_bt.get("benchmarks", {}).get(hz, {})
+        st_oos = bm_all.get("estrategia_net", {}).get("ars_real_cer", {}).get("oos_2023_2026", {})
+        tasa_oos = bm_all.get("always_in_tasa", {}).get("ars_real_cer", {}).get("oos_2023_2026", {})
+        dicp_oos = bm_all.get("always_in_dicp", {}).get("ars_real_cer", {}).get("oos_2023_2026", {})
+        best_bh_sh = max(tasa_oos.get("sharpe", -999.0), dicp_oos.get("sharpe", -999.0))
+        p_valid = (
+            "Validada OOS"
+            if st_oos.get("sharpe", -999.0) >= best_bh_sh
+            else "Referencia táctica / No supera B&H"
+        )
         unified.append(
             {
                 "frente": "Rotación Pesos (LECAP vs CER)",
@@ -614,8 +840,9 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
                 "conviccion": int(r["conviccion"]),
                 "gatillo_numerico": f"{r['accion']} | {r['gatillo_numerico']}",
                 "nivel_invalidacion": r["nivel_invalidacion"],
-                "regla_sharpe_oos": bm.get("sharpe"),
-                "regla_hit_rate": bm.get("hit_rate"),
+                "regla_sharpe_oos": st_oos.get("sharpe"),
+                "regla_hit_rate": st_oos.get("hit_rate"),
+                "estado_validacion": p_valid,
             }
         )
 
@@ -624,6 +851,13 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
         hz = r["horizonte"]
         sm = sov["summary_weekly_05"] if hz == "semanal_tactico" else sov["summary_monthly_05"]
         oos = sm["arb_net"].get("out_of_sample_2024_2026", {})
+        bh_gd = sm["bh_gd"].get("out_of_sample_2024_2026", {})
+        bh_al = sm["bh_al"].get("out_of_sample_2024_2026", {})
+        s_valid = (
+            "Validada OOS"
+            if oos.get("sharpe", -999.0) >= max(bh_gd.get("sharpe", -999.0), bh_al.get("sharpe", -999.0))
+            else "Referencia táctica / No supera B&H"
+        )
         unified.append(
             {
                 "frente": "Arbitraje Soberanos USD",
@@ -635,6 +869,7 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
                 "nivel_invalidacion": r["nivel_invalidacion"],
                 "regla_sharpe_oos": oos.get("sharpe"),
                 "regla_hit_rate": oos.get("hit_rate"),
+                "estado_validacion": s_valid,
             }
         )
 
@@ -643,6 +878,12 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
         hz = r["horizonte"]
         sm = adrs["summary_weekly"] if hz == "semanal_tactico" else adrs["summary_monthly"]
         oos = sm["strategy_net"].get("out_of_sample_2023_2026", {})
+        ew = sm["equal_weight_bh"].get("out_of_sample_2023_2026", {})
+        a_valid = (
+            "Validada OOS"
+            if (oos.get("sharpe", -999.0) >= ew.get("sharpe", 999.0) and oos.get("retorno_acum", -999.0) >= ew.get("retorno_acum", 999.0))
+            else "Referencia táctica / No supera B&H"
+        )
         md_txt = "n/a" if pd.isna(r["mom_dual"]) else f"{r['mom_dual']:+.2f}"
         stop_txt = "n/a" if pd.isna(r["trailing_stop_usd"]) else f"USD {r['trailing_stop_usd']:.2f} (ATR14={r['atr_14']:.2f})"
         unified.append(
@@ -652,10 +893,11 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
                 "horizonte": hz,
                 "accion": r["accion"],
                 "conviccion": int(r["conviccion"]),
-                "gatillo_numerico": f"Px={r['close_usd']:.2f} | mom={md_txt}",
+                "gatillo_numerico": f"Rk#{int(r['rank_global'])} | Px={r['close_usd']:.2f} | mom={md_txt} | Exp={int(r['target_exposure']*100)}%",
                 "nivel_invalidacion": stop_txt,
                 "regla_sharpe_oos": oos.get("sharpe"),
                 "regla_hit_rate": oos.get("hit_rate"),
+                "estado_validacion": a_valid,
             }
         )
 

@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 5 completado (Fase 5 — Motor de Señales de Rotación, ADRs USD, Despliegue en Streamlit Community Cloud y GitHub Actions). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 5.1 completado (Correcciones v5.1 ADR + Pesos homogéneo + Laboratorio Histórico "Máquina del Tiempo" + Laboratorio Prospectivo "What-If"). Listo para auditoría externa.
 > **Fecha:** 2026-12-28
 
 ---
@@ -888,4 +888,172 @@ tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 98%]
 tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
 
 ============================= 56 passed in 40.71s ==============================
+```
+
+---
+
+## 10. Checkpoint 5.1 — Correcciones Estructurales v5.1 y Laboratorios Histórico ("Máquina del Tiempo") y Prospectivo ("What-If")
+
+### 10.1. Rediseño Estructural ADRs USD v5.1 (`src/models/signals_engine.py`)
+- **Lógica implementada (baja rotación, cero sobre-optimización):**
+  - Momentum dual `63d/126d` ajustado por volatilidad (con fallback causal a `63d` en IPOs tempranos como `VIST`).
+  - **Entrada (`COMPRA`):** Top-4 y `trend_ok` (`Px > SMA50` o `ret_63d > 0`).
+  - **Permanencia (`MANTENER`):** banda de histéresis hasta **Top-7**; solo se rota si sale del Top-7 o perfora su trailing stop causal `ATR(14)` (`close < max(stop_prev, close - 2.5*ATR14)`).
+  - **Filtro macro graduado (reemplaza apagado binario 0%):** `25%` si semáforo `ROJO` + amplitud `<= 1/12` + `EMBI` acelerando 20d; `50%` si `ROJO` + amplitud `< 4/12`; `100%` resto. Remanente en Cash USD (`0%`).
+  - **Coherencia entre horizontes corregida:** eliminada la asimetría destructiva de `SMA200` que dejaba `0` señales `COMPRA` en mensual. Ahora ambos horizontes emiten **4 `COMPRA` (`LOMA, CEPU, PAM, TGS`), 3 `MANTENER` (`CRESY, VIST, BMA`) y 5 `VENTA` (`YPF, GGAL, SUPV, BBAR, EDN`)** (amplitud `7/12`, exposición objetivo `100%`).
+
+#### Comparativa v5.0 vs v5.1 vs Equal-Weight B&H (neto `0,5%` por rotación, `Rf_USD = 0%`)
+| Estrategia | Tramo | Ret. Acum. | CAGR | Vol. | Sharpe | Max DD | Turnover/año | Costo Tot. | Hit Rate |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v5.0 Semanal (previo) | Full 19–26 | +18,75% | 2,18% | 43,57% | 0,29 | -70,33% | 12,86x | 51,25% | 37,16% |
+| **v5.1 Semanal (Top-4/7)** | Full 19–26 | -1,59% | -0,20% | 48,34% | 0,25 | -76,84% | **6,02x (-53%)** | **24,00%** | 45,64% |
+| v5.1 Semanal (Top-4/7) | IS 19–22 | -31,91% | -9,16% | 49,20% | 0,08 | -76,84% | 4,95x | 9,90% | 45,27% |
+| v5.1 Semanal (Top-4/7) | OOS 23–26 | +51,48% | 11,03% | 47,49% | 0,43 | -60,05% | 7,11x | 14,10% | 47,24% |
+| v5.0 Mensual (previo, SMA200) | Full 19–26 | -77,02% | -16,85% | 42,15% | -0,20 | -83,85% | 4,98x | 19,83% | 29,47% |
+| **v5.1 Mensual (Top-4/7)** | Full 19–26 | -69,03% | -13,68% | 47,35% | -0,05 | -90,20% | **3,47x (-30%)** | **13,81%** | 45,26% |
+| v5.1 Mensual (Top-4/7) | IS 19–22 | -52,75% | -17,09% | 53,23% | -0,04 | -90,20% | 3,20x | 6,40% | 48,94% |
+| v5.1 Mensual (Top-4/7) | OOS 23–26 | -31,15% | -8,98% | 40,60% | -0,06 | -75,53% | 3,74x | 7,42% | 40,43% |
+| **Equal-Weight B&H ADRs** | Full 19–26 | **+154,71%** | **12,45%** | 51,66% | **0,50** | -78,77% | — | — | 52,12% / 54,74% |
+| Equal-Weight B&H ADRs | IS 19–22 | -20,52% | -5,58% | 53,94% | 0,19 | -78,77% | — | — | 54,73% / 53,19% |
+| Equal-Weight B&H ADRs | OOS 23–26 | **+229,27%** | **35,03%** | 49,26% | **0,84** | -52,87% | — | — | 55,28% / 55,32% |
+
+**Transparencia y badges `estado_validacion` agregados a `build_unified_signals()` (10 columnas):**
+- La histéresis **sí redujo drásticamente el turnover y el costo** (`12,86x → 6,02x/año` semanal; `4,98x → 3,47x/año` mensual) y subió el hit rate (`37% → 46%` semanal; `29% → 45%` mensual).
+- Sin embargo, **ninguna variante ADR supera a Equal-Weight B&H en OOS 2023–2026**, por lo que el Tablero de Órdenes las etiqueta explícitamente como **`Referencia táctica / No supera B&H`**, sin sobre-optimizar parámetros.
+- Badges OOS vigentes por frente:
+  - `Carry Macro ARS/USD`: **`Validada OOS`**
+  - `Arbitraje Soberanos USD`: **`Validada OOS`**
+  - `Rotación Pesos (LECAP vs CER)`: **`Referencia táctica / No supera B&H`** (en OOS Real CER, `Always-In DICP` Sharpe `0,077` supera levemente a rotación `0,053`/`0,063`)
+  - `ADRs USD (12 tickers)`: **`Referencia táctica / No supera B&H`**
+
+### 10.2. Benchmarks Homogéneos en Rotación Pesos (`DICP` vs `BADLAR→TAMAR`)
+| Horizonte | Estrategia | Período | Ret. Real (CER) | Sharpe Real | MaxDD Real | Ret. USD MEP | Sharpe USD | MaxDD USD | Ret. Nominal ARS | Switches | Costo % | Hit Rate Real |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Semanal (5d) | Rotación (neto 0,5%) | Full | **+35,35%** | **0,3117** | -57,70% | **+123,17%** | **0,4648** | -55,21% | +9.702,59% | 13 | 3,25% | 51,94% |
+| Semanal (5d) | Rotación (neto 0,5%) | OOS 23–26 | -19,45% | 0,0529 | -57,70% | +93,89% | 0,5855 | -42,86% | +878,36% | 6 | 1,50% | 53,89% |
+| Semanal (5d) | Always-In Tasa | Full | -43,11% | -3,2654 | -50,66% | -6,19% | 0,1026 | -64,40% | +4.020,38% | — | — | 38,76% |
+| Semanal (5d) | Always-In Tasa | OOS 23–26 | -31,60% | -3,3091 | -39,86% | +64,63% | 0,6378 | -30,94% | +730,73% | — | — | 47,15% |
+| Semanal (5d) | Always-In `DICP` | Full | -42,04% | 0,0884 | -63,35% | -4,43% | 0,2780 | -72,57% | +4.097,91% | — | — | 48,06% |
+| Semanal (5d) | Always-In `DICP` | OOS 23–26 | -17,88% | 0,0770 | -60,07% | +97,65% | 0,5889 | -45,28% | +897,35% | — | — | 49,74% |
+| Mensual (21d) | Rotación (neto 0,5%) | Full | **+43,18%** | **0,3286** | -56,84% | **+136,09%** | **0,4791** | -55,21% | +10.269,83% | 7 | 1,75% | 51,09% |
+| Mensual (21d) | Rotación (neto 0,5%) | OOS 23–26 | -17,79% | 0,0633 | -56,84% | +97,87% | 0,5969 | -42,86% | +898,47% | 2 | 0,50% | 50,00% |
+| Mensual (21d) | Always-In Tasa | Full | -43,11% | -3,2654 | -50,66% | -6,19% | 0,1026 | -64,40% | +4.020,38% | — | — | 39,13% |
+| Mensual (21d) | Always-In Tasa | OOS 23–26 | -31,60% | -3,3091 | -39,86% | +64,63% | 0,6378 | -30,94% | +730,73% | — | — | 47,83% |
+| Mensual (21d) | Always-In `DICP` | Full | -42,04% | 0,0884 | -63,35% | -4,43% | 0,2780 | -72,57% | +4.097,91% | — | — | 46,74% |
+| Mensual (21d) | Always-In `DICP` | OOS 23–26 | -17,88% | 0,0770 | -60,07% | +97,65% | 0,5889 | -45,28% | +897,35% | — | — | 43,48% |
+
+### 10.3. Módulo 1 — Laboratorio Histórico "Máquina del Tiempo" (`src/models/replay_lab.py`)
+- Corte estricto `get_as_of_snapshot(con, as_of_date)`: filtra todas las tablas `WHERE fecha <= as_of_date` respetando `fecha_disponible_rin` y `fecha_disponible_fiscal` (validado con test de mutación bit-a-bit).
+- Proxies históricos explícitos documentados en código y UI: `CARRY_ARS` (`BADLAR→TAMAR`) y `DICP_USD` representan a `LECAPs`/`TZX*` solo-live previos a su emisión.
+- **Corrida real de ejemplo (`2024-06-28` → `2024-09-30`, costo `0,5%` i/v):**
+  - Estado as-of `2024-06-28`: `AMARILLO` (`Score=55,13`), `MEP=1347,96`, `Brecha=48,09%`, `ITCRM=88,01`, `EMBI=1456 pbs`, `RIN=-552,2 MUSD`, `Amplitud=3/12` (`Exp=100%`).
+  - Cartera modelo as-of: `DICP_USD 25%`, `GD30D 25%`, `BMA 12,5%`, `GGAL 12,5%`, `VIST 12,5%`, `BBAR 12,5%`.
+  - Cartera experimental (`CARRY_ARS 30%`, `GD30D 30%`, `YPF 20%`, `GGAL 20%`): **`+17,63%` USD** (Sharpe `2,62`, MaxDD `-7,03%`, costo `0,50%`) vs **Modelo `+14,80%`** (Sharpe `1,90`) vs **Equal-Weight `+14,18%`** (Sharpe `2,01`) vs **Cash USD `0,00%`**.
+  - Contribuciones brutas exactas: `GGAL +8,79 pp`, `CARRY_ARS +6,73 pp`, `GD30D +1,32 pp`, `YPF +1,08 pp` (suma `17,93 pp` bruto).
+
+### 10.4. Módulo 2 — Laboratorio Prospectivo "What-If" (`src/models/scenario_lab.py`)
+- 100% determinístico (0 tokens), revaluación exacta de flujos contractuales (Soberanos USD, LECAP/BONCAP, BONCER) + betas empíricos OLS 5d (`ΔEMBI/100bps` y `SPY`), con aviso paramétrico explícito.
+- **Betas empíricos ADRs estimados desde DuckDB (12/12 con signo económico consistente):**
+
+| Ticker | Sector | `beta_embi_per_100bps` | `beta_spy` | `R²` | `n_obs` |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `GGAL` | Bancos | -0,0324 | 0,7188 | 0,3467 | 2.003 |
+| `BMA` | Bancos | -0,0309 | 0,6701 | 0,3258 | 2.003 |
+| `BBAR` | Bancos | -0,0322 | 0,6453 | 0,3104 | 2.003 |
+| `SUPV` | Bancos | -0,0335 | 0,7587 | 0,3016 | 2.001 |
+| `YPF` | Energía | -0,0266 | 0,8735 | 0,3097 | 2.003 |
+| `PAM` | Energía | -0,0215 | 0,4626 | 0,2630 | 2.003 |
+| `VIST` | Energía | -0,0222 | 0,9179 | 0,2573 | 1.861 |
+| `TGS` | Energía | -0,0230 | 0,4277 | 0,2392 | 2.003 |
+| `CEPU` | Energía | -0,0258 | 0,6255 | 0,2640 | 2.003 |
+| `EDN` | Energía | -0,0303 | 0,5673 | 0,2486 | 2.002 |
+| `LOMA` | Materiales | -0,0221 | 0,6748 | 0,3246 | 2.003 |
+| `CRESY` | Agro | -0,0191 | 0,8050 | 0,2399 | 2.003 |
+
+- **Corrida real de los 4 presets sobre cartera sugerida actual (`S16A7 20%`, `TZXM7 20%`, `GD30D 25%`, `LOMA/CEPU/PAM/TGS 6,25% c/u`, `CASH_USD 10%`):**
+
+| Preset | Ret. USD | Ret. ARS Real | Carry/Cupón (pp) | Reval. TIR (pp) | Efecto FX (pp) | Riesgo Equity (pp) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1. Base / Consenso REM | **+1,75%** | +0,90% | +3,31 | 0,00 | -1,84 | +0,27 |
+| 2. Compresión Riesgo País y Desinflación | **+8,62%** | +4,15% | +6,09 | +0,59 | -1,30 | +3,24 |
+| 3. Salto Cambiario / Ampliación Brecha | **-6,51%** | +4,49% | +4,63 | -0,90 | -8,80 | -1,44 |
+| 4. Shock Externo / Risk-Off Global | **-6,70%** | -0,36% | +3,78 | -1,19 | -5,63 | -3,66 |
+
+### 10.5. Snapshots `data/published/` e Integración Dashboard (`app/app_litoral_macro.py`)
+- **Pestañas nuevas agregadas:** `"6. Laboratorio Histórico (Máquina del Tiempo)"` y `"7. Escenarios Prospectivos (What-If)"` (manteniendo intactas las 6 pestañas previas y compatibilidad total con Streamlit Community Cloud).
+- **Snapshots re-exportados:** `2026-12-28T16:28:35.629830+00:00` | calidad `YELLOW` (`0` críticas) | **`1,133 MB` (`1.187.695 bytes`)** (`< 3 MB`).
+
+### 10.6. Salida Real Completa de `.venv/bin/pytest -v` (Checkpoint 5.1)
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 60 items
+
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  1%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  3%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [  5%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [  6%]
+tests/test_bonds_curves.py::test_short_cer_curve_consistency_tzxm7_tzx27 PASSED [  8%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [ 10%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [ 11%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 13%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 15%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 16%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 18%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 20%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 21%]
+tests/test_carry_engine.py::test_fiscal_score_normalized_by_base_monetaria PASSED [ 23%]
+tests/test_carry_engine.py::test_fiscal_ma3_causal_smoothing PASSED      [ 25%]
+tests/test_cloud_snapshots.py::test_published_parquet_artifacts_exist_and_compact PASSED [ 26%]
+tests/test_cloud_snapshots.py::test_duckdb_parquet_roundtrip_hydration_offline PASSED [ 28%]
+tests/test_cloud_snapshots.py::test_streamlit_v5_signals_loader_and_cloud_flag PASSED [ 30%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 31%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 33%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 35%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 36%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 38%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 40%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 41%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 43%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 45%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 46%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 48%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 50%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 51%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 53%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 55%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 56%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 58%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 60%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 61%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 63%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 65%]
+tests/test_labs.py::test_replay_snapshot_strict_zero_lookahead PASSED    [ 66%]
+tests/test_labs.py::test_replay_experiment_accounting_costs_and_chaining PASSED [ 68%]
+tests/test_labs.py::test_scenario_lab_monotonicity_betas_and_waterfall_sum PASSED [ 70%]
+tests/test_labs.py::test_streamlit_tabs_6_and_7_helpers_smoke PASSED     [ 71%]
+tests/test_ops_and_app.py::test_quality_audit_generates_json_and_md PASSED [ 73%]
+tests/test_ops_and_app.py::test_anomaly_cleaner_skips_without_alerts_and_diagnoses_with_alerts PASSED [ 75%]
+tests/test_ops_and_app.py::test_update_all_cli_parser PASSED             [ 76%]
+tests/test_ops_and_app.py::test_streamlit_app_smoke_import_and_data_loaders PASSED [ 78%]
+tests/test_sectoral_and_agents.py::test_sectoral_tables_non_empty_and_unique PASSED [ 80%]
+tests/test_sectoral_and_agents.py::test_sectoral_series_coverage_and_lags PASSED [ 81%]
+tests/test_sectoral_and_agents.py::test_cammesa_demand_sanity PASSED     [ 83%]
+tests/test_sectoral_and_agents.py::test_agent_extractions_citations_verified PASSED [ 85%]
+tests/test_sectoral_and_agents.py::test_verify_citations_rejects_hallucinated_quote PASSED [ 86%]
+tests/test_signals_engine.py::test_market_equities_daily_coverage PASSED [ 88%]
+tests/test_signals_engine.py::test_sovereign_arb_no_lookahead_and_costs PASSED [ 90%]
+tests/test_signals_engine.py::test_adr_v51_hysteresis_turnover_coherence_and_no_lookahead PASSED [ 91%]
+tests/test_signals_engine.py::test_pesos_homogeneous_benchmarks_and_no_lookahead PASSED [ 93%]
+tests/test_signals_engine.py::test_build_unified_signals_schema_and_validation_badges PASSED [ 95%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 96%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 98%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
+
+======================== 60 passed in 70.30s (0:01:10) =========================
 ```
