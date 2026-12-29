@@ -20,8 +20,18 @@ from typing import Any, Dict, List
 
 import pandas as pd
 
-from src.models.bonds_curves import run_live_curves
+from src.ingestion.debt_profile_adapter import get_debt_profile_bundle
+from src.ingestion.equities_adapter import soja_cbot_cents_bu_to_usd_tn
+from src.models.bonds_curves import (
+    build_sovereign_curve_sensitivity,
+    compute_credit_and_dl_curves,
+    compute_fx_futures_and_carry_breakeven,
+    compute_legislation_spreads_context,
+    get_rem_monthly_curve,
+    run_live_curves,
+)
 from src.models.market_monitor import build_market_monitor_table
+from src.models.money_market import compute_corporate_funding_cost_table
 from src.models.portfolio_profiles import (
     backtest_profiles_suite,
     build_model_portfolio_ex_ante,
@@ -41,6 +51,13 @@ OUT_DIR = Path("outputs/report_pack")
 OIL_GAS_UPSTREAM = ("YPF", "VIST", "PAM", "TGS")
 UTILITIES_REGULADAS = ("CEPU", "EDN")
 PROFILES_ORDER = ("Pesos Conservador", "Conservador", "Moderado", "Agresivo")
+PROFILE_DISPLAY_NAMES = {
+    "Pesos Conservador": "Táctico / Carry en Pesos",
+    "Conservador": "Conservador",
+    "Moderado": "Moderado",
+    "Agresivo": "Agresivo",
+}
+GLOBAL_BM_V74 = ("USDBRL", "SOJA_CBOT", "SHV", "QQQ", "TLT", "GLD", "EWZ")
 
 
 def _clean_num(val: Any, ndigits: int = 2) -> Any:
@@ -121,8 +138,9 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
         f"  - Nota: {carry['regime_diagnostic_note']}",
         f"- **Riesgo USD / Global:** `{usd_r['usd_semaforo']}` (score `{usd_r['usd_risk_score']}`) | "
         f"Pesos: `{usd_r['subscore_weights']}` | "
-        f"EMBI=`{usd_r['embi_pbs']} pb` (`{usd_r['score_embi']}`), US10Y=`{usd_r['us10y']}%` (`{usd_r['score_us10y']}`), "
-        f"DXY=`{usd_r['dxy']}` (`{usd_r['score_dxy']}`), VIX=`{usd_r['vix']}` (`{usd_r['score_vix']}`), WTI=`{usd_r['wti']}` (`{usd_r['score_wti']}`)",
+        f"EMBI=`{usd_r['embi_pbs']} pb` (`{usd_r['score_embi']}`), Fin.Global=`{usd_r['score_fin']}` "
+        f"(US10Y=`{usd_r['us10y']}%` / `{usd_r['score_us10y']}`, DXY=`{usd_r['dxy']}` / `{usd_r['score_dxy']}`), "
+        f"VIX=`{usd_r['vix']}` (`{usd_r['score_vix']}`), WTI=`{usd_r['wti']}` (`{usd_r['score_wti']}`)",
         f"  - Nota: {usd_r['regime_note']}",
         "",
         "## 2. Bonos Soberanos USD y CER — Price Return vs. Total Return",
@@ -137,6 +155,37 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
             f"| {r['symbol']} | {r['ultimo_cierre']:.2f} | {r['var_precio_5d_pct']:+.2f}% | {r['total_return_5d_pct']:+.2f}% | "
             f"{r['var_precio_21d_pct']:+.2f}% | {r['total_return_21d_pct']:+.2f}% | "
             f"{r['var_precio_ytd_pct']:+.2f}% | **{r['total_return_ytd_pct']:+.2f}%** | {r['total_return_1a_pct']:+.2f}% | {tir_txt} | {md_txt} |"
+        )
+
+    # Rankings Top 5 / Bottom 5 (universo real rankeado: Soberanos USD, CER y ADRs USD)
+    lines += [
+        "",
+        "### Rankings Top 5 / Bottom 5 — Total Return YTD 2026 (Soberanos USD y ADRs USD)",
+        "",
+        "| Ranking | Ticker | Clase | TR 5d | TR 21d | TR YTD 2026 | TR 1A |",
+        "|---|---|---|---:|---:|---:|---:|",
+    ]
+    for grp_lbl, key in [("Top 5", "top_total_return_ytd_pct"), ("Bottom 5", "bottom_total_return_ytd_pct")]:
+        for rr in pack["rankings"].get(key, []):
+            def _fp(v: Any) -> str:
+                return f"{float(v):+.2f}%" if v is not None else "n/a"
+            lines.append(
+                f"| {grp_lbl} | {rr['symbol']} | {rr['clase']} | {_fp(rr.get('total_return_5d_pct'))} | "
+                f"{_fp(rr.get('total_return_21d_pct'))} | **{_fp(rr.get('total_return_ytd_pct'))}** | {_fp(rr.get('total_return_1a_pct'))} |"
+            )
+
+    # Contexto histórico spreads AL - GD
+    lines += [
+        "",
+        "### Contexto Histórico Spreads de Legislación `AL - GD` (bps)",
+        "",
+        "| Par | Tickers | Actual (bps) | Media 60d | Media 120d | Z-60d | Z-120d | Lectura |",
+        "|---|---|---:|---:|---:|---:|---:|---|",
+    ]
+    for sp in pack.get("legislation_spreads_context", []):
+        lines.append(
+            f"| {sp['pair']} | {sp['al_symbol']}/{sp['gd_symbol']} | {sp['spread_actual_bps']:+.1f} | "
+            f"{sp['media_60d_bps']:+.1f} | {sp['media_120d_bps']:+.1f} | {sp['zscore_60d']:+.2f} | {sp['zscore_120d']:+.2f} | {sp['lectura']} |"
         )
 
     lines += [
@@ -156,13 +205,15 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
         "",
         "## 4. Perfiles Recalibrados v7.0.1 (Backtest Total Return)",
         "",
-        "| Perfil | Asignación vigente (100%) | Full 21-26 | OOS 24-26 | YTD 2026 | Vol YTD | MaxDD YTD | Sharpe OOS |",
+        "| Perfil (Nombre comercial) | Asignación vigente (100%) | Full 21-26 | OOS 24-26 | YTD 2026 | Vol YTD | MaxDD YTD | Sharpe OOS |",
         "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for p in pack["profiles_v701"]:
         alloc_txt = ", ".join(f"{k} {v:g}%" for k, v in p["asignacion_vigente"].items())
+        dname = p.get("display_name", p["perfil"])
+        label = f"{p['perfil']} ({dname})" if dname != p["perfil"] else p["perfil"]
         lines.append(
-            f"| **{p['perfil']}** | {alloc_txt} | {p['full_ret_pct']:+.2f}% | {p['oos_ret_pct']:+.2f}% | "
+            f"| **{label}** | {alloc_txt} | {p['full_ret_pct']:+.2f}% | {p['oos_ret_pct']:+.2f}% | "
             f"**{p['ytd_2026_ret_pct']:+.2f}%** | {p['ytd_2026_vol_pct']:.2f}% | {p['ytd_2026_max_dd_pct']:.2f}% | {p['oos_sharpe']:.2f} |"
         )
 
@@ -185,7 +236,7 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
         "",
         "### Impacto Proyectado en USD (%) sobre los 4 Perfiles y Activos Testigo",
         "",
-        "| Escenario | Pesos Cons. | Conservador | Moderado (pleno / -25%) | Agresivo (pleno / -25%) | GD30D (pleno / -25%) | Reval. TIR (Mod.) |",
+        "| Escenario | Táctico/Carry ARS | Conservador | Moderado (pleno / -25%) | Agresivo (pleno / -25%) | GD30D (pleno / -25%) | Reval. TIR (Mod.) |",
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for sc in pack["scenarios_2027"]:
@@ -202,11 +253,29 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
             f"{mod_txt} | {agr_txt} | {gd_txt} | {reval_mod:+.2f} pp |"
         )
 
+    # Sensibilidad de los 8 Soberanos USD a 12m
+    lines += [
+        "",
+        "### Sensibilidad 12M de los 8 Soberanos USD por Escenario (pago pleno / quita 25% en 4B y 5B)",
+        "",
+        "| Bono | TIR | ModDur | Base | Compresión | Tasa Alta | 4B (pleno / -25%) | 5B (pleno / -25%) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for sb in pack.get("sovereign_curve_sensitivity_2027", []):
+        rs = sb["returns_12m_usd_pct"]
+        rh = sb["returns_12m_haircut_25_usd_pct"]
+        lines.append(
+            f"| {sb['symbol']} | {sb['tir_pct']:.2f}% | {sb['mod_duration']:.2f} | "
+            f"{rs['1_base_rem']:+.2f}% | {rs['2_compresion']:+.2f}% | {rs['3_tasa_alta']:+.2f}% | "
+            f"{rs['4B_estres_cambiario']:+.2f}% / {rh.get('4B_estres_cambiario', 0.0):+.2f}% | "
+            f"{rs['5B_risk_off_global']:+.2f}% / {rh.get('5B_risk_off_global', 0.0):+.2f}% |"
+        )
+
     sm = pack["scenarios_methodology"]
     tr = pack["template_rules_v72"]
     lines += [
         "",
-        "### Metodología y Reglas de Plantilla (v7.3 / C8)",
+        "### Metodología y Reglas de Plantilla (v7.3–v7.5 / C8)",
         "",
         f"- **Reconciliación BADLAR:** spot DuckDB **`{sm['badlar_spot_duckdb_pct']:.3f}%`** (`{sm['badlar_spot_date']}`) vs base DSGE v2.1 **`{sm['badlar_dsge_base_pct']:.2f}%`** (brecha fija `{sm['badlar_basis_bps']:+.1f} pb`). {sm['anchor_rule']}",
         f"- **Rotación dinámica:** {tr['profile_dynamic_rotation_note']}",
@@ -242,7 +311,132 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
             f"| {a['symbol']} | {a['sector']} | {a['accion_semanal']} | {a['accion_mensual']} | "
             f"{a['fundamental_flag']} | {stop_s} |"
         )
+
+    # CP 7.4: Futuros FX + Breakeven LECAPs + Costo Financiamiento PyME + Benchmarks Globales
+    fxb = pack.get("fx_futures_and_breakeven", {})
     lines += [
+        "",
+        "## 8. Futuros FX, Breakeven LECAPs y Financiamiento PyME (CP 7.4)",
+        "",
+        f"*{fxb.get('synthetic_usd_fx_note', '')}*",
+        "",
+        "### Curva de Futuros FX Reales (`days_to_maturity >= 7`)",
+        "",
+        "| Contrato | Vto | Días | Precio | Deval dir. | Deval m/m | TNA imp. | TEA imp. |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for fr in fxb.get("futures_curve", []):
+        lines.append(
+            f"| {fr['contract']} | {fr['maturity']} | {fr['days_to_maturity']} | {fr['price']:.2f} | "
+            f"{fr['deval_directa_pct']:+.2f}% | {fr['deval_mensual_implicita_pct']:+.2f}% | "
+            f"{fr['tna_implicita_pct']:.2f}% | {fr['tea_implicita_pct']:.2f}% |"
+        )
+
+    lines += [
+        "",
+        "### Breakeven y Tasa Sintética USD en LECAPs / BONCAPs",
+        "",
+        "| Ticker | Vto | Días | TEA ARS | BE MEP | BE A3500 | TEA fut. | TEA sint. USD | Spread pp |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for lr in fxb.get("lecap_breakeven", []):
+        lines.append(
+            f"| {lr['symbol']} | {lr['maturity']} | {lr['days_to_maturity']} | {lr['tea_lecap_pct']:.2f}% | "
+            f"{lr['breakeven_mep']:.2f} | {lr['breakeven_a3500']:.2f} | {lr['tea_futuro_interp_pct']:.2f}% | "
+            f"**{lr['tea_sintetica_usd_pct']:.2f}%** | {lr['spread_lecap_vs_futuro_pp']:+.2f} |"
+        )
+
+    cfr = pack.get("corporate_funding_rates", {})
+    lines += [
+        "",
+        f"### Costo Real de Financiamiento Empresario (única fila por concepto; REM 12m=`{cfr.get('rem_12m_pct')}%`, TAMAR=`{cfr.get('tamar_tna_pct')}%`, BADLAR=`{cfr.get('badlar_tna_pct')}%`)",
+        "",
+        "| Concepto / Segmento | Plazo | Mon. | TNA | TEA | Real ex-ante | vs TAMAR (bps) | Fuente |",
+        "|---|---|---|---:|---:|---:|---:|---|",
+    ]
+    for mr in cfr.get("rows", []):
+        real_s = f"{mr['tasa_real_ex_ante_pct']:+.2f}%" if mr.get("tasa_real_ex_ante_pct") is not None else "n/a"
+        sp_s = f"{mr['spread_vs_tamar_bps']:+.1f}" if mr.get("spread_vs_tamar_bps") is not None else "n/a"
+        lines.append(
+            f"| {mr['instrument_type']} ({mr['segment']}) | {mr['tenor_bucket']} | {mr['currency']} | "
+            f"{mr['tna_pct']:.2f}% | {mr['tea_pct']:.2f}% | {real_s} | {sp_s} | `{mr['fuente']}` |"
+        )
+
+    lines += [
+        "",
+        "### Benchmarks Globales (`is_benchmark = TRUE`)",
+        "",
+        "| Activo | Cierre | 5d | 21d | YTD 2026 | 1A | Nota |",
+        "|---|---:|---:|---:|---:|---:|---|",
+    ]
+    for gb in pack.get("global_benchmarks_v74", []):
+        def _fb(v: Any) -> str:
+            return f"{float(v):+.2f}%" if v is not None else "n/a"
+        lines.append(
+            f"| {gb['symbol']} | {gb['ultimo_cierre']:.2f} | {_fb(gb.get('total_return_5d_pct'))} | "
+            f"{_fb(gb.get('total_return_21d_pct'))} | {_fb(gb.get('total_return_ytd_pct'))} | {_fb(gb.get('total_return_1a_pct'))} | {gb.get('note', '')} |"
+        )
+
+    # CP 7.5: Crédito USD, Bopreales, Provinciales, Dollar-Linked, REM mensual, Fiscal Post-Intereses, Deuda
+    cdc = pack.get("credit_and_dl_curves", {})
+    lines += [
+        "",
+        "## 9. Crédito Corporativo (ONs USD), Bopreales, Provinciales y Dollar-Linked (CP 7.5)",
+        "",
+        f"- **UST 10Y ref:** `{cdc.get('ust_10y_pct')}%` | **Cobertura `market_credit_daily`:** `{cdc.get('credit_daily_total_rows')}` especies activas",
+        "",
+        "| Ticker | Segmento | Emisor | Ley | Vto | Precio | TIR USD | Paridad | ModDur | vs Sob. (bps) | vs UST (bps) | Nota |",
+        "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for cr in cdc.get("credit_usd", []):
+        sp_sob = f"{cr['spread_vs_soberano_bps']:+.0f}" if cr.get("spread_vs_soberano_bps") is not None else "n/a"
+        sp_ust = f"{cr['spread_vs_ust_bps']:+.0f}" if cr.get("spread_vs_ust_bps") is not None else "n/a"
+        lines.append(
+            f"| {cr['symbol']} | {cr['segment']} | {cr['issuer']} | {cr['law']} | {cr['maturity']} | "
+            f"{cr['price_usd']:.2f} | **{cr['tir_pct']:.2f}%** | {cr['paridad_pct']:.1f}% | {cr['mod_duration']:.2f} | "
+            f"{sp_sob} | {sp_ust} | {cr['note']} |"
+        )
+
+    lines += [
+        "",
+        "### Letras Dollar-Linked (USD Oficial A3500)",
+        "",
+        "| Ticker | Cotiz. | Vto | Días | Precio USD A3500 | TIR DL | FX imp. vs LECAP | Deval DL vs Fut. (pp) |",
+        "|---|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for dl in cdc.get("dollar_linked", []):
+        fx_i = f"{dl['dolar_implicito_vs_lecap']:.2f}" if dl.get("dolar_implicito_vs_lecap") is not None else "n/a"
+        sp_f = f"{dl['spread_deval_dl_vs_futuro_pp']:+.2f}" if dl.get("spread_deval_dl_vs_futuro_pp") is not None else "n/a"
+        lines.append(
+            f"| {dl['symbol']} | {dl['quote_ccy']} | {dl['maturity']} | {dl['days_to_maturity']} | "
+            f"{dl['price_usd_a3500']:.2f} | {dl['tir_dl_pct']:.2f}% | {fx_i} | {sp_f} |"
+        )
+
+    # Curva mensual REM
+    lines += [
+        "",
+        "## 10. Curva Mensual REM, Bloque Fiscal Post-Intereses y Deuda Oficial",
+        "",
+        "| Mes | REM Mediana m/m | REM Promedio m/m | Fuente |",
+        "|---|---:|---:|---|",
+    ]
+    for rm in pack.get("rem_monthly_curve", []):
+        lines.append(
+            f"| {rm['fecha_ym']} | {rm['rem_ipc_mediana_m']:.2f}% | {rm['rem_ipc_promedio_m']:.2f}% | `{rm['fuente_rem']}` |"
+        )
+
+    fpi = pack.get("fiscal_post_intereses", {})
+    dp = pack.get("debt_profile_2027", {})
+    stk = dp.get("official_stock_snapshot", {})
+    lines += [
+        "",
+        f"### Fiscal Base Caja (SPNF, MM ARS) — YTD 2026: Primario `{fpi.get('ytd_2026_primario_mm_ars')}` | Intereses `{fpi.get('ytd_2026_intereses_mm_ars')}` | Financiero **`{fpi.get('ytd_2026_financiero_mm_ars')}`**",
+        "",
+        f"### Deuda Bruta Administración Central (`{stk.get('source_file', 'n/a')}`, corte `{stk.get('cutoff_ym', 'n/a')}`)",
+        f"- **Stock total:** `USD {stk.get('deuda_bruta_musd')} M` | Ley ARG: `USD {stk.get('by_law', {}).get('ley_argentina_musd')} M` | Ley EXT: `USD {stk.get('by_law', {}).get('ley_extranjera_musd')} M`",
+        f"- **Composición pago normal:** ARS `USD {stk.get('by_currency_normal', {}).get('ars_total_musd')} M` (CER `{stk.get('by_currency_normal', {}).get('ars_cer_musd')}`, No-CER `{stk.get('by_currency_normal', {}).get('ars_no_cer_musd')}`) | ME `USD {stk.get('by_currency_normal', {}).get('moneda_extranjera_musd')} M`",
+        f"- **Pagos realizados 2026 YTD:** ARS `USD {stk.get('payments_ytd', {}).get('ars_musd')} M` | ME `USD {stk.get('payments_ytd', {}).get('moneda_extranjera_musd')} M`",
+        f"- **Perfil forward 2027:** `{dp.get('forward_2027_status')}` — {dp.get('note', '')}",
         "",
         f"*{pack['disclaimer']}*",
     ]
@@ -302,8 +496,8 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 }
             )
 
-        # Rankings (con Total Return para bonos y adj_close para ADRs)
-        rk_df = mm[mm["clase"].isin(["Bono Soberano USD", "Bono CER ARS", "ADR USD"])].copy()
+        # Rankings homogéneos en USD (Total Return para Soberanos USD y adj_close para ADRs USD)
+        rk_df = mm[mm["clase"].isin(["Soberano USD", "ADR USD"])].copy()
         rk_df["symbol"] = rk_df["activo"]
 
         def _top_bot(col: str) -> Dict[str, List[Dict[str, Any]]]:
@@ -343,6 +537,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             profiles_list.append(
                 {
                     "perfil": pname,
+                    "display_name": PROFILE_DISPLAY_NAMES.get(pname, pname),
                     "estilo": "Balanceado",
                     "asignacion_vigente": alloc_pct,
                     "full_ret_pct": _clean_num(sm["full"]["retorno_acum"] * 100.0, 2),
@@ -526,8 +721,118 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                     }
                 )
 
+        # CP 7.4: Futuros FX y breakeven LECAP (higiene: excluir days_to_maturity < 7 de curva limpia)
+        fxb_raw = compute_fx_futures_and_carry_breakeven(con, curves=curves)
+        fut_clean_df = fxb_raw.get("futures_curve_df", pd.DataFrame())
+        if not fut_clean_df.empty:
+            fut_clean_df = fut_clean_df[fut_clean_df["days_to_maturity"] >= 7].reset_index(drop=True)
+        fx_futures_block = {
+            "settlement_date": fxb_raw.get("settlement_date"),
+            "spot_a3500": fxb_raw.get("spot_a3500"),
+            "spot_mep_clean": fxb_raw.get("spot_mep_clean"),
+            "excluded_short_contracts_note": "Se excluyen contratos con days_to_maturity < 7 (ej. DLR_2026-12) para evitar tasas anualizadas distorsionadas por roll.",
+            "synthetic_usd_fx_note": (
+                "Nota cambiaria: `tea_sintetica_usd_pct` cubre tipo de cambio oficial (`A3500`) mediante futuros DLR; "
+                "el inversor que ingresa/egresa vía MEP incorpora adicionalmente el riesgo/variación de la brecha MEP/A3500."
+            ),
+            "futures_curve": _df_records_clean(fut_clean_df) if not fut_clean_df.empty else [],
+            "lecap_breakeven": _df_records_clean(fxb_raw.get("lecap_breakeven_df", pd.DataFrame())),
+        }
+
+        # CP 7.4: Costo financiamiento PyME (higiene: una sola fila por concepto, omitiendo ID 13 e ID 14 espejados)
+        mm_raw = compute_corporate_funding_cost_table(con)
+        mm_df = mm_raw.get("rates_df", pd.DataFrame())
+        if not mm_df.empty and "bcra_variable_id" in mm_df.columns:
+            mm_df = mm_df[~mm_df["bcra_variable_id"].isin([13, 14])].reset_index(drop=True)
+        corporate_funding_block = {
+            "as_of_date": mm_raw.get("as_of_date"),
+            "tamar_tna_pct": mm_raw.get("tamar_tna_pct"),
+            "badlar_tna_pct": mm_raw.get("badlar_tna_pct"),
+            "rem_12m_pct": mm_raw.get("rem_12m_pct"),
+            "dedup_note": "Una fila única por concepto: Adelanto CC representado por ID 145 (Empresas >=$10M 1-7d) y Préstamos Personales por ID 144 (Sector Privado); omitidos espejos ID 13 e ID 14.",
+            "rows": _df_records_clean(mm_df) if not mm_df.empty else [],
+        }
+
+        # CP 7.4: 7 Benchmarks globales (is_benchmark = TRUE)
+        global_bm_list: List[Dict[str, Any]] = []
+        for sym in GLOBAL_BM_V74:
+            sub = mm[mm["activo"] == sym]
+            if sub.empty:
+                continue
+            r = sub.iloc[0]
+            note = ""
+            if sym == "SOJA_CBOT" and pd.notna(r["ultimo_cierre"]):
+                note = f"Equiv. USD {soja_cbot_cents_bu_to_usd_tn(float(r['ultimo_cierre'])):.2f}/tn"
+            elif sym == "SHV":
+                note = "Proxy liquidez USD T-Bills 0-1A"
+            elif sym == "USDBRL":
+                note = "Real brasileño por USD"
+            global_bm_list.append(
+                {
+                    "symbol": sym,
+                    "ultima_fecha": str(r["ultima_fecha"]),
+                    "ultimo_cierre": _clean_num(r["ultimo_cierre"], 4 if sym == "USDBRL" else 2),
+                    "total_return_5d_pct": _clean_num(r["total_return_5d_pct"], 2),
+                    "total_return_21d_pct": _clean_num(r["total_return_21d_pct"], 2),
+                    "total_return_ytd_pct": _clean_num(r["total_return_ytd_pct"], 2),
+                    "total_return_1a_pct": _clean_num(r["total_return_1a_pct"], 2),
+                    "note": note,
+                }
+            )
+
+        # CP 7.5: Crédito USD (ONs, Bopreales, Provinciales) y Dollar-Linked
+        credit_raw = compute_credit_and_dl_curves(con, curves=curves)
+        credit_total_rows = int(
+            con.execute(
+                "SELECT COUNT(*) FROM market_credit_daily WHERE fecha = (SELECT MAX(fecha) FROM market_credit_daily)"
+            ).fetchone()[0]
+        )
+        credit_block = {
+            "settlement_date": credit_raw.get("settlement_date"),
+            "ust_10y_pct": _clean_num(credit_raw.get("ust_10y_pct"), 3),
+            "spot_a3500": credit_raw.get("spot_a3500"),
+            "credit_daily_total_rows": credit_total_rows,
+            "credit_usd": _df_records_clean(credit_raw.get("credit_df", pd.DataFrame())),
+            "dollar_linked": _df_records_clean(credit_raw.get("dollar_linked_df", pd.DataFrame())),
+        }
+
+        # CP 7.5: Sensibilidad 8 Soberanos USD, spreads AL-GD, REM mensual, Fiscal post-intereses y Deuda 2027
+        sov_sens = build_sovereign_curve_sensitivity(con, scen_defs, curves=curves, betas_df=betas_df)
+        leg_ctx = compute_legislation_spreads_context(con, lookback_days=160)
+        rem_curve = get_rem_monthly_curve(con)
+
+        fisc_df = con.execute(
+            """
+            SELECT fecha_ym, resultado_primario_mm_ars, intereses_deuda_mm_ars, resultado_financiero_mm_ars
+            FROM fundamentals_monthly
+            WHERE resultado_financiero_mm_ars IS NOT NULL
+            ORDER BY fecha_ym DESC
+            LIMIT 12
+            """
+        ).fetchdf().sort_values("fecha_ym").reset_index(drop=True)
+        ytd_26 = con.execute(
+            """
+            SELECT
+                SUM(resultado_primario_mm_ars),
+                SUM(intereses_deuda_mm_ars),
+                SUM(resultado_financiero_mm_ars),
+                MAX(fecha_ym)
+            FROM fundamentals_monthly
+            WHERE fecha_ym LIKE '2026-%' AND resultado_financiero_mm_ars IS NOT NULL
+            """
+        ).fetchone()
+        fiscal_post_int = {
+            "unit": "MM ARS (Base Caja SPNF)",
+            "ytd_2026_cutoff": ytd_26[3] if ytd_26 else None,
+            "ytd_2026_primario_mm_ars": _clean_num(ytd_26[0], 1) if ytd_26 else None,
+            "ytd_2026_intereses_mm_ars": _clean_num(ytd_26[1], 1) if ytd_26 else None,
+            "ytd_2026_financiero_mm_ars": _clean_num(ytd_26[2], 1) if ytd_26 else None,
+            "last_12m": _df_records_clean(fisc_df),
+        }
+        debt_bundle = get_debt_profile_bundle()
+
         pack: Dict[str, Any] = {
-            "version": "v7.3",
+            "version": "v7.5",
             "period": period,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "itcrm_base": "Dic-2015=100",
@@ -540,12 +845,21 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 "convention": "BYMA ex-cupón T-1 (>=2024-05-28) / T-2 (<2024-05-28), reinversión de cupones y amortizaciones.",
                 "rows": sov_rows,
             },
+            "legislation_spreads_context": leg_ctx,
             "rankings": rankings,
             "energy_split": energy_split,
             "profiles_v701": profiles_list,
             "scenarios_methodology": scenarios_methodology,
             "template_rules_v72": template_rules_v72,
             "scenarios_2027": scenarios_out,
+            "sovereign_curve_sensitivity_2027": sov_sens,
+            "fx_futures_and_breakeven": fx_futures_block,
+            "corporate_funding_rates": corporate_funding_block,
+            "global_benchmarks_v74": global_bm_list,
+            "credit_and_dl_curves": credit_block,
+            "rem_monthly_curve": rem_curve,
+            "fiscal_post_intereses": fiscal_post_int,
+            "debt_profile_2027": debt_bundle,
             "sectoral_freshness": sectoral_freshness,
             "adr_signals_v62": adr_signals_v62,
             "signals_summary": {

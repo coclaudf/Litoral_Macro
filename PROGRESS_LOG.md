@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 7.4 completado (Curva real de futuros FX y breakeven/sintético USD de LECAPs, financiamiento PyME/mercado de dinero `market_money_rates_daily` con BCRA v4.0 + Cauciones BYMA + CSV MAV opcional, y 7 benchmarks globales `is_benchmark=TRUE`). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 7.5 completado (Crédito Corporativo ONs USD, Bopreales S1/S4, Provinciales, Dollar-Linked, sensibilidad 12M de 8 soberanos, contexto AL-GD 60d/120d, curva REM, fiscal post-intereses, stock oficial de deuda y `market_pack_2026_12` v7.5 con Gatekeeper `8/8 PASS`). Listo para auditoría externa.
 > **Fecha:** 2026-12-29
 
 ---
@@ -2067,4 +2067,67 @@ tests/test_v74_money_market_and_futures.py::test_corporate_funding_cost_no_looka
 
 ======================== 99 passed in 189.10s (0:03:09) ========================
 ```
+
+---
+
+## 20. Checkpoint 7.5 — Universo Completo de Renta Fija, Curva Soberana, Fiscal Post-Intereses y `market_pack` v7.5 (`2026-12-29`)
+
+### 20.1. Crédito Corporativo (ONs USD), Bopreales y Provinciales (`market_credit_daily`)
+- **Adaptador:** `src/ingestion/corporate_subsovereign_adapter.py` (`data912.com/live/arg_corp`, `data912.com/live/arg_bonds` + metadatos `maturityDate`/`denominationCcy` desde BYMA Open Data `POST .../free/negociable-obligations` [2.772 registros] y `.../free/public-bonds` [189 registros]).
+- **Cobertura live (`2026-12-29`):** **`53` especies activas** (`on_corporativa_usd`: **35** incl. YPF, Vista, Pampa Energía, TGS, PAE, Telecom, IRSA, Genneia, Arcor y Aluar `LMS7D/LMS8D`; `bopreal_usd`: **6** — S1A-D y S4A-B [etiqueta corregida tras verificar prospecto]; `provincial_usd`: **12** — Córdoba, CABA, Mendoza, Neuquén, PBA y Entre Ríos `ERF25`). `missing_or_illiquid: []`.
+  - *Observaciones adicionales:* `BPY26/BPO27/BPD27` ausentes en feed live; Santa Fe detectada dinámicamente (`SFD34, SFD4C, SFD4D, SFN27`).
+- **Fixes en `src/models/bonds_curves.py`:** corregido bug de doble amortización en `_generate_credit_cashflows` (que afectaba Bopreal S1/S4 y `CO35D` cuando `maturity` difería `<= 3d` del día de cupón), corregida conversión a `USD_MEP → USD_A3500` para `DE7D` (`vol=0`), y corregido el argumento `SovereignBondSpec` en `compute_legislation_spreads_context()`.
+
+| Ticker | Segmento | Emisor | Ley | Vto | Precio USD | TIR % | Paridad % | ModDur | vs Sob. (bps) | vs UST (bps) | Nota |
+| :--- | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `BPA7D`..`D7D` | `bopreal_usd` | BCRA S1A–D | ARG | `2027-10-31` | 104.40–104.80 | -1.07 a -1.73 | 103.5–103.9 | 0.58–0.59 | -1376 a -1441 | -614 a -679 | PUT impositivo en S1A-C |
+| `BPA8D` | `bopreal_usd` | BCRA S4A | ARG | `2028-10-31` | 92.31 | 7.86 | 91.85 | 1.72 | -312.9 | +279.6 | PUT impositivo |
+| `BPB8D` | `bopreal_usd` | BCRA S4B | ARG | `2028-10-31` | 89.65 | **9.56** | 89.20 | 1.71 | -140.8 | +449.9 | Strip sin PUT |
+| `PN35D` | `on_corporativa_usd` | PAE | ARG | `2029-09-27` | 103.70 | 6.23 | 101.85 | 2.43 | -563.9 | +116.2 | Bullet 100% |
+| `TSC3D` | `on_corporativa_usd` | TGS | NY | `2031-07-24` | 112.50 | 6.25 | 108.51 | 3.67 | -715.9 | +118.4 | Bullet 100% |
+| `YMCXD` | `on_corporativa_usd` | YPF | NY | `2031-09-11` | 110.15 | 6.85 | 107.30 | 3.76 | -667.6 | +178.1 | Bullet 100% |
+| `MGCOD` | `on_corporativa_usd` | Pampa | NY | `2034-12-16` | 104.70 | 7.14 | 104.38 | 5.89 | -434.2 | +207.2 | Bullet 100% |
+| `YM34D` | `on_corporativa_usd` | YPF | NY | `2034-01-17` | 108.20 | 7.31 | 104.32 | 4.57 | -522.3 | +224.7 | 3 cuotas anuales |
+| `VSCVD` | `on_corporativa_usd` | Vista | NY | `2033-06-10` | 105.55 | 7.48 | 105.06 | 4.93 | -485.6 | +242.1 | Bullet 100% |
+| `GN49D` | `on_corporativa_usd` | Genneia | NY | `2033-12-02` | 101.85 | 7.51 | 101.25 | 5.27 | -397.0 | +244.3 | Bullet 100% |
+| `MGCRD` | `on_corporativa_usd` | Pampa | NY | `2037-11-14` | 101.05 | 7.73 | 100.06 | 7.20 | -374.4 | +266.9 | Bullet 100% |
+| `TLCPD` | `on_corporativa_usd` | Telecom | NY | `2033-05-28` | 108.00 | 7.80 | 107.12 | 4.81 | -418.6 | +273.6 | Bullet 100% |
+| `CO32D` | `provincial_usd` | Córdoba | NY | `2032-07-02` | 105.00 | **9.69** | 100.20 | 3.40 | -338.2 | +462.9 | 33/33/34% jul 2030–32 |
+| `CO35D` | `provincial_usd` | Córdoba | NY | `2035-02-05` | 94.11 | **10.50** | 90.94 | 4.90 | -174.5 | +543.4 | 33/33/34% feb 2033–35 |
+
+- **Dollar-Linked (ARS, base USD A3500):** `D15E7` `11.40%` (FX imp. `1640.53`), `D29E7` `5.53%` (`1656.91`), `D12M7` `6.12%` (`1695.01`), `D31M7` `5.86%` (`1713.91`, `-4.67 pp` vs futuro), `D10Y7` `3.68%` (`1765.61`), `D30N7` `7.29%` (`1974.47`). `DE7D` (`USD_MEP`, `vol=0`): `23.93%` (`1635.17`).
+
+### 20.2. Curva Soberana (8 Bonos × 5 Escenarios), Spreads `AL - GD` y Curva REM
+- **Contexto histórico spreads `AL - GD` (160 ruedas):**
+  - `2030`: `+190.7 bps` (m60 `+183.3`, m120 `+173.5`, `z60 = +0.14`, **En línea**).
+  - `2035`: `+95.5 bps` (m60 `+126.1`, m120 `+106.2`, `z60 = -1.50`, **Por debajo**).
+  - `2038`: `+216.1 bps` (m60 `+205.1`, m120 `+164.2`, `z60 = +0.42`, `z120 = +1.06`, **En línea**).
+  - `2041`: `+96.1 bps` (m60 `+123.4`, m120 `+96.8`, `z60 = -1.06`, **Por debajo**).
+- **Sensibilidad 12M (ej. Base / Compresión / 5B pleno / 5B -25%):** `GD30D` (`+9.99%` / `+11.87%` / `+1.73%` / `-16.24%`), `AL30D` (`+11.49%` / `+13.34%` / `+3.32%` / `-14.83%`), `AE38D` (`+17.85%` / `+25.52%` / `-9.61%` / `-28.87%`), `GD35D` (`+18.18%` / `+28.07%` / `-18.16%` / `-37.19%`), `AL41D` (`+19.29%` / `+30.32%` / `-17.08%` / `-36.46%`).
+- **Curva REM mensual (`relevamiento-expectativas-mercado-tablas-2026-11.xlsx`):** `2026-11: 1.80%`, `2026-12: 1.94%`, `2027-01: 1.80%`, `2027-02: 1.70%`, `2027-03: 1.80%`, `2027-04: 1.70%`, `2027-05: 1.60%` m/m mediana.
+
+### 20.3. Bloque Fiscal Post-Intereses y Deuda Oficial (`boletin_mensual_30_11_2026.xlsx`)
+- **MECON Cuenta AIF (`fundamentals_monthly`, sin tocar `data_scripts/`):** `79/107` meses extraídos (`intereses_deuda_mm_ars`, `resultado_financiero_mm_ars`). En `2026-01..2026-11` (`diff = 0.0` en todos los meses):
+  - **YTD 2026:** Primario **`+17.661.883,6 MM ARS`** | Intereses **`12.736.316,0 MM ARS`** | Financiero **`+4.925.567,6 MM ARS`**.
+- **Secretaría de Finanzas (`debt_profile_adapter.py`, corte `2026-11`):** Deuda bruta **`USD 482.589,0 M`** (`Ley ARG 320.559,6` | `Ley EXT 162.029,4`; pago normal `ARS 235.669,0` [`CER 115.088,2` + `No-CER 120.580,8`] | `ME 244.453,6`; pagos 2026 YTD `ARS 158.323,3` + `ME 20.202,8` = `USD 178.526,1 M`).
+  - **Perfil forward 2027:** `PENDING_OFFICIAL_PROFILE_JSON` (el boletín `A.1..A.5` contiene stocks históricos y pagos realizados, no cronograma 2027 por acreedor; validador estricto listo para `data/official_debt_profile_2027.json`).
+
+### 20.4. `market_pack_2026_12.{json,md}` v7.5, Snapshots y Tests
+- **Gatekeeper:** **`PASS` (`8/8` checks `C1..C8`, `blockers = []`, `warnings = []`)**.
+- **Higiene y fixes incluidos:** `display_name = "Táctico / Carry en Pesos"` para `Pesos Conservador`; excluidos futuros `< 7d` (`10` contratos `DLR_2027-01..DLR_2027-11`); deduplicadas series BCRA `ID 13`/`14` (quedan `ID 145`/`144`); agregada nota cambiaria `A3500` vs `MEP`; sub-scores reales de `Riesgo USD` (`score_fin` incluido, cero `None`); Rankings homogéneos en USD corrigiendo filtro de clase (`Soberano USD` + `ADR USD` — Top 5: `VIST +7.97%`, `YPF +5.31%`, `AL30D +3.99%`, `GD30D +1.76%`, `GD38D -0.47%`).
+- **`data/published/`:** **`16` tablas**, **`1.656 MB`** (`< 3 MB`).
+- **`quality_audit.py`:** `status=YELLOW critical=0 warnings=1` (`FX_MEP_OUTLIER_FLAGGED`).
+- **Nota de esquema en tests:** agregada clave `"market_credit_daily": ["fecha", "symbol"]` en `pk_map` de `tests/test_labs.py` (estrictamente aditiva).
+
+### 20.5. Salida Real de `.venv/bin/pytest -v` (Checkpoint 7.5)
+```text
+tests/test_v75_credit_and_fiscal.py::test_market_credit_daily_coverage_and_pk_uniqueness PASSED [ 96%]
+tests/test_v75_credit_and_fiscal.py::test_credit_and_dl_curves_sanity PASSED [ 97%]
+tests/test_v75_credit_and_fiscal.py::test_sovereign_sensitivity_spreads_context_and_rem_curve PASSED [ 98%]
+tests/test_v75_credit_and_fiscal.py::test_fiscal_post_intereses_and_debt_profile PASSED [ 99%]
+tests/test_v75_credit_and_fiscal.py::test_market_pack_v75_gatekeeper_and_hygiene PASSED [100%]
+
+======================= 104 passed in 204.05s (0:03:24) ========================
+```
+
 

@@ -24,6 +24,7 @@ from typing import Callable, Dict
 from src.agents.doc_extractor import ingest_agent_extractions
 from src.ingestion.bcra_adapter import ingest_bcra_daily
 from src.ingestion.ccl_mep_adapter import ingest_fx_daily
+from src.ingestion.corporate_subsovereign_adapter import ingest_corporate_subsovereign_daily
 from src.ingestion.embi_adapter import ingest_embi_daily
 from src.ingestion.equities_adapter import ingest_equities_daily
 from src.ingestion.fundamentals_adapter import ingest_fundamentals_monthly
@@ -106,6 +107,7 @@ def run_update(
             _run_step(steps, errors, "bcra_daily", lambda: ingest_bcra_daily(con, desde=desde), tolerant)
             _run_step(steps, errors, "itcrm_rem", lambda: ingest_itcrm_rem(con, desde=desde), tolerant)
             _run_step(steps, errors, "market_bonds_futures", lambda: ingest_market_bonds_and_futures(con, desde=desde), tolerant)
+            _run_step(steps, errors, "market_credit_daily", lambda: ingest_corporate_subsovereign_daily(con), tolerant)
             _run_step(steps, errors, "market_money_rates_daily", lambda: ingest_money_market_daily(con, desde=desde), tolerant)
             _run_step(steps, errors, "market_equities_daily", lambda: ingest_equities_daily(con, desde=desde), tolerant)
             _run_step(steps, errors, "fx_daily", lambda: ingest_fx_daily(con, desde=desde), tolerant)

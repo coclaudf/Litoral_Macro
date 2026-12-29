@@ -1,6 +1,6 @@
-# Litoral Macro — Paquete Financiero 2026-12 (v7.3)
+# Litoral Macro — Paquete Financiero 2026-12 (v7.5)
 
-- **Generado (UTC):** `2026-12-29T18:12:32+00:00`
+- **Generado (UTC):** `2026-12-29T23:32:10+00:00`
 - **Spot DuckDB:** `EMBI = 794.0 pb` (`2026-12-28`) | `A3500 = 1629.996` (`2026-12-28`) | `MEP limpio = 1652.57` (`2026-12-29`) | `ITCRM = 81.79` (`Dic-2015=100`, `2026-12-23`)
 - **Gatekeeper pre-publicación:** **`PASS`** (bloqueos: `0`, advertencias: `0`)
 
@@ -10,40 +10,64 @@
   - Pesos sub-scores: `{'tasa_real': 0.2, 'itcrm': 0.25, 'brecha': 0.2, 'rin': 0.2, 'fiscal': 0.15}`
   - Sub-scores: tasa_real=`36.58`, itcrm=`87.13`, brecha=`14.02` (fricción=`28.04`, vol_mep_20d=`0.0` / `6.58%`), rin=`23.97`, fiscal=`13.13`
   - Nota: Régimen con brecha cambiaria activa (6.97% actual): complementar con el Semáforo de Riesgo USD (`usd_risk_engine.py`) para riesgo soberano y global.
-- **Riesgo USD / Global:** `AMARILLO` (score `46.41`) | Pesos: `{'embi': 0.4, 'fin_global': 0.25, 'vix': 0.2, 'wti': 0.15}` | EMBI=`794.0 pb` (`59.4`), US10Y=`5.04%` (`89.3`), DXY=`106.32` (`73.7`), VIX=`16.04` (`11.3`), WTI=`79.97` (`0.1`)
+- **Riesgo USD / Global:** `AMARILLO` (score `46.98`) | Pesos: `{'embi': 0.4, 'fin_global': 0.25, 'vix': 0.2, 'wti': 0.15}` | EMBI=`794.0 pb` (`59.4`), Fin.Global=`83.9` (US10Y=`5.06%` / `90.7`, DXY=`106.78` / `77.0`), VIX=`15.55` (`8.6`), WTI=`78.75` (`3.6`)
   - Nota: Cautela / Selectivo: condiciones globales o spread soberano exigentes; monitorear duration y stops ATR.
 
 ## 2. Bonos Soberanos USD y CER — Price Return vs. Total Return
 
 | Bono | Último | Price 5d | TR 5d | Price 21d | TR 21d | Price YTD | TR YTD | TR 1A | TIR live | ModDur |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| AL30D | 53.19 | +0.47% | +0.47% | +7.67% | +7.67% | -21.20% | **+3.27%** | +3.92% | 13.14% | 1.50 |
-| GD30D | 55.10 | +0.42% | +0.42% | +8.04% | +8.04% | -21.73% | **+1.67%** | +1.88% | 10.83% | 1.55 |
-| AL35D | 69.00 | +0.00% | +0.00% | +9.87% | +9.87% | -10.53% | **-5.66%** | -6.00% | 12.73% | 4.71 |
-| GD35D | 72.64 | +0.33% | +0.33% | +9.02% | +9.02% | -7.56% | **-2.69%** | -2.58% | 11.64% | 4.78 |
-| AE38D | 71.94 | +0.06% | +0.06% | +10.00% | +10.00% | -9.48% | **-3.69%** | -4.10% | 13.37% | 3.78 |
+| AL30D | 53.56 | +1.17% | +1.17% | +8.42% | +8.42% | -20.65% | **+3.99%** | +4.64% | 12.68% | 1.51 |
+| GD30D | 55.15 | +0.51% | +0.51% | +8.14% | +8.14% | -21.66% | **+1.76%** | +1.98% | 10.77% | 1.55 |
+| AL35D | 68.75 | -0.36% | -0.36% | +9.47% | +9.47% | -10.85% | **-6.00%** | -6.34% | 12.80% | 4.70 |
+| GD35D | 71.93 | -0.65% | -0.65% | +7.95% | +7.95% | -8.46% | **-3.64%** | -3.53% | 11.85% | 4.76 |
+| AE38D | 71.52 | -0.53% | -0.53% | +9.36% | +9.36% | -10.00% | **-4.25%** | -4.66% | 13.53% | 3.77 |
 | GD38D | 77.77 | +0.28% | +0.28% | +9.21% | +9.21% | -6.20% | **-0.47%** | +0.43% | 11.36% | 3.98 |
-| AL41D | 65.80 | +0.61% | +0.61% | +12.61% | +12.61% | -10.11% | **-5.77%** | -5.44% | 12.12% | 5.01 |
-| GD41D | 68.49 | +0.43% | +0.43% | +8.63% | +8.63% | -5.86% | **-1.34%** | -1.66% | 11.33% | 5.12 |
-| DICP | 49890.00 | +0.23% | +0.23% | +4.53% | +4.53% | +15.79% | **+29.26%** | +29.97% | n/a | n/a |
-| PARP | 32205.00 | +0.02% | +0.02% | +0.64% | +0.64% | +8.43% | **+11.59%** | +12.57% | n/a | n/a |
-| TX28 | 1460.00 | +1.60% | +1.60% | +2.64% | +2.64% | -11.19% | **+38.99%** | +38.91% | n/a | n/a |
+| AL41D | 64.75 | -0.99% | -0.99% | +10.82% | +10.82% | -11.54% | **-7.28%** | -6.95% | 12.44% | 4.96 |
+| GD41D | 67.96 | -0.35% | -0.35% | +7.79% | +7.79% | -6.58% | **-2.10%** | -2.42% | 11.48% | 5.10 |
+| DICP | 49900.00 | +0.25% | +0.25% | +4.55% | +4.55% | +15.82% | **+29.29%** | +29.99% | n/a | n/a |
+| PARP | 32425.00 | +0.70% | +0.70% | +1.33% | +1.33% | +9.18% | **+12.35%** | +13.34% | n/a | n/a |
+| TX28 | 1450.00 | +0.90% | +0.90% | +1.93% | +1.93% | -11.80% | **+38.04%** | +37.96% | n/a | n/a |
+
+### Rankings Top 5 / Bottom 5 — Total Return YTD 2026 (Soberanos USD y ADRs USD)
+
+| Ranking | Ticker | Clase | TR 5d | TR 21d | TR YTD 2026 | TR 1A |
+|---|---|---|---:|---:|---:|---:|
+| Top 5 | VIST | ADR USD | +4.23% | +1.53% | **+7.97%** | +9.64% |
+| Top 5 | YPF | ADR USD | +2.23% | +19.56% | **+5.31%** | +4.44% |
+| Top 5 | AL30D | Soberano USD | +1.17% | +8.42% | **+3.99%** | +4.64% |
+| Top 5 | GD30D | Soberano USD | +0.51% | +8.14% | **+1.76%** | +1.98% |
+| Top 5 | GD38D | Soberano USD | +0.28% | +9.21% | **-0.47%** | +0.43% |
+| Bottom 5 | SUPV | ADR USD | -5.06% | +8.37% | **-53.98%** | -54.85% |
+| Bottom 5 | EDN | ADR USD | -5.45% | +16.22% | **-51.94%** | -53.22% |
+| Bottom 5 | BBAR | ADR USD | -3.04% | +6.93% | **-44.34%** | -45.16% |
+| Bottom 5 | GGAL | ADR USD | -2.02% | +12.50% | **-39.51%** | -40.39% |
+| Bottom 5 | BMA | ADR USD | -3.74% | +12.16% | **-32.29%** | -32.42% |
+
+### Contexto Histórico Spreads de Legislación `AL - GD` (bps)
+
+| Par | Tickers | Actual (bps) | Media 60d | Media 120d | Z-60d | Z-120d | Lectura |
+|---|---|---:|---:|---:|---:|---:|---|
+| 2030 | AL30D/GD30D | +190.7 | +183.3 | +173.5 | +0.14 | +0.34 | En línea con su media reciente |
+| 2035 | AL35D/GD35D | +95.5 | +126.1 | +106.2 | -1.50 | -0.36 | Por debajo de su media reciente |
+| 2038 | AE38D/GD38D | +216.1 | +205.1 | +164.2 | +0.42 | +1.06 | En línea con su media reciente |
+| 2041 | AL41D/GD41D | +96.1 | +123.4 | +96.8 | -1.06 | -0.02 | Por debajo de su media reciente |
 
 ## 3. Desdoble Sector Energía (ADRs USD, Total Return / `adj_close`)
 
 | Sub-sector | Activos | 5d prom. | 21d prom. | YTD 2026 prom. | 1A prom. |
 |---|---|---:|---:|---:|---:|
-| Oil & Gas / Upstream | YPF, VIST, PAM, TGS | +3.13% | +14.55% | -7.81% | -7.14% |
-| Utilities / Reguladas | CEPU, EDN | +0.19% | +20.19% | -40.38% | -41.70% |
+| Oil & Gas / Upstream | YPF, VIST, PAM, TGS | +1.48% | +12.94% | -7.18% | -6.70% |
+| Utilities / Reguladas | CEPU, EDN | -0.89% | +14.73% | -40.54% | -40.88% |
 
 ## 4. Perfiles Recalibrados v7.0.1 (Backtest Total Return)
 
-| Perfil | Asignación vigente (100%) | Full 21-26 | OOS 24-26 | YTD 2026 | Vol YTD | MaxDD YTD | Sharpe OOS |
+| Perfil (Nombre comercial) | Asignación vigente (100%) | Full 21-26 | OOS 24-26 | YTD 2026 | Vol YTD | MaxDD YTD | Sharpe OOS |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **Pesos Conservador** | CARRY_ARS 100% | +56.02% | +70.85% | **+16.65%** | 9.19% | -7.76% | 1.10 |
+| **Pesos Conservador (Táctico / Carry en Pesos)** | CARRY_ARS 100% | +56.02% | +70.85% | **+16.65%** | 9.19% | -7.76% | 1.10 |
 | **Conservador** | CASH_USD 55%, CARRY_ARS 45% | +25.79% | +29.22% | **+7.32%** | 4.13% | -3.51% | 1.11 |
-| **Moderado** | CASH_USD 40%, CARRY_ARS 30%, GD30D 15%, YPF 3.75%, CRESY 3.75%, VIST 3.75%, SUPV 3.75% | +73.45% | +43.92% | **-0.58%** | 7.92% | -10.52% | 1.09 |
-| **Agresivo** | CASH_USD 23.75%, CARRY_ARS 20%, GD30D 18.75%, YPF 9.38%, CRESY 9.38%, VIST 9.38%, SUPV 9.38% | +106.10% | +42.85% | **-9.98%** | 14.27% | -18.72% | 0.78 |
+| **Moderado** | CASH_USD 40%, CARRY_ARS 30%, GD30D 15%, YPF 3.75%, CRESY 3.75%, SUPV 3.75%, VIST 3.75% | +73.42% | +43.90% | **-0.59%** | 7.92% | -10.52% | 1.09 |
+| **Agresivo** | CASH_USD 23.75%, CARRY_ARS 20%, GD30D 18.75%, YPF 9.38%, CRESY 9.38%, SUPV 9.38%, VIST 9.38% | +105.99% | +42.77% | **-10.03%** | 14.27% | -18.72% | 0.78 |
 
 ## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB)
 
@@ -57,15 +81,28 @@
 
 ### Impacto Proyectado en USD (%) sobre los 4 Perfiles y Activos Testigo
 
-| Escenario | Pesos Cons. | Conservador | Moderado (pleno / -25%) | Agresivo (pleno / -25%) | GD30D (pleno / -25%) | Reval. TIR (Mod.) |
+| Escenario | Táctico/Carry ARS | Conservador | Moderado (pleno / -25%) | Agresivo (pleno / -25%) | GD30D (pleno / -25%) | Reval. TIR (Mod.) |
 |---|---:|---:|---:|---:|---:|---:|
-| 1. Base / Consenso REM | +6.44% | +2.90% | +4.61% | +6.11% | +10.04% | +0.20 pp |
-| 2. Compresión Riesgo País | +12.86% | +5.79% | +7.96% | +10.59% | +11.92% | +0.48 pp |
-| 3. Desaceleración / Tasa Alta | +4.74% | +2.13% | +1.94% | +0.85% | +7.38% | -0.20 pp |
-| 4B. Estrés Cambiario | -12.32% | -5.54% | -5.70% / -8.45% | -8.08% / -11.52% | +3.30% / -15.06% | -0.82 pp |
-| 5B. Risk-Off Global + Estrés Local | -14.23% | -6.40% | -9.52% / -12.22% | -16.31% / -19.68% | +1.78% / -16.20% | -1.04 pp |
+| 1. Base / Consenso REM | +6.19% | +2.78% | +4.53% | +6.05% | +9.99% | +0.20 pp |
+| 2. Compresión Riesgo País | +12.59% | +5.66% | +7.87% | +10.53% | +11.87% | +0.48 pp |
+| 3. Desaceleración / Tasa Alta | +4.50% | +2.03% | +1.86% | +0.79% | +7.33% | -0.20 pp |
+| 4B. Estrés Cambiario | -12.51% | -5.63% | -5.76% / -8.51% | -8.13% / -11.57% | +3.25% / -15.11% | -0.82 pp |
+| 5B. Risk-Off Global + Estrés Local | -14.42% | -6.49% | -9.58% / -12.28% | -16.36% / -19.73% | +1.73% / -16.24% | -1.04 pp |
 
-### Metodología y Reglas de Plantilla (v7.3 / C8)
+### Sensibilidad 12M de los 8 Soberanos USD por Escenario (pago pleno / quita 25% en 4B y 5B)
+
+| Bono | TIR | ModDur | Base | Compresión | Tasa Alta | 4B (pleno / -25%) | 5B (pleno / -25%) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AL30D | 12.68% | 1.51 | +11.49% | +13.34% | +8.86% | +4.82% / -13.70% | +3.32% / -14.83% |
+| GD30D | 10.77% | 1.55 | +9.99% | +11.87% | +7.33% | +3.25% / -15.11% | +1.73% / -16.24% |
+| AL35D | 12.80% | 4.70 | +19.09% | +28.91% | +6.20% | -11.26% / -31.94% | -17.09% / -36.32% |
+| GD35D | 11.85% | 4.76 | +18.18% | +28.07% | +5.22% | -12.31% / -32.80% | -18.16% / -37.19% |
+| AE38D | 13.53% | 3.77 | +17.85% | +25.52% | +7.94% | -5.25% / -25.60% | -9.61% / -28.87% |
+| GD38D | 11.36% | 3.98 | +16.04% | +24.10% | +5.67% | -8.03% / -27.95% | -12.52% / -31.32% |
+| AL41D | 12.44% | 4.96 | +19.29% | +30.32% | +5.58% | -11.64% / -32.38% | -17.08% / -36.46% |
+| GD41D | 11.48% | 5.10 | +18.50% | +29.83% | +4.47% | -13.08% / -33.52% | -18.59% / -37.65% |
+
+### Metodología y Reglas de Plantilla (v7.3–v7.5 / C8)
 
 - **Reconciliación BADLAR:** spot DuckDB **`22.625%`** (`2026-12-24`) vs base DSGE v2.1 **`23.17%`** (brecha fija `+54.5 pb`). Se adopta como ancla canónica única el spot real observado en DuckDB (BADLAR=22.625% al 2026-12-24, EMBI=794.0 pb, MEP=1652.57); la brecha fija de +54.5 pb respecto de la base implícita DSGE v2.1 (23.17%) se reconcilia sin alterar los ΔTasa.
 - **Rotación dinámica:** Los 4 perfiles (`Pesos Conservador`, `Conservador`, `Moderado`, `Agresivo`) aplican rotación causal mensual (`v7.0.1` + semáforos `v7.2`/`v7.3`): cuando `Riesgo USD = AMARILLO`, los bloques de riesgo USD se escalan al 75% y el remanente pasa a `CASH_USD`.
@@ -80,25 +117,138 @@
 
 ## 7. Validación de Señales v6.2 (Total Return)
 
-- **Arbitraje Soberanos AL30D/GD30D (semanal, neto 0.5%):** Full `+220.86%` (Sharpe `0.77`), OOS 24-26 `+171.90%` (Sharpe `1.43` vs GD30D B&H `1.34`)
-- **Rotación Pesos DICP vs BADLAR→TAMAR (semanal, neto 0.5%):** Full real CER `+237.37%` (vs Always-In Tasa `-43.10%` y DICP `+44.47%`)
+- **Arbitraje Soberanos AL30D/GD30D (semanal, neto 0.5%):** Full `+221.15%` (Sharpe `0.77`), OOS 24-26 `+172.14%` (Sharpe `1.43` vs GD30D B&H `1.34`)
+- **Rotación Pesos DICP vs BADLAR→TAMAR (semanal, neto 0.5%):** Full real CER `+237.43%` (vs Always-In Tasa `-43.10%` y DICP `+44.50%`)
 - **ADRs SEC 20-F (`TRAMPA_VALOR`):** EDN
 
 ### Señales Live ADRs v6.2 (Filtro SEC `20-F` y Stop `ATR(14)`)
 
 | Ticker | Sector | Acción Sem. | Acción Men. | Filtro SEC 20-F | Stop ATR (USD) |
 |---|---|---|---|---|---:|
-| BBAR | Bancos | MANTENER | MANTENER | SOLIDA | 8.82 |
-| BMA | Bancos | VENTA | VENTA | SOLIDA | 53.60 |
-| CEPU | Energía | VENTA | VENTA | SOLIDA | 11.21 |
-| CRESY | Agro | COMPRA | COMPRA | NEUTRAL | 7.60 |
-| EDN | Energía | VENTA | VENTA | TRAMPA_VALOR | 12.39 |
-| GGAL | Bancos | MANTENER | MANTENER | SOLIDA | 28.59 |
-| LOMA | Materiales | VENTA | VENTA | SOLIDA | 8.84 |
-| PAM | Energía | VENTA | VENTA | SOLIDA | 65.10 |
-| SUPV | Bancos | COMPRA | COMPRA | SOLIDA | 4.73 |
-| TGS | Energía | VENTA | VENTA | SOLIDA | 21.91 |
-| VIST | Energía | COMPRA | COMPRA | SOLIDA | 47.64 |
-| YPF | Energía | COMPRA | COMPRA | NEUTRAL | 34.43 |
+| BBAR | Bancos | MANTENER | MANTENER | SOLIDA | 8.75 |
+| BMA | Bancos | VENTA | VENTA | SOLIDA | 53.20 |
+| CEPU | Energía | VENTA | VENTA | SOLIDA | 11.26 |
+| CRESY | Agro | COMPRA | COMPRA | NEUTRAL | 7.63 |
+| EDN | Energía | VENTA | VENTA | TRAMPA_VALOR | 12.17 |
+| GGAL | Bancos | MANTENER | MANTENER | SOLIDA | 28.28 |
+| LOMA | Materiales | VENTA | VENTA | SOLIDA | 8.85 |
+| PAM | Energía | VENTA | VENTA | SOLIDA | 65.84 |
+| SUPV | Bancos | COMPRA | COMPRA | SOLIDA | 4.66 |
+| TGS | Energía | VENTA | VENTA | SOLIDA | 21.92 |
+| VIST | Energía | COMPRA | COMPRA | SOLIDA | 47.92 |
+| YPF | Energía | COMPRA | COMPRA | NEUTRAL | 34.73 |
+
+## 8. Futuros FX, Breakeven LECAPs y Financiamiento PyME (CP 7.4)
+
+*Nota cambiaria: `tea_sintetica_usd_pct` cubre tipo de cambio oficial (`A3500`) mediante futuros DLR; el inversor que ingresa/egresa vía MEP incorpora adicionalmente el riesgo/variación de la brecha MEP/A3500.*
+
+### Curva de Futuros FX Reales (`days_to_maturity >= 7`)
+
+| Contrato | Vto | Días | Precio | Deval dir. | Deval m/m | TNA imp. | TEA imp. |
+|---|---|---:|---:|---:|---:|---:|---:|
+| DLR_2027-01 | 2027-01-29 | 30 | 1664.00 | +2.09% | +2.09% | 25.38% | 28.56% |
+| DLR_2027-02 | 2027-02-26 | 58 | 1695.00 | +3.99% | +2.04% | 25.10% | 27.90% |
+| DLR_2027-03 | 2027-03-31 | 91 | 1730.00 | +6.14% | +1.98% | 24.61% | 26.98% |
+| DLR_2027-04 | 2027-04-30 | 121 | 1764.00 | +8.22% | +1.98% | 24.80% | 26.91% |
+| DLR_2027-05 | 2027-05-31 | 152 | 1797.50 | +10.28% | +1.95% | 24.68% | 26.48% |
+| DLR_2027-06 | 2027-06-30 | 182 | 1833.00 | +12.45% | +1.95% | 24.98% | 26.54% |
+| DLR_2027-07 | 2027-07-30 | 212 | 1866.50 | +14.51% | +1.94% | 24.98% | 26.27% |
+| DLR_2027-08 | 2027-08-31 | 244 | 1907.00 | +16.99% | +1.95% | 25.42% | 26.46% |
+| DLR_2027-10 | 2027-10-29 | 303 | 2045.00 | +25.46% | +2.27% | 30.67% | 31.42% |
+| DLR_2027-11 | 2027-11-30 | 335 | 2095.00 | +28.53% | +2.27% | 31.08% | 31.45% |
+
+### Breakeven y Tasa Sintética USD en LECAPs / BONCAPs
+
+| Ticker | Vto | Días | TEA ARS | BE MEP | BE A3500 | TEA fut. | TEA sint. USD | Spread pp |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| T15E7 | 2027-01-15 | 16 | 29.03% | 1671.13 | 1648.31 | 28.71% | **0.25%** | +0.32 |
+| S29E7 | 2027-01-29 | 30 | 28.80% | 1687.30 | 1664.26 | 28.56% | **0.19%** | +0.24 |
+| S16F7 | 2027-02-16 | 48 | 29.14% | 1709.09 | 1685.75 | 28.14% | **0.79%** | +1.01 |
+| S26F7 | 2027-02-26 | 58 | 29.33% | 1721.51 | 1698.00 | 27.91% | **1.11%** | +1.43 |
+| S16A7 | 2027-04-16 | 107 | 29.55% | 1782.88 | 1758.53 | 26.94% | **2.06%** | +2.61 |
+| T30A7 | 2027-04-30 | 121 | 29.77% | 1801.65 | 1777.05 | 26.91% | **2.25%** | +2.85 |
+| T31Y7 | 2027-05-31 | 152 | 29.05% | 1837.72 | 1812.62 | 26.48% | **2.03%** | +2.57 |
+| T30J7 | 2027-06-30 | 182 | 29.40% | 1879.22 | 1853.55 | 26.54% | **2.26%** | +2.86 |
+| S16L7 | 2027-07-16 | 198 | 30.84% | 1911.96 | 1885.85 | 26.40% | **3.51%** | +4.44 |
+| S31G7 | 2027-08-31 | 244 | 32.22% | 1991.75 | 1964.55 | 26.46% | **4.55%** | +5.75 |
+
+### Costo Real de Financiamiento Empresario (única fila por concepto; REM 12m=`23.34%`, TAMAR=`24.5%`, BADLAR=`22.625%`)
+
+| Concepto / Segmento | Plazo | Mon. | TNA | TEA | Real ex-ante | vs TAMAR (bps) | Fuente |
+|---|---|---|---:|---:|---:|---:|---|
+| ADELANTO_CC (EMPRESAS_10M_1_7D) | 1-7d | ARS | 28.89% | 33.04% | +7.87% | +439.0 | `bcra_v4_monetarias` |
+| BENCHMARK_PASIVO (BADLAR) | 30-35d | ARS | 22.62% | 25.12% | +1.45% | -187.5 | `bcra_daily` |
+| BENCHMARK_PASIVO (TAMAR) | 30-35d | ARS | 24.50% | 27.45% | +3.33% | +0.0 | `bcra_daily` |
+| CALL_INTERBANCARIO (BAIBAR_PRIVADOS) | 1d | ARS | 23.34% | 26.01% | +2.16% | -116.0 | `bcra_v4_monetarias` |
+| CALL_INTERBANCARIO (ENTIDADES_LOCALES) | 1d | ARS | 23.43% | 26.12% | +2.25% | -107.0 | `bcra_v4_monetarias` |
+| CAUCION_ARS (BYMA_MERCADO) | 1d | ARS | 25.10% | 28.20% | +3.94% | +60.0 | `byma_open_data_cauciones` |
+| CAUCION_ARS (BYMA_MERCADO) | 30d | ARS | 24.18% | 27.05% | +3.01% | -31.9 | `byma_open_data_cauciones` |
+| CAUCION_ARS (BYMA_MERCADO) | 7d | ARS | 26.31% | 29.72% | +5.18% | +180.8 | `byma_open_data_cauciones` |
+| PASE_TERCEROS (MERCADO_1D) | 1d | ARS | 24.61% | 27.59% | +3.44% | +11.0 | `bcra_v4_monetarias` |
+| PRESTAMO_PERSONAL (SECTOR_PRIVADO) | >180d | ARS | 64.58% | 87.58% | +52.09% | +4008.0 | `bcra_v4_monetarias` |
+| CAUCION_USD (BYMA_MERCADO) | 1d | USD | 0.30% | 0.30% | n/a | n/a | `byma_open_data_cauciones` |
+| CAUCION_USD (BYMA_MERCADO) | 30d | USD | 2.00% | 2.02% | n/a | n/a | `byma_open_data_cauciones` |
+| CAUCION_USD (BYMA_MERCADO) | 7d | USD | 1.14% | 1.14% | n/a | n/a | `byma_open_data_cauciones` |
+
+### Benchmarks Globales (`is_benchmark = TRUE`)
+
+| Activo | Cierre | 5d | 21d | YTD 2026 | 1A | Nota |
+|---|---:|---:|---:|---:|---:|---|
+
+## 9. Crédito Corporativo (ONs USD), Bopreales, Provinciales y Dollar-Linked (CP 7.5)
+
+- **UST 10Y ref:** `5.064%` | **Cobertura `market_credit_daily`:** `53` especies activas
+
+| Ticker | Segmento | Emisor | Ley | Vto | Precio | TIR USD | Paridad | ModDur | vs Sob. (bps) | vs UST (bps) | Nota |
+|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| BPA7D | bopreal_usd | BCRA Bopreal S1A | ARG | 2027-10-31 | 104.40 | **-1.07%** | 103.5% | 0.58 | -1376 | -614 | Incluye opción PUT impositivo (no modelada) |
+| BPB7D | bopreal_usd | BCRA Bopreal S1B | ARG | 2027-10-31 | 104.60 | **-1.40%** | 103.7% | 0.59 | -1408 | -646 | Incluye opción PUT impositivo (no modelada) |
+| BPC7D | bopreal_usd | BCRA Bopreal S1C | ARG | 2027-10-31 | 104.80 | **-1.73%** | 103.9% | 0.59 | -1441 | -679 | Incluye opción PUT impositivo (no modelada) |
+| BPD7D | bopreal_usd | BCRA Bopreal S1D | ARG | 2027-10-31 | 104.80 | **-1.73%** | 103.9% | 0.59 | -1441 | -679 | Sin opción PUT impositivo |
+| BPB8D | bopreal_usd | BCRA Bopreal S4B | ARG | 2028-10-31 | 89.65 | **9.56%** | 89.2% | 1.71 | -141 | +450 | Strip sin PUT impositivo |
+| BPA8D | bopreal_usd | BCRA Bopreal S4A | ARG | 2028-10-31 | 92.31 | **7.86%** | 91.8% | 1.72 | -313 | +280 | Incluye opción PUT impositivo |
+| PN35D | on_corporativa_usd | PAE | ARG | 2029-09-27 | 103.70 | **6.23%** | 101.8% | 2.43 | -564 | +116 | Bullet 100% |
+| TSC3D | on_corporativa_usd | TGS | NY | 2031-07-24 | 112.50 | **6.25%** | 108.5% | 3.67 | -716 | +118 | Bullet 100% |
+| YMCXD | on_corporativa_usd | YPF | NY | 2031-09-11 | 110.15 | **6.85%** | 107.3% | 3.76 | -668 | +178 | Bullet 100% |
+| YM34D | on_corporativa_usd | YPF | NY | 2034-01-17 | 108.20 | **7.31%** | 104.3% | 4.57 | -522 | +225 | Amortiza 3 cuotas anuales |
+| TLCPD | on_corporativa_usd | Telecom | NY | 2033-05-28 | 108.00 | **7.80%** | 107.1% | 4.81 | -419 | +274 | Bullet 100% |
+| VSCVD | on_corporativa_usd | Vista Energy | NY | 2033-06-10 | 105.55 | **7.48%** | 105.1% | 4.93 | -486 | +242 | Bullet 100% |
+| GN49D | on_corporativa_usd | Genneia | NY | 2033-12-02 | 101.85 | **7.51%** | 101.2% | 5.27 | -397 | +244 | Bullet 100% |
+| MGCOD | on_corporativa_usd | Pampa Energía | NY | 2034-12-16 | 104.70 | **7.14%** | 104.4% | 5.89 | -434 | +207 | Bullet 100% |
+| MGCRD | on_corporativa_usd | Pampa Energía | NY | 2037-11-14 | 101.05 | **7.73%** | 100.1% | 7.20 | -374 | +267 | Bullet 100% |
+| CO32D | provincial_usd | Córdoba | NY | 2032-07-02 | 105.00 | **9.69%** | 100.2% | 3.40 | -338 | +463 | Amortiza 33/33/34% jul 2030-2032 |
+| CO35D | provincial_usd | Córdoba | NY | 2035-02-05 | 94.11 | **10.50%** | 90.9% | 4.90 | -174 | +543 | Amortiza 33/33/34% feb 2033-2035 |
+
+### Letras Dollar-Linked (USD Oficial A3500)
+
+| Ticker | Cotiz. | Vto | Días | Precio USD A3500 | TIR DL | FX imp. vs LECAP | Deval DL vs Fut. (pp) |
+|---|---|---|---:|---:|---:|---:|---:|
+| D15E7 | ARS | 2027-01-15 | 16 | 99.53 | 11.40% | 1640.53 | -12.73 |
+| D29E7 | ARS | 2027-01-29 | 30 | 99.56 | 5.53% | 1656.91 | -6.51 |
+| DE7D | USD_MEP | 2027-01-29 | 30 | 98.25 | 23.93% | 1635.17 | -24.63 |
+| D12M7 | ARS | 2027-03-12 | 72 | 98.83 | 6.12% | 1695.01 | -5.58 |
+| D31M7 | ARS | 2027-03-31 | 91 | 98.59 | 5.86% | 1713.91 | -4.67 |
+| D10Y7 | ARS | 2027-05-10 | 131 | 98.71 | 3.68% | 1765.61 | -1.83 |
+| D30N7 | ARS | 2027-11-30 | 335 | 93.74 | 7.29% | 1974.47 | -8.22 |
+
+## 10. Curva Mensual REM, Bloque Fiscal Post-Intereses y Deuda Oficial
+
+| Mes | REM Mediana m/m | REM Promedio m/m | Fuente |
+|---|---:|---:|---|
+| 2026-11 | 1.80% | 1.82% | `relevamiento-expectativas-mercado-tablas-2026-11.xlsx` |
+| 2026-12 | 1.94% | 1.92% | `relevamiento-expectativas-mercado-tablas-2026-11.xlsx` |
+| 2027-01 | 1.80% | 1.81% | `relevamiento-expectativas-mercado-tablas-2026-11.xlsx` |
+| 2027-02 | 1.70% | 1.73% | `relevamiento-expectativas-mercado-tablas-2026-11.xlsx` |
+| 2027-03 | 1.80% | 1.91% | `relevamiento-expectativas-mercado-tablas-2026-11.xlsx` |
+| 2027-04 | 1.70% | 1.74% | `relevamiento-expectativas-mercado-tablas-2026-11.xlsx` |
+| 2027-05 | 1.60% | 1.61% | `relevamiento-expectativas-mercado-tablas-2026-11.xlsx` |
+
+### Fiscal Base Caja (SPNF, MM ARS) — YTD 2026: Primario `17661883.6` | Intereses `12736316.0` | Financiero **`4925567.6`**
+
+### Deuda Bruta Administración Central (`boletin_mensual_30_11_2026.xlsx`, corte `2026-11`)
+- **Stock total:** `USD 482589.0 M` | Ley ARG: `USD 320559.6 M` | Ley EXT: `USD 162029.4 M`
+- **Composición pago normal:** ARS `USD 235669.0 M` (CER `115088.2`, No-CER `120580.8`) | ME `USD 244453.6 M`
+- **Pagos realizados 2026 YTD:** ARS `USD 158323.3 M` | ME `USD 20202.8 M`
+- **Perfil forward 2027:** `PENDING_OFFICIAL_PROFILE_JSON` — El boletin_mensual_*.xlsx oficial (hojas A.1..A.5) reporta stocks históricos y pagos realizados, no el cronograma proyectado de vencimientos 2027 por acreedor. Cargar `data/official_debt_profile_2027.json` con fuente oficial (Secretaría de Finanzas / OPC) para activar la proyección exacta sin mocks.
 
 *Informe técnico determinístico (0 tokens) con fines informativos; no constituye recomendación de inversión.*

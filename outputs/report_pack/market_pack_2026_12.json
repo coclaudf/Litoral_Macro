@@ -1,7 +1,7 @@
 {
-  "version": "v7.3",
+  "version": "v7.5",
   "period": "2026-12",
-  "generated_at_utc": "2026-12-29T18:12:32+00:00",
+  "generated_at_utc": "2026-12-29T23:32:10+00:00",
   "itcrm_base": "Dic-2015=100",
   "spot_anchor": {
     "spot_date": "2026-12-29",
@@ -48,23 +48,23 @@
     "usd_risk_global": {
       "fecha": "2026-12-29",
       "usd_semaforo": "AMARILLO",
-      "usd_risk_score": 46.41,
+      "usd_risk_score": 46.98,
       "score_embi": 59.4,
-      "score_vix": 11.3,
-      "score_fin": 81.5,
-      "score_us10y": 89.3,
-      "score_dxy": 73.7,
-      "score_wti": 0.1,
+      "score_vix": 8.6,
+      "score_fin": 83.9,
+      "score_us10y": 90.7,
+      "score_dxy": 77.0,
+      "score_wti": 3.6,
       "subscore_weights": {
         "embi": 0.4,
         "fin_global": 0.25,
         "vix": 0.2,
         "wti": 0.15
       },
-      "vix": 16.04,
-      "us10y": 5.04,
-      "dxy": 106.32,
-      "wti": 79.97,
+      "vix": 15.55,
+      "us10y": 5.06,
+      "dxy": 106.78,
+      "wti": 78.75,
       "embi_pbs": 794.0,
       "embi_deteriorating": false,
       "embi_compressing": true,
@@ -82,86 +82,86 @@
         "symbol": "AL30D",
         "clase": "Soberano USD",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 53.19,
-        "var_precio_5d_pct": 0.47,
-        "total_return_5d_pct": 0.47,
-        "var_precio_21d_pct": 7.67,
-        "total_return_21d_pct": 7.67,
-        "var_precio_ytd_pct": -21.2,
-        "total_return_ytd_pct": 3.27,
-        "total_return_1a_pct": 3.92,
+        "ultimo_cierre": 53.56,
+        "var_precio_5d_pct": 1.17,
+        "total_return_5d_pct": 1.17,
+        "var_precio_21d_pct": 8.42,
+        "total_return_21d_pct": 8.42,
+        "var_precio_ytd_pct": -20.65,
+        "total_return_ytd_pct": 3.99,
+        "total_return_1a_pct": 4.64,
         "usa_total_return_bono": true,
-        "tir_pct": 13.14,
-        "mod_duration": 1.5,
-        "paridad_pct": 82.81
+        "tir_pct": 12.68,
+        "mod_duration": 1.51,
+        "paridad_pct": 83.39
       },
       {
         "symbol": "GD30D",
         "clase": "Soberano USD",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 55.1,
-        "var_precio_5d_pct": 0.42,
-        "total_return_5d_pct": 0.42,
-        "var_precio_21d_pct": 8.04,
-        "total_return_21d_pct": 8.04,
-        "var_precio_ytd_pct": -21.73,
-        "total_return_ytd_pct": 1.67,
-        "total_return_1a_pct": 1.88,
+        "ultimo_cierre": 55.15,
+        "var_precio_5d_pct": 0.51,
+        "total_return_5d_pct": 0.51,
+        "var_precio_21d_pct": 8.14,
+        "total_return_21d_pct": 8.14,
+        "var_precio_ytd_pct": -21.66,
+        "total_return_ytd_pct": 1.76,
+        "total_return_1a_pct": 1.98,
         "usa_total_return_bono": true,
-        "tir_pct": 10.83,
+        "tir_pct": 10.77,
         "mod_duration": 1.55,
-        "paridad_pct": 85.79
+        "paridad_pct": 85.87
       },
       {
         "symbol": "AL35D",
         "clase": "Soberano USD",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 69.0,
-        "var_precio_5d_pct": 0.0,
-        "total_return_5d_pct": 0.0,
-        "var_precio_21d_pct": 9.87,
-        "total_return_21d_pct": 9.87,
-        "var_precio_ytd_pct": -10.53,
-        "total_return_ytd_pct": -5.66,
-        "total_return_1a_pct": -6.0,
+        "ultimo_cierre": 68.75,
+        "var_precio_5d_pct": -0.36,
+        "total_return_5d_pct": -0.36,
+        "var_precio_21d_pct": 9.47,
+        "total_return_21d_pct": 9.47,
+        "var_precio_ytd_pct": -10.85,
+        "total_return_ytd_pct": -6.0,
+        "total_return_1a_pct": -6.34,
         "usa_total_return_bono": true,
-        "tir_pct": 12.73,
-        "mod_duration": 4.71,
-        "paridad_pct": 67.67
+        "tir_pct": 12.8,
+        "mod_duration": 4.7,
+        "paridad_pct": 67.43
       },
       {
         "symbol": "GD35D",
         "clase": "Soberano USD",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 72.64,
-        "var_precio_5d_pct": 0.33,
-        "total_return_5d_pct": 0.33,
-        "var_precio_21d_pct": 9.02,
-        "total_return_21d_pct": 9.02,
-        "var_precio_ytd_pct": -7.56,
-        "total_return_ytd_pct": -2.69,
-        "total_return_1a_pct": -2.58,
+        "ultimo_cierre": 71.93,
+        "var_precio_5d_pct": -0.65,
+        "total_return_5d_pct": -0.65,
+        "var_precio_21d_pct": 7.95,
+        "total_return_21d_pct": 7.95,
+        "var_precio_ytd_pct": -8.46,
+        "total_return_ytd_pct": -3.64,
+        "total_return_1a_pct": -3.53,
         "usa_total_return_bono": true,
-        "tir_pct": 11.64,
-        "mod_duration": 4.78,
-        "paridad_pct": 71.24
+        "tir_pct": 11.85,
+        "mod_duration": 4.76,
+        "paridad_pct": 70.55
       },
       {
         "symbol": "AE38D",
         "clase": "Soberano USD",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 71.94,
-        "var_precio_5d_pct": 0.06,
-        "total_return_5d_pct": 0.06,
-        "var_precio_21d_pct": 10.0,
-        "total_return_21d_pct": 10.0,
-        "var_precio_ytd_pct": -9.48,
-        "total_return_ytd_pct": -3.69,
-        "total_return_1a_pct": -4.1,
+        "ultimo_cierre": 71.52,
+        "var_precio_5d_pct": -0.53,
+        "total_return_5d_pct": -0.53,
+        "var_precio_21d_pct": 9.36,
+        "total_return_21d_pct": 9.36,
+        "var_precio_ytd_pct": -10.0,
+        "total_return_ytd_pct": -4.25,
+        "total_return_1a_pct": -4.66,
         "usa_total_return_bono": true,
-        "tir_pct": 13.37,
-        "mod_duration": 3.78,
-        "paridad_pct": 70.27
+        "tir_pct": 13.53,
+        "mod_duration": 3.77,
+        "paridad_pct": 69.86
       },
       {
         "symbol": "GD38D",
@@ -184,48 +184,48 @@
         "symbol": "AL41D",
         "clase": "Soberano USD",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 65.8,
-        "var_precio_5d_pct": 0.61,
-        "total_return_5d_pct": 0.61,
-        "var_precio_21d_pct": 12.61,
-        "total_return_21d_pct": 12.61,
-        "var_precio_ytd_pct": -10.11,
-        "total_return_ytd_pct": -5.77,
-        "total_return_1a_pct": -5.44,
+        "ultimo_cierre": 64.75,
+        "var_precio_5d_pct": -0.99,
+        "total_return_5d_pct": -0.99,
+        "var_precio_21d_pct": 10.82,
+        "total_return_21d_pct": 10.82,
+        "var_precio_ytd_pct": -11.54,
+        "total_return_ytd_pct": -7.28,
+        "total_return_1a_pct": -6.95,
         "usa_total_return_bono": true,
-        "tir_pct": 12.12,
-        "mod_duration": 5.01,
-        "paridad_pct": 64.72
+        "tir_pct": 12.44,
+        "mod_duration": 4.96,
+        "paridad_pct": 63.69
       },
       {
         "symbol": "GD41D",
         "clase": "Soberano USD",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 68.49,
-        "var_precio_5d_pct": 0.43,
-        "total_return_5d_pct": 0.43,
-        "var_precio_21d_pct": 8.63,
-        "total_return_21d_pct": 8.63,
-        "var_precio_ytd_pct": -5.86,
-        "total_return_ytd_pct": -1.34,
-        "total_return_1a_pct": -1.66,
+        "ultimo_cierre": 67.96,
+        "var_precio_5d_pct": -0.35,
+        "total_return_5d_pct": -0.35,
+        "var_precio_21d_pct": 7.79,
+        "total_return_21d_pct": 7.79,
+        "var_precio_ytd_pct": -6.58,
+        "total_return_ytd_pct": -2.1,
+        "total_return_1a_pct": -2.42,
         "usa_total_return_bono": true,
-        "tir_pct": 11.33,
-        "mod_duration": 5.12,
-        "paridad_pct": 67.37
+        "tir_pct": 11.48,
+        "mod_duration": 5.1,
+        "paridad_pct": 66.85
       },
       {
         "symbol": "DICP",
         "clase": "BONCER",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 49890.0,
-        "var_precio_5d_pct": 0.23,
-        "total_return_5d_pct": 0.23,
-        "var_precio_21d_pct": 4.53,
-        "total_return_21d_pct": 4.53,
-        "var_precio_ytd_pct": 15.79,
-        "total_return_ytd_pct": 29.26,
-        "total_return_1a_pct": 29.97,
+        "ultimo_cierre": 49900.0,
+        "var_precio_5d_pct": 0.25,
+        "total_return_5d_pct": 0.25,
+        "var_precio_21d_pct": 4.55,
+        "total_return_21d_pct": 4.55,
+        "var_precio_ytd_pct": 15.82,
+        "total_return_ytd_pct": 29.29,
+        "total_return_1a_pct": 29.99,
         "usa_total_return_bono": true,
         "tir_pct": null,
         "mod_duration": null,
@@ -235,14 +235,14 @@
         "symbol": "PARP",
         "clase": "BONCER",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 32205.0,
-        "var_precio_5d_pct": 0.02,
-        "total_return_5d_pct": 0.02,
-        "var_precio_21d_pct": 0.64,
-        "total_return_21d_pct": 0.64,
-        "var_precio_ytd_pct": 8.43,
-        "total_return_ytd_pct": 11.59,
-        "total_return_1a_pct": 12.57,
+        "ultimo_cierre": 32425.0,
+        "var_precio_5d_pct": 0.7,
+        "total_return_5d_pct": 0.7,
+        "var_precio_21d_pct": 1.33,
+        "total_return_21d_pct": 1.33,
+        "var_precio_ytd_pct": 9.18,
+        "total_return_ytd_pct": 12.35,
+        "total_return_1a_pct": 13.34,
         "usa_total_return_bono": true,
         "tir_pct": null,
         "mod_duration": null,
@@ -252,14 +252,14 @@
         "symbol": "TX28",
         "clase": "BONCER",
         "ultima_fecha": "2026-12-29",
-        "ultimo_cierre": 1460.0,
-        "var_precio_5d_pct": 1.6,
-        "total_return_5d_pct": 1.6,
-        "var_precio_21d_pct": 2.64,
-        "total_return_21d_pct": 2.64,
-        "var_precio_ytd_pct": -11.19,
-        "total_return_ytd_pct": 38.99,
-        "total_return_1a_pct": 38.91,
+        "ultimo_cierre": 1450.0,
+        "var_precio_5d_pct": 0.9,
+        "total_return_5d_pct": 0.9,
+        "var_precio_21d_pct": 1.93,
+        "total_return_21d_pct": 1.93,
+        "var_precio_ytd_pct": -11.8,
+        "total_return_ytd_pct": 38.04,
+        "total_return_1a_pct": 37.96,
         "usa_total_return_bono": true,
         "tir_pct": null,
         "mod_duration": null,
@@ -267,287 +267,337 @@
       }
     ]
   },
+  "legislation_spreads_context": [
+    {
+      "pair": "2030",
+      "al_symbol": "AL30D",
+      "gd_symbol": "GD30D",
+      "spread_actual_bps": 190.7,
+      "media_60d_bps": 183.3,
+      "media_120d_bps": 173.5,
+      "zscore_60d": 0.14,
+      "zscore_120d": 0.34,
+      "obs_count": 160,
+      "lectura": "En línea con su media reciente"
+    },
+    {
+      "pair": "2035",
+      "al_symbol": "AL35D",
+      "gd_symbol": "GD35D",
+      "spread_actual_bps": 95.5,
+      "media_60d_bps": 126.1,
+      "media_120d_bps": 106.2,
+      "zscore_60d": -1.5,
+      "zscore_120d": -0.36,
+      "obs_count": 160,
+      "lectura": "Por debajo de su media reciente"
+    },
+    {
+      "pair": "2038",
+      "al_symbol": "AE38D",
+      "gd_symbol": "GD38D",
+      "spread_actual_bps": 216.1,
+      "media_60d_bps": 205.1,
+      "media_120d_bps": 164.2,
+      "zscore_60d": 0.42,
+      "zscore_120d": 1.06,
+      "obs_count": 160,
+      "lectura": "En línea con su media reciente"
+    },
+    {
+      "pair": "2041",
+      "al_symbol": "AL41D",
+      "gd_symbol": "GD41D",
+      "spread_actual_bps": 96.1,
+      "media_60d_bps": 123.4,
+      "media_120d_bps": 96.8,
+      "zscore_60d": -1.06,
+      "zscore_120d": -0.02,
+      "obs_count": 160,
+      "lectura": "Por debajo de su media reciente"
+    }
+  ],
   "rankings": {
     "top_total_return_5d_pct": [
       {
+        "symbol": "VIST",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": 7.97,
+        "total_return_5d_pct": 4.23,
+        "total_return_21d_pct": 1.53,
+        "total_return_ytd_pct": 7.97,
+        "total_return_1a_pct": 9.64
+      },
+      {
         "symbol": "CEPU",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -29.31,
-        "total_return_5d_pct": 5.64,
-        "total_return_21d_pct": 18.71,
-        "total_return_ytd_pct": -29.31,
-        "total_return_1a_pct": -29.44
+        "var_precio_ytd_pct": -29.14,
+        "total_return_5d_pct": 3.68,
+        "total_return_21d_pct": 13.24,
+        "total_return_ytd_pct": -29.14,
+        "total_return_1a_pct": -28.53
       },
       {
         "symbol": "YPF",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": 4.37,
-        "total_return_5d_pct": 4.49,
-        "total_return_21d_pct": 20.0,
-        "total_return_ytd_pct": 4.37,
-        "total_return_1a_pct": 4.95
+        "var_precio_ytd_pct": 5.31,
+        "total_return_5d_pct": 2.23,
+        "total_return_21d_pct": 19.56,
+        "total_return_ytd_pct": 5.31,
+        "total_return_1a_pct": 4.44
       },
       {
-        "symbol": "VIST",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": 7.27,
-        "total_return_5d_pct": 3.61,
-        "total_return_21d_pct": 4.07,
-        "total_return_ytd_pct": 7.27,
-        "total_return_1a_pct": 9.99
+        "symbol": "AL30D",
+        "clase": "Soberano USD",
+        "var_precio_ytd_pct": -20.65,
+        "total_return_5d_pct": 1.17,
+        "total_return_21d_pct": 8.42,
+        "total_return_ytd_pct": 3.99,
+        "total_return_1a_pct": 4.64
       },
       {
-        "symbol": "TGS",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -23.13,
-        "total_return_5d_pct": 2.84,
-        "total_return_21d_pct": 20.16,
-        "total_return_ytd_pct": -23.13,
-        "total_return_1a_pct": -23.1
-      },
-      {
-        "symbol": "PAM",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -19.75,
-        "total_return_5d_pct": 1.57,
-        "total_return_21d_pct": 13.98,
-        "total_return_ytd_pct": -19.75,
-        "total_return_1a_pct": -20.4
+        "symbol": "GD30D",
+        "clase": "Soberano USD",
+        "var_precio_ytd_pct": -21.66,
+        "total_return_5d_pct": 0.51,
+        "total_return_21d_pct": 8.14,
+        "total_return_ytd_pct": 1.76,
+        "total_return_1a_pct": 1.98
       }
     ],
     "bottom_total_return_5d_pct": [
       {
         "symbol": "EDN",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -51.44,
-        "total_return_5d_pct": -5.27,
-        "total_return_21d_pct": 21.66,
-        "total_return_ytd_pct": -51.44,
-        "total_return_1a_pct": -53.96
-      },
-      {
-        "symbol": "BMA",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -34.13,
-        "total_return_5d_pct": -1.85,
-        "total_return_21d_pct": 17.95,
-        "total_return_ytd_pct": -31.55,
-        "total_return_1a_pct": -32.47
-      },
-      {
-        "symbol": "CRESY",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -33.81,
-        "total_return_5d_pct": -1.53,
-        "total_return_21d_pct": 1.83,
-        "total_return_ytd_pct": -28.86,
-        "total_return_1a_pct": -24.05
-      },
-      {
-        "symbol": "GGAL",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -40.88,
-        "total_return_5d_pct": -0.34,
-        "total_return_21d_pct": 19.62,
-        "total_return_ytd_pct": -38.94,
-        "total_return_1a_pct": -40.6
+        "var_precio_ytd_pct": -51.94,
+        "total_return_5d_pct": -5.45,
+        "total_return_21d_pct": 16.22,
+        "total_return_ytd_pct": -51.94,
+        "total_return_1a_pct": -53.22
       },
       {
         "symbol": "SUPV",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -53.47,
-        "total_return_5d_pct": -0.18,
-        "total_return_21d_pct": 15.06,
-        "total_return_ytd_pct": -53.47,
-        "total_return_1a_pct": -54.73
-      }
-    ],
-    "top_total_return_21d_pct": [
-      {
-        "symbol": "EDN",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -51.44,
-        "total_return_5d_pct": -5.27,
-        "total_return_21d_pct": 21.66,
-        "total_return_ytd_pct": -51.44,
-        "total_return_1a_pct": -53.96
+        "var_precio_ytd_pct": -53.98,
+        "total_return_5d_pct": -5.06,
+        "total_return_21d_pct": 8.37,
+        "total_return_ytd_pct": -53.98,
+        "total_return_1a_pct": -54.85
       },
       {
-        "symbol": "TGS",
+        "symbol": "BMA",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -23.13,
-        "total_return_5d_pct": 2.84,
-        "total_return_21d_pct": 20.16,
-        "total_return_ytd_pct": -23.13,
-        "total_return_1a_pct": -23.1
+        "var_precio_ytd_pct": -34.84,
+        "total_return_5d_pct": -3.74,
+        "total_return_21d_pct": 12.16,
+        "total_return_ytd_pct": -32.29,
+        "total_return_1a_pct": -32.42
       },
       {
-        "symbol": "YPF",
+        "symbol": "BBAR",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": 4.37,
-        "total_return_5d_pct": 4.49,
-        "total_return_21d_pct": 20.0,
-        "total_return_ytd_pct": 4.37,
-        "total_return_1a_pct": 4.95
+        "var_precio_ytd_pct": -45.32,
+        "total_return_5d_pct": -3.04,
+        "total_return_21d_pct": 6.93,
+        "total_return_ytd_pct": -44.34,
+        "total_return_1a_pct": -45.16
       },
       {
         "symbol": "GGAL",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -40.88,
-        "total_return_5d_pct": -0.34,
-        "total_return_21d_pct": 19.62,
-        "total_return_ytd_pct": -38.94,
-        "total_return_1a_pct": -40.6
+        "var_precio_ytd_pct": -41.43,
+        "total_return_5d_pct": -2.02,
+        "total_return_21d_pct": 12.5,
+        "total_return_ytd_pct": -39.51,
+        "total_return_1a_pct": -40.39
+      }
+    ],
+    "top_total_return_21d_pct": [
+      {
+        "symbol": "YPF",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": 5.31,
+        "total_return_5d_pct": 2.23,
+        "total_return_21d_pct": 19.56,
+        "total_return_ytd_pct": 5.31,
+        "total_return_1a_pct": 4.44
+      },
+      {
+        "symbol": "TGS",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -23.09,
+        "total_return_5d_pct": 0.0,
+        "total_return_21d_pct": 17.09,
+        "total_return_ytd_pct": -23.09,
+        "total_return_1a_pct": -22.77
+      },
+      {
+        "symbol": "EDN",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -51.94,
+        "total_return_5d_pct": -5.45,
+        "total_return_21d_pct": 16.22,
+        "total_return_ytd_pct": -51.94,
+        "total_return_1a_pct": -53.22
+      },
+      {
+        "symbol": "PAM",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -18.89,
+        "total_return_5d_pct": -0.54,
+        "total_return_21d_pct": 13.57,
+        "total_return_ytd_pct": -18.89,
+        "total_return_1a_pct": -18.12
       },
       {
         "symbol": "CEPU",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -29.31,
-        "total_return_5d_pct": 5.64,
-        "total_return_21d_pct": 18.71,
-        "total_return_ytd_pct": -29.31,
-        "total_return_1a_pct": -29.44
+        "var_precio_ytd_pct": -29.14,
+        "total_return_5d_pct": 3.68,
+        "total_return_21d_pct": 13.24,
+        "total_return_ytd_pct": -29.14,
+        "total_return_1a_pct": -28.53
       }
     ],
     "bottom_total_return_21d_pct": [
       {
         "symbol": "CRESY",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -33.81,
-        "total_return_5d_pct": -1.53,
-        "total_return_21d_pct": 1.83,
-        "total_return_ytd_pct": -28.86,
-        "total_return_1a_pct": -24.05
+        "var_precio_ytd_pct": -33.65,
+        "total_return_5d_pct": -1.41,
+        "total_return_21d_pct": -2.56,
+        "total_return_ytd_pct": -28.69,
+        "total_return_1a_pct": -27.31
       },
       {
         "symbol": "VIST",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": 7.27,
-        "total_return_5d_pct": 3.61,
-        "total_return_21d_pct": 4.07,
-        "total_return_ytd_pct": 7.27,
-        "total_return_1a_pct": 9.99
+        "var_precio_ytd_pct": 7.97,
+        "total_return_5d_pct": 4.23,
+        "total_return_21d_pct": 1.53,
+        "total_return_ytd_pct": 7.97,
+        "total_return_1a_pct": 9.64
       },
       {
         "symbol": "BBAR",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -44.88,
-        "total_return_5d_pct": 1.43,
-        "total_return_21d_pct": 11.04,
-        "total_return_ytd_pct": -43.88,
-        "total_return_1a_pct": -45.04
+        "var_precio_ytd_pct": -45.32,
+        "total_return_5d_pct": -3.04,
+        "total_return_21d_pct": 6.93,
+        "total_return_ytd_pct": -44.34,
+        "total_return_1a_pct": -45.16
       },
       {
-        "symbol": "PAM",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -19.75,
-        "total_return_5d_pct": 1.57,
-        "total_return_21d_pct": 13.98,
-        "total_return_ytd_pct": -19.75,
-        "total_return_1a_pct": -20.4
+        "symbol": "GD41D",
+        "clase": "Soberano USD",
+        "var_precio_ytd_pct": -6.58,
+        "total_return_5d_pct": -0.35,
+        "total_return_21d_pct": 7.79,
+        "total_return_ytd_pct": -2.1,
+        "total_return_1a_pct": -2.42
       },
       {
-        "symbol": "LOMA",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -24.63,
-        "total_return_5d_pct": 0.41,
-        "total_return_21d_pct": 14.15,
-        "total_return_ytd_pct": -24.63,
-        "total_return_1a_pct": -24.57
+        "symbol": "GD35D",
+        "clase": "Soberano USD",
+        "var_precio_ytd_pct": -8.46,
+        "total_return_5d_pct": -0.65,
+        "total_return_21d_pct": 7.95,
+        "total_return_ytd_pct": -3.64,
+        "total_return_1a_pct": -3.53
       }
     ],
     "top_total_return_ytd_pct": [
       {
         "symbol": "VIST",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": 7.27,
-        "total_return_5d_pct": 3.61,
-        "total_return_21d_pct": 4.07,
-        "total_return_ytd_pct": 7.27,
-        "total_return_1a_pct": 9.99
+        "var_precio_ytd_pct": 7.97,
+        "total_return_5d_pct": 4.23,
+        "total_return_21d_pct": 1.53,
+        "total_return_ytd_pct": 7.97,
+        "total_return_1a_pct": 9.64
       },
       {
         "symbol": "YPF",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": 4.37,
-        "total_return_5d_pct": 4.49,
-        "total_return_21d_pct": 20.0,
-        "total_return_ytd_pct": 4.37,
-        "total_return_1a_pct": 4.95
+        "var_precio_ytd_pct": 5.31,
+        "total_return_5d_pct": 2.23,
+        "total_return_21d_pct": 19.56,
+        "total_return_ytd_pct": 5.31,
+        "total_return_1a_pct": 4.44
       },
       {
-        "symbol": "PAM",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -19.75,
-        "total_return_5d_pct": 1.57,
-        "total_return_21d_pct": 13.98,
-        "total_return_ytd_pct": -19.75,
-        "total_return_1a_pct": -20.4
+        "symbol": "AL30D",
+        "clase": "Soberano USD",
+        "var_precio_ytd_pct": -20.65,
+        "total_return_5d_pct": 1.17,
+        "total_return_21d_pct": 8.42,
+        "total_return_ytd_pct": 3.99,
+        "total_return_1a_pct": 4.64
       },
       {
-        "symbol": "TGS",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -23.13,
-        "total_return_5d_pct": 2.84,
-        "total_return_21d_pct": 20.16,
-        "total_return_ytd_pct": -23.13,
-        "total_return_1a_pct": -23.1
+        "symbol": "GD30D",
+        "clase": "Soberano USD",
+        "var_precio_ytd_pct": -21.66,
+        "total_return_5d_pct": 0.51,
+        "total_return_21d_pct": 8.14,
+        "total_return_ytd_pct": 1.76,
+        "total_return_1a_pct": 1.98
       },
       {
-        "symbol": "LOMA",
-        "clase": "ADR USD",
-        "var_precio_ytd_pct": -24.63,
-        "total_return_5d_pct": 0.41,
-        "total_return_21d_pct": 14.15,
-        "total_return_ytd_pct": -24.63,
-        "total_return_1a_pct": -24.57
+        "symbol": "GD38D",
+        "clase": "Soberano USD",
+        "var_precio_ytd_pct": -6.2,
+        "total_return_5d_pct": 0.28,
+        "total_return_21d_pct": 9.21,
+        "total_return_ytd_pct": -0.47,
+        "total_return_1a_pct": 0.43
       }
     ],
     "bottom_total_return_ytd_pct": [
       {
         "symbol": "SUPV",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -53.47,
-        "total_return_5d_pct": -0.18,
-        "total_return_21d_pct": 15.06,
-        "total_return_ytd_pct": -53.47,
-        "total_return_1a_pct": -54.73
+        "var_precio_ytd_pct": -53.98,
+        "total_return_5d_pct": -5.06,
+        "total_return_21d_pct": 8.37,
+        "total_return_ytd_pct": -53.98,
+        "total_return_1a_pct": -54.85
       },
       {
         "symbol": "EDN",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -51.44,
-        "total_return_5d_pct": -5.27,
-        "total_return_21d_pct": 21.66,
-        "total_return_ytd_pct": -51.44,
-        "total_return_1a_pct": -53.96
+        "var_precio_ytd_pct": -51.94,
+        "total_return_5d_pct": -5.45,
+        "total_return_21d_pct": 16.22,
+        "total_return_ytd_pct": -51.94,
+        "total_return_1a_pct": -53.22
       },
       {
         "symbol": "BBAR",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -44.88,
-        "total_return_5d_pct": 1.43,
-        "total_return_21d_pct": 11.04,
-        "total_return_ytd_pct": -43.88,
-        "total_return_1a_pct": -45.04
+        "var_precio_ytd_pct": -45.32,
+        "total_return_5d_pct": -3.04,
+        "total_return_21d_pct": 6.93,
+        "total_return_ytd_pct": -44.34,
+        "total_return_1a_pct": -45.16
       },
       {
         "symbol": "GGAL",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -40.88,
-        "total_return_5d_pct": -0.34,
-        "total_return_21d_pct": 19.62,
-        "total_return_ytd_pct": -38.94,
-        "total_return_1a_pct": -40.6
+        "var_precio_ytd_pct": -41.43,
+        "total_return_5d_pct": -2.02,
+        "total_return_21d_pct": 12.5,
+        "total_return_ytd_pct": -39.51,
+        "total_return_1a_pct": -40.39
       },
       {
         "symbol": "BMA",
         "clase": "ADR USD",
-        "var_precio_ytd_pct": -34.13,
-        "total_return_5d_pct": -1.85,
-        "total_return_21d_pct": 17.95,
-        "total_return_ytd_pct": -31.55,
-        "total_return_1a_pct": -32.47
+        "var_precio_ytd_pct": -34.84,
+        "total_return_5d_pct": -3.74,
+        "total_return_21d_pct": 12.16,
+        "total_return_ytd_pct": -32.29,
+        "total_return_1a_pct": -32.42
       }
     ]
   },
@@ -560,10 +610,10 @@
         "PAM",
         "TGS"
       ],
-      "avg_5d_pct": 3.13,
-      "avg_21d_pct": 14.55,
-      "avg_ytd_pct": -7.81,
-      "avg_1a_pct": -7.14
+      "avg_5d_pct": 1.48,
+      "avg_21d_pct": 12.94,
+      "avg_ytd_pct": -7.18,
+      "avg_1a_pct": -6.7
     },
     {
       "subsector": "Utilities / Reguladas",
@@ -571,15 +621,16 @@
         "CEPU",
         "EDN"
       ],
-      "avg_5d_pct": 0.19,
-      "avg_21d_pct": 20.19,
-      "avg_ytd_pct": -40.38,
-      "avg_1a_pct": -41.7
+      "avg_5d_pct": -0.89,
+      "avg_21d_pct": 14.73,
+      "avg_ytd_pct": -40.54,
+      "avg_1a_pct": -40.88
     }
   ],
   "profiles_v701": [
     {
       "perfil": "Pesos Conservador",
+      "display_name": "Táctico / Carry en Pesos",
       "estilo": "Balanceado",
       "asignacion_vigente": {
         "CARRY_ARS": 100.0
@@ -596,6 +647,7 @@
     },
     {
       "perfil": "Conservador",
+      "display_name": "Conservador",
       "estilo": "Balanceado",
       "asignacion_vigente": {
         "CASH_USD": 55.0,
@@ -613,6 +665,7 @@
     },
     {
       "perfil": "Moderado",
+      "display_name": "Moderado",
       "estilo": "Balanceado",
       "asignacion_vigente": {
         "CASH_USD": 40.0,
@@ -620,21 +673,22 @@
         "GD30D": 15.0,
         "YPF": 3.75,
         "CRESY": 3.75,
-        "VIST": 3.75,
-        "SUPV": 3.75
+        "SUPV": 3.75,
+        "VIST": 3.75
       },
-      "full_ret_pct": 73.45,
+      "full_ret_pct": 73.42,
       "full_sharpe": 0.87,
       "full_max_dd_pct": -18.13,
-      "oos_ret_pct": 43.92,
+      "oos_ret_pct": 43.9,
       "oos_sharpe": 1.09,
-      "ytd_2026_ret_pct": -0.58,
+      "ytd_2026_ret_pct": -0.59,
       "ytd_2026_vol_pct": 7.92,
       "ytd_2026_max_dd_pct": -10.52,
       "ytd_2026_sharpe": -0.04
     },
     {
       "perfil": "Agresivo",
+      "display_name": "Agresivo",
       "estilo": "Balanceado",
       "asignacion_vigente": {
         "CASH_USD": 23.75,
@@ -642,15 +696,15 @@
         "GD30D": 18.75,
         "YPF": 9.38,
         "CRESY": 9.38,
-        "VIST": 9.38,
-        "SUPV": 9.38
+        "SUPV": 9.38,
+        "VIST": 9.38
       },
-      "full_ret_pct": 106.1,
+      "full_ret_pct": 105.99,
       "full_sharpe": 0.84,
       "full_max_dd_pct": -25.61,
-      "oos_ret_pct": 42.85,
+      "oos_ret_pct": 42.77,
       "oos_sharpe": 0.78,
-      "ytd_2026_ret_pct": -9.98,
+      "ytd_2026_ret_pct": -10.03,
       "ytd_2026_vol_pct": 14.27,
       "ytd_2026_max_dd_pct": -18.72,
       "ytd_2026_sharpe": -0.71
@@ -705,11 +759,11 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.096297,
+        "carry_cupon_usd": 0.095315,
         "reval_tir_usd": 0.001952,
-        "efecto_fx_usd": -0.063865,
+        "efecto_fx_usd": -0.063712,
         "riesgo_equity_usd": 0.011766,
-        "total_ret_usd": 0.04615
+        "total_ret_usd": 0.045321
       },
       "profile_weights_used_pct": {
         "Pesos Conservador": {
@@ -725,8 +779,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -734,8 +788,8 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_instruments_used_pct": {
@@ -752,8 +806,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -761,53 +815,53 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_returns_usd_pct": {
-        "Pesos Conservador": 6.44,
-        "Conservador": 2.9,
-        "Moderado": 4.61,
-        "Agresivo": 6.11
+        "Pesos Conservador": 6.19,
+        "Conservador": 2.78,
+        "Moderado": 4.53,
+        "Agresivo": 6.05
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
-          "carry_cupon_usd": 0.277292,
+          "carry_cupon_usd": 0.27425,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.212882,
+          "efecto_fx_usd": -0.212375,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": 0.06441
+          "total_ret_usd": 0.061875
         },
         "Conservador": {
-          "carry_cupon_usd": 0.124781,
+          "carry_cupon_usd": 0.123412,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.095797,
+          "efecto_fx_usd": -0.095569,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": 0.028985
+          "total_ret_usd": 0.027844
         },
         "Moderado": {
-          "carry_cupon_usd": 0.096297,
+          "carry_cupon_usd": 0.095315,
           "reval_tir_usd": 0.001952,
-          "efecto_fx_usd": -0.063865,
+          "efecto_fx_usd": -0.063712,
           "riesgo_equity_usd": 0.011766,
-          "total_ret_usd": 0.04615
+          "total_ret_usd": 0.045321
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.071845,
-          "reval_tir_usd": 0.00244,
-          "efecto_fx_usd": -0.042576,
-          "riesgo_equity_usd": 0.029416,
-          "total_ret_usd": 0.061124
+          "carry_cupon_usd": 0.07115,
+          "reval_tir_usd": 0.002441,
+          "efecto_fx_usd": -0.042475,
+          "riesgo_equity_usd": 0.029415,
+          "total_ret_usd": 0.06053
         }
       },
       "profile_returns_haircut_25_usd_pct": null,
       "profile_waterfalls_haircut_25": null,
       "benchmark_returns_usd_pct": {
-        "GD30D": 10.04,
-        "AL30D": 11.85,
-        "S16A7": 6.44,
-        "TZXM7": 10.28
+        "GD30D": 9.99,
+        "AL30D": 11.49,
+        "S16A7": 6.19,
+        "TZXM7": 10.19
       },
       "tail_sensitivity_haircut_25_gd30d_usd_pct": null,
       "methodology_notes": {
@@ -850,11 +904,11 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.085559,
-        "reval_tir_usd": 0.004767,
-        "efecto_fx_usd": -0.033859,
-        "riesgo_equity_usd": 0.023146,
-        "total_ret_usd": 0.079612
+        "carry_cupon_usd": 0.084576,
+        "reval_tir_usd": 0.004769,
+        "efecto_fx_usd": -0.033776,
+        "riesgo_equity_usd": 0.023145,
+        "total_ret_usd": 0.078714
       },
       "profile_weights_used_pct": {
         "Pesos Conservador": {
@@ -870,8 +924,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -879,8 +933,8 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_instruments_used_pct": {
@@ -897,8 +951,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -906,53 +960,53 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_returns_usd_pct": {
-        "Pesos Conservador": 12.86,
-        "Conservador": 5.79,
-        "Moderado": 7.96,
-        "Agresivo": 10.59
+        "Pesos Conservador": 12.59,
+        "Conservador": 5.66,
+        "Moderado": 7.87,
+        "Agresivo": 10.53
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
-          "carry_cupon_usd": 0.241498,
+          "carry_cupon_usd": 0.238454,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.112863,
+          "efecto_fx_usd": -0.112587,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": 0.128634
+          "total_ret_usd": 0.125867
         },
         "Conservador": {
-          "carry_cupon_usd": 0.108674,
+          "carry_cupon_usd": 0.107304,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.050789,
+          "efecto_fx_usd": -0.050664,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": 0.057885
+          "total_ret_usd": 0.05664
         },
         "Moderado": {
-          "carry_cupon_usd": 0.085559,
-          "reval_tir_usd": 0.004767,
-          "efecto_fx_usd": -0.033859,
-          "riesgo_equity_usd": 0.023146,
-          "total_ret_usd": 0.079612
+          "carry_cupon_usd": 0.084576,
+          "reval_tir_usd": 0.004769,
+          "efecto_fx_usd": -0.033776,
+          "riesgo_equity_usd": 0.023145,
+          "total_ret_usd": 0.078714
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.064686,
-          "reval_tir_usd": 0.005959,
-          "efecto_fx_usd": -0.022573,
-          "riesgo_equity_usd": 0.057864,
-          "total_ret_usd": 0.105937
+          "carry_cupon_usd": 0.06399,
+          "reval_tir_usd": 0.005961,
+          "efecto_fx_usd": -0.022517,
+          "riesgo_equity_usd": 0.057863,
+          "total_ret_usd": 0.105298
         }
       },
       "profile_returns_haircut_25_usd_pct": null,
       "profile_waterfalls_haircut_25": null,
       "benchmark_returns_usd_pct": {
-        "GD30D": 11.92,
-        "AL30D": 13.7,
-        "S16A7": 12.86,
-        "TZXM7": 11.41
+        "GD30D": 11.87,
+        "AL30D": 13.34,
+        "S16A7": 12.59,
+        "TZXM7": 11.31
       },
       "tail_sensitivity_haircut_25_gd30d_usd_pct": null,
       "methodology_notes": {
@@ -995,11 +1049,11 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.115319,
-        "reval_tir_usd": -0.002046,
-        "efecto_fx_usd": -0.087983,
+        "carry_cupon_usd": 0.114337,
+        "reval_tir_usd": -0.002047,
+        "efecto_fx_usd": -0.087784,
         "riesgo_equity_usd": -0.005932,
-        "total_ret_usd": 0.019358
+        "total_ret_usd": 0.018574
       },
       "profile_weights_used_pct": {
         "Pesos Conservador": {
@@ -1015,8 +1069,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -1024,8 +1078,8 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_instruments_used_pct": {
@@ -1042,8 +1096,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -1051,53 +1105,53 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_returns_usd_pct": {
-        "Pesos Conservador": 4.74,
-        "Conservador": 2.13,
-        "Moderado": 1.94,
-        "Agresivo": 0.85
+        "Pesos Conservador": 4.5,
+        "Conservador": 2.03,
+        "Moderado": 1.86,
+        "Agresivo": 0.79
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
-          "carry_cupon_usd": 0.340699,
+          "carry_cupon_usd": 0.337657,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.293278,
+          "efecto_fx_usd": -0.292612,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": 0.047421
+          "total_ret_usd": 0.045044
         },
         "Conservador": {
-          "carry_cupon_usd": 0.153315,
+          "carry_cupon_usd": 0.151945,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.131975,
+          "efecto_fx_usd": -0.131676,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": 0.02134
+          "total_ret_usd": 0.02027
         },
         "Moderado": {
-          "carry_cupon_usd": 0.115319,
-          "reval_tir_usd": -0.002046,
-          "efecto_fx_usd": -0.087983,
+          "carry_cupon_usd": 0.114337,
+          "reval_tir_usd": -0.002047,
+          "efecto_fx_usd": -0.087784,
           "riesgo_equity_usd": -0.005932,
-          "total_ret_usd": 0.019358
+          "total_ret_usd": 0.018574
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.084527,
-          "reval_tir_usd": -0.002558,
-          "efecto_fx_usd": -0.058656,
+          "carry_cupon_usd": 0.083831,
+          "reval_tir_usd": -0.002559,
+          "efecto_fx_usd": -0.058522,
           "riesgo_equity_usd": -0.01483,
-          "total_ret_usd": 0.008483
+          "total_ret_usd": 0.00792
         }
       },
       "profile_returns_haircut_25_usd_pct": null,
       "profile_waterfalls_haircut_25": null,
       "benchmark_returns_usd_pct": {
-        "GD30D": 7.38,
-        "AL30D": 9.22,
-        "S16A7": 4.74,
-        "TZXM7": 13.8
+        "GD30D": 7.33,
+        "AL30D": 8.86,
+        "S16A7": 4.5,
+        "TZXM7": 13.71
       },
       "tail_sensitivity_haircut_25_gd30d_usd_pct": null,
       "methodology_notes": {
@@ -1140,11 +1194,11 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.133975,
-        "reval_tir_usd": -0.008163,
-        "efecto_fx_usd": -0.157825,
+        "carry_cupon_usd": 0.132992,
+        "reval_tir_usd": -0.008165,
+        "efecto_fx_usd": -0.157482,
         "riesgo_equity_usd": -0.024944,
-        "total_ret_usd": -0.056956
+        "total_ret_usd": -0.0576
       },
       "profile_weights_used_pct": {
         "Pesos Conservador": {
@@ -1160,8 +1214,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -1169,8 +1223,8 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_instruments_used_pct": {
@@ -1187,8 +1241,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -1196,89 +1250,89 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_returns_usd_pct": {
-        "Pesos Conservador": -12.32,
-        "Conservador": -5.54,
-        "Moderado": -5.7,
-        "Agresivo": -8.08
+        "Pesos Conservador": -12.51,
+        "Conservador": -5.63,
+        "Moderado": -5.76,
+        "Agresivo": -8.13
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
-          "carry_cupon_usd": 0.402886,
+          "carry_cupon_usd": 0.39984,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.526082,
+          "efecto_fx_usd": -0.52494,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": -0.123196
+          "total_ret_usd": -0.1251
         },
         "Conservador": {
-          "carry_cupon_usd": 0.181299,
+          "carry_cupon_usd": 0.179928,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.236737,
+          "efecto_fx_usd": -0.236223,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": -0.055438
+          "total_ret_usd": -0.056295
         },
         "Moderado": {
-          "carry_cupon_usd": 0.133975,
-          "reval_tir_usd": -0.008163,
-          "efecto_fx_usd": -0.157825,
+          "carry_cupon_usd": 0.132992,
+          "reval_tir_usd": -0.008165,
+          "efecto_fx_usd": -0.157482,
           "riesgo_equity_usd": -0.024944,
-          "total_ret_usd": -0.056956
+          "total_ret_usd": -0.0576
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.096964,
-          "reval_tir_usd": -0.010203,
-          "efecto_fx_usd": -0.105216,
+          "carry_cupon_usd": 0.096268,
+          "reval_tir_usd": -0.010207,
+          "efecto_fx_usd": -0.104988,
           "riesgo_equity_usd": -0.062361,
-          "total_ret_usd": -0.080817
+          "total_ret_usd": -0.081288
         }
       },
       "profile_returns_haircut_25_usd_pct": {
-        "Pesos Conservador": -12.32,
-        "Conservador": -5.54,
-        "Moderado": -8.45,
-        "Agresivo": -11.52
+        "Pesos Conservador": -12.51,
+        "Conservador": -5.63,
+        "Moderado": -8.51,
+        "Agresivo": -11.57
       },
       "profile_waterfalls_haircut_25": {
         "Pesos Conservador": {
-          "carry_cupon_usd": 0.402886,
+          "carry_cupon_usd": 0.39984,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.526082,
+          "efecto_fx_usd": -0.52494,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": -0.123196
+          "total_ret_usd": -0.1251
         },
         "Conservador": {
-          "carry_cupon_usd": 0.181299,
+          "carry_cupon_usd": 0.179928,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.236737,
+          "efecto_fx_usd": -0.236223,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": -0.055438
+          "total_ret_usd": -0.056295
         },
         "Moderado": {
-          "carry_cupon_usd": 0.133975,
-          "reval_tir_usd": -0.035704,
-          "efecto_fx_usd": -0.157825,
+          "carry_cupon_usd": 0.132992,
+          "reval_tir_usd": -0.035699,
+          "efecto_fx_usd": -0.157482,
           "riesgo_equity_usd": -0.024944,
-          "total_ret_usd": -0.084498
+          "total_ret_usd": -0.085133
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.096964,
-          "reval_tir_usd": -0.04463,
-          "efecto_fx_usd": -0.105216,
+          "carry_cupon_usd": 0.096268,
+          "reval_tir_usd": -0.044623,
+          "efecto_fx_usd": -0.104988,
           "riesgo_equity_usd": -0.062361,
-          "total_ret_usd": -0.115243
+          "total_ret_usd": -0.115705
         }
       },
       "benchmark_returns_usd_pct": {
-        "GD30D": 3.3,
-        "AL30D": 5.2,
-        "S16A7": -12.32,
-        "TZXM7": 11.15
+        "GD30D": 3.25,
+        "AL30D": 4.82,
+        "S16A7": -12.51,
+        "TZXM7": 11.06
       },
-      "tail_sensitivity_haircut_25_gd30d_usd_pct": -15.06,
+      "tail_sensitivity_haircut_25_gd30d_usd_pct": -15.11,
       "methodology_notes": {
         "sovereign_payment_assumption": "Pago contractual pleno sin evento de crédito ni reestructuración (credit_stress_haircut_pct=0.0%). En bonos cortos amortizables como GD30D, los cupones y amortizaciones cobrados durante el horizonte pueden compensar parcialmente una ampliación de TIR bajo este supuesto de cumplimiento pleno.",
         "reinvestment_classification": "Cuando el vencimiento del instrumento (ej. S16A7, TZXM7) es menor o igual al horizonte de simulación, la reinversión del flujo cobrado se imputa exclusivamente a Carry/Cupón y Reval. TIR refleja solo efecto duration sobre flujos remanentes posteriores al horizonte.",
@@ -1319,11 +1373,11 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.137665,
-        "reval_tir_usd": -0.010435,
-        "efecto_fx_usd": -0.167249,
-        "riesgo_equity_usd": -0.055196,
-        "total_ret_usd": -0.095214
+        "carry_cupon_usd": 0.136681,
+        "reval_tir_usd": -0.010438,
+        "efecto_fx_usd": -0.166889,
+        "riesgo_equity_usd": -0.055195,
+        "total_ret_usd": -0.095841
       },
       "profile_weights_used_pct": {
         "Pesos Conservador": {
@@ -1339,8 +1393,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -1348,8 +1402,8 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_instruments_used_pct": {
@@ -1366,8 +1420,8 @@
           "GD30D": 15.0,
           "YPF": 3.75,
           "CRESY": 3.75,
-          "VIST": 3.75,
-          "SUPV": 3.75
+          "SUPV": 3.75,
+          "VIST": 3.75
         },
         "Agresivo": {
           "CASH_USD": 23.75,
@@ -1375,89 +1429,89 @@
           "GD30D": 18.75,
           "YPF": 9.38,
           "CRESY": 9.38,
-          "VIST": 9.38,
-          "SUPV": 9.38
+          "SUPV": 9.38,
+          "VIST": 9.38
         }
       },
       "profile_returns_usd_pct": {
-        "Pesos Conservador": -14.23,
-        "Conservador": -6.4,
-        "Moderado": -9.52,
-        "Agresivo": -16.31
+        "Pesos Conservador": -14.42,
+        "Conservador": -6.49,
+        "Moderado": -9.58,
+        "Agresivo": -16.36
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
-          "carry_cupon_usd": 0.415186,
+          "carry_cupon_usd": 0.412139,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.557498,
+          "efecto_fx_usd": -0.556297,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": -0.142312
+          "total_ret_usd": -0.144158
         },
         "Conservador": {
-          "carry_cupon_usd": 0.186834,
+          "carry_cupon_usd": 0.185463,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.250874,
+          "efecto_fx_usd": -0.250334,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": -0.06404
+          "total_ret_usd": -0.064871
         },
         "Moderado": {
-          "carry_cupon_usd": 0.137665,
-          "reval_tir_usd": -0.010435,
-          "efecto_fx_usd": -0.167249,
-          "riesgo_equity_usd": -0.055196,
-          "total_ret_usd": -0.095214
+          "carry_cupon_usd": 0.136681,
+          "reval_tir_usd": -0.010438,
+          "efecto_fx_usd": -0.166889,
+          "riesgo_equity_usd": -0.055195,
+          "total_ret_usd": -0.095841
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.099424,
-          "reval_tir_usd": -0.013043,
-          "efecto_fx_usd": -0.1115,
-          "riesgo_equity_usd": -0.137989,
-          "total_ret_usd": -0.163108
+          "carry_cupon_usd": 0.098727,
+          "reval_tir_usd": -0.013048,
+          "efecto_fx_usd": -0.111259,
+          "riesgo_equity_usd": -0.137987,
+          "total_ret_usd": -0.163567
         }
       },
       "profile_returns_haircut_25_usd_pct": {
-        "Pesos Conservador": -14.23,
-        "Conservador": -6.4,
-        "Moderado": -12.22,
-        "Agresivo": -19.68
+        "Pesos Conservador": -14.42,
+        "Conservador": -6.49,
+        "Moderado": -12.28,
+        "Agresivo": -19.73
       },
       "profile_waterfalls_haircut_25": {
         "Pesos Conservador": {
-          "carry_cupon_usd": 0.415186,
+          "carry_cupon_usd": 0.412139,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.557498,
+          "efecto_fx_usd": -0.556297,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": -0.142312
+          "total_ret_usd": -0.144158
         },
         "Conservador": {
-          "carry_cupon_usd": 0.186834,
+          "carry_cupon_usd": 0.185463,
           "reval_tir_usd": 0.0,
-          "efecto_fx_usd": -0.250874,
+          "efecto_fx_usd": -0.250334,
           "riesgo_equity_usd": 0.0,
-          "total_ret_usd": -0.06404
+          "total_ret_usd": -0.064871
         },
         "Moderado": {
-          "carry_cupon_usd": 0.137665,
-          "reval_tir_usd": -0.037408,
-          "efecto_fx_usd": -0.167249,
-          "riesgo_equity_usd": -0.055196,
-          "total_ret_usd": -0.122187
+          "carry_cupon_usd": 0.136681,
+          "reval_tir_usd": -0.037403,
+          "efecto_fx_usd": -0.166889,
+          "riesgo_equity_usd": -0.055195,
+          "total_ret_usd": -0.122806
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.099424,
-          "reval_tir_usd": -0.04676,
-          "efecto_fx_usd": -0.1115,
-          "riesgo_equity_usd": -0.137989,
-          "total_ret_usd": -0.196824
+          "carry_cupon_usd": 0.098727,
+          "reval_tir_usd": -0.046754,
+          "efecto_fx_usd": -0.111259,
+          "riesgo_equity_usd": -0.137987,
+          "total_ret_usd": -0.197273
         }
       },
       "benchmark_returns_usd_pct": {
-        "GD30D": 1.78,
-        "AL30D": 3.7,
-        "S16A7": -14.23,
-        "TZXM7": 5.67
+        "GD30D": 1.73,
+        "AL30D": 3.32,
+        "S16A7": -14.42,
+        "TZXM7": 5.59
       },
-      "tail_sensitivity_haircut_25_gd30d_usd_pct": -16.2,
+      "tail_sensitivity_haircut_25_gd30d_usd_pct": -16.24,
       "methodology_notes": {
         "sovereign_payment_assumption": "Pago contractual pleno sin evento de crédito ni reestructuración (credit_stress_haircut_pct=0.0%). En bonos cortos amortizables como GD30D, los cupones y amortizaciones cobrados durante el horizonte pueden compensar parcialmente una ampliación de TIR bajo este supuesto de cumplimiento pleno.",
         "reinvestment_classification": "Cuando el vencimiento del instrumento (ej. S16A7, TZXM7) es menor o igual al horizonte de simulación, la reinversión del flujo cobrado se imputa exclusivamente a Carry/Cupón y Reval. TIR refleja solo efecto duration sobre flujos remanentes posteriores al horizonte.",
@@ -1466,6 +1520,1203 @@
       }
     }
   ],
+  "sovereign_curve_sensitivity_2027": [
+    {
+      "symbol": "AL30D",
+      "tir_pct": 12.68,
+      "mod_duration": 1.51,
+      "paridad_pct": 83.39,
+      "returns_12m_usd_pct": {
+        "1_base_rem": 11.49,
+        "2_compresion": 13.34,
+        "3_tasa_alta": 8.86,
+        "4B_estres_cambiario": 4.82,
+        "5B_risk_off_global": 3.32
+      },
+      "returns_12m_haircut_25_usd_pct": {
+        "4B_estres_cambiario": -13.7,
+        "5B_risk_off_global": -14.83
+      }
+    },
+    {
+      "symbol": "GD30D",
+      "tir_pct": 10.77,
+      "mod_duration": 1.55,
+      "paridad_pct": 85.87,
+      "returns_12m_usd_pct": {
+        "1_base_rem": 9.99,
+        "2_compresion": 11.87,
+        "3_tasa_alta": 7.33,
+        "4B_estres_cambiario": 3.25,
+        "5B_risk_off_global": 1.73
+      },
+      "returns_12m_haircut_25_usd_pct": {
+        "4B_estres_cambiario": -15.11,
+        "5B_risk_off_global": -16.24
+      }
+    },
+    {
+      "symbol": "AL35D",
+      "tir_pct": 12.8,
+      "mod_duration": 4.7,
+      "paridad_pct": 67.43,
+      "returns_12m_usd_pct": {
+        "1_base_rem": 19.09,
+        "2_compresion": 28.91,
+        "3_tasa_alta": 6.2,
+        "4B_estres_cambiario": -11.26,
+        "5B_risk_off_global": -17.09
+      },
+      "returns_12m_haircut_25_usd_pct": {
+        "4B_estres_cambiario": -31.94,
+        "5B_risk_off_global": -36.32
+      }
+    },
+    {
+      "symbol": "GD35D",
+      "tir_pct": 11.85,
+      "mod_duration": 4.76,
+      "paridad_pct": 70.55,
+      "returns_12m_usd_pct": {
+        "1_base_rem": 18.18,
+        "2_compresion": 28.07,
+        "3_tasa_alta": 5.22,
+        "4B_estres_cambiario": -12.31,
+        "5B_risk_off_global": -18.16
+      },
+      "returns_12m_haircut_25_usd_pct": {
+        "4B_estres_cambiario": -32.8,
+        "5B_risk_off_global": -37.19
+      }
+    },
+    {
+      "symbol": "AE38D",
+      "tir_pct": 13.53,
+      "mod_duration": 3.77,
+      "paridad_pct": 69.86,
+      "returns_12m_usd_pct": {
+        "1_base_rem": 17.85,
+        "2_compresion": 25.52,
+        "3_tasa_alta": 7.94,
+        "4B_estres_cambiario": -5.25,
+        "5B_risk_off_global": -9.61
+      },
+      "returns_12m_haircut_25_usd_pct": {
+        "4B_estres_cambiario": -25.6,
+        "5B_risk_off_global": -28.87
+      }
+    },
+    {
+      "symbol": "GD38D",
+      "tir_pct": 11.36,
+      "mod_duration": 3.98,
+      "paridad_pct": 75.97,
+      "returns_12m_usd_pct": {
+        "1_base_rem": 16.04,
+        "2_compresion": 24.1,
+        "3_tasa_alta": 5.67,
+        "4B_estres_cambiario": -8.03,
+        "5B_risk_off_global": -12.52
+      },
+      "returns_12m_haircut_25_usd_pct": {
+        "4B_estres_cambiario": -27.95,
+        "5B_risk_off_global": -31.32
+      }
+    },
+    {
+      "symbol": "AL41D",
+      "tir_pct": 12.44,
+      "mod_duration": 4.96,
+      "paridad_pct": 63.69,
+      "returns_12m_usd_pct": {
+        "1_base_rem": 19.29,
+        "2_compresion": 30.32,
+        "3_tasa_alta": 5.58,
+        "4B_estres_cambiario": -11.64,
+        "5B_risk_off_global": -17.08
+      },
+      "returns_12m_haircut_25_usd_pct": {
+        "4B_estres_cambiario": -32.38,
+        "5B_risk_off_global": -36.46
+      }
+    },
+    {
+      "symbol": "GD41D",
+      "tir_pct": 11.48,
+      "mod_duration": 5.1,
+      "paridad_pct": 66.85,
+      "returns_12m_usd_pct": {
+        "1_base_rem": 18.5,
+        "2_compresion": 29.83,
+        "3_tasa_alta": 4.47,
+        "4B_estres_cambiario": -13.08,
+        "5B_risk_off_global": -18.59
+      },
+      "returns_12m_haircut_25_usd_pct": {
+        "4B_estres_cambiario": -33.52,
+        "5B_risk_off_global": -37.65
+      }
+    }
+  ],
+  "fx_futures_and_breakeven": {
+    "settlement_date": "2026-12-30",
+    "spot_a3500": 1629.996,
+    "spot_mep_clean": 1652.57,
+    "excluded_short_contracts_note": "Se excluyen contratos con days_to_maturity < 7 (ej. DLR_2026-12) para evitar tasas anualizadas distorsionadas por roll.",
+    "synthetic_usd_fx_note": "Nota cambiaria: `tea_sintetica_usd_pct` cubre tipo de cambio oficial (`A3500`) mediante futuros DLR; el inversor que ingresa/egresa vía MEP incorpora adicionalmente el riesgo/variación de la brecha MEP/A3500.",
+    "futures_curve": [
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-01",
+        "maturity": "2027-01-29",
+        "days_to_maturity": 30,
+        "price": 1664.0,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 2.09,
+        "deval_mensual_implicita_pct": 2.09,
+        "tna_implicita_pct": 25.38,
+        "tea_implicita_pct": 28.56,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-02",
+        "maturity": "2027-02-26",
+        "days_to_maturity": 58,
+        "price": 1695.0,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 3.99,
+        "deval_mensual_implicita_pct": 2.04,
+        "tna_implicita_pct": 25.1,
+        "tea_implicita_pct": 27.9,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-03",
+        "maturity": "2027-03-31",
+        "days_to_maturity": 91,
+        "price": 1730.0,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 6.14,
+        "deval_mensual_implicita_pct": 1.98,
+        "tna_implicita_pct": 24.61,
+        "tea_implicita_pct": 26.98,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-04",
+        "maturity": "2027-04-30",
+        "days_to_maturity": 121,
+        "price": 1764.0,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 8.22,
+        "deval_mensual_implicita_pct": 1.98,
+        "tna_implicita_pct": 24.8,
+        "tea_implicita_pct": 26.91,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-05",
+        "maturity": "2027-05-31",
+        "days_to_maturity": 152,
+        "price": 1797.5,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 10.28,
+        "deval_mensual_implicita_pct": 1.95,
+        "tna_implicita_pct": 24.68,
+        "tea_implicita_pct": 26.48,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-06",
+        "maturity": "2027-06-30",
+        "days_to_maturity": 182,
+        "price": 1833.0,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 12.45,
+        "deval_mensual_implicita_pct": 1.95,
+        "tna_implicita_pct": 24.98,
+        "tea_implicita_pct": 26.54,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-07",
+        "maturity": "2027-07-30",
+        "days_to_maturity": 212,
+        "price": 1866.5,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 14.51,
+        "deval_mensual_implicita_pct": 1.94,
+        "tna_implicita_pct": 24.98,
+        "tea_implicita_pct": 26.27,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-08",
+        "maturity": "2027-08-31",
+        "days_to_maturity": 244,
+        "price": 1907.0,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 16.99,
+        "deval_mensual_implicita_pct": 1.95,
+        "tna_implicita_pct": 25.42,
+        "tea_implicita_pct": 26.46,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-10",
+        "maturity": "2027-10-29",
+        "days_to_maturity": 303,
+        "price": 2045.0,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 25.46,
+        "deval_mensual_implicita_pct": 2.27,
+        "tna_implicita_pct": 30.67,
+        "tea_implicita_pct": 31.42,
+        "fuente": "ambito_dolarfuturo_curve"
+      },
+      {
+        "fecha": "2026-12-29",
+        "contract": "DLR_2027-11",
+        "maturity": "2027-11-30",
+        "days_to_maturity": 335,
+        "price": 2095.0,
+        "spot_a3500_ref": 1629.996,
+        "deval_directa_pct": 28.53,
+        "deval_mensual_implicita_pct": 2.27,
+        "tna_implicita_pct": 31.08,
+        "tea_implicita_pct": 31.45,
+        "fuente": "ambito_dolarfuturo_curve"
+      }
+    ],
+    "lecap_breakeven": [
+      {
+        "symbol": "T15E7",
+        "maturity": "2027-01-15",
+        "days_to_maturity": 16,
+        "price": 159.31,
+        "final_payoff": 161.1,
+        "tea_lecap_pct": 29.03,
+        "retorno_directo_ars_pct": 1.12,
+        "breakeven_mep": 1671.13,
+        "breakeven_a3500": 1648.31,
+        "tna_futuro_interp_pct": 25.38,
+        "tea_futuro_interp_pct": 28.71,
+        "tea_sintetica_usd_pct": 0.25,
+        "spread_lecap_vs_futuro_pp": 0.32
+      },
+      {
+        "symbol": "S29E7",
+        "maturity": "2027-01-29",
+        "days_to_maturity": 30,
+        "price": 109.38,
+        "final_payoff": 111.68,
+        "tea_lecap_pct": 28.8,
+        "retorno_directo_ars_pct": 2.1,
+        "breakeven_mep": 1687.3,
+        "breakeven_a3500": 1664.26,
+        "tna_futuro_interp_pct": 25.38,
+        "tea_futuro_interp_pct": 28.56,
+        "tea_sintetica_usd_pct": 0.19,
+        "spread_lecap_vs_futuro_pp": 0.24
+      },
+      {
+        "symbol": "S16F7",
+        "maturity": "2027-02-16",
+        "days_to_maturity": 48,
+        "price": 102.17,
+        "final_payoff": 105.67,
+        "tea_lecap_pct": 29.14,
+        "retorno_directo_ars_pct": 3.42,
+        "breakeven_mep": 1709.09,
+        "breakeven_a3500": 1685.75,
+        "tna_futuro_interp_pct": 25.2,
+        "tea_futuro_interp_pct": 28.14,
+        "tea_sintetica_usd_pct": 0.79,
+        "spread_lecap_vs_futuro_pp": 1.01
+      },
+      {
+        "symbol": "S26F7",
+        "maturity": "2027-02-26",
+        "days_to_maturity": 58,
+        "price": 104.03,
+        "final_payoff": 108.37,
+        "tea_lecap_pct": 29.33,
+        "retorno_directo_ars_pct": 4.17,
+        "breakeven_mep": 1721.51,
+        "breakeven_a3500": 1698.0,
+        "tna_futuro_interp_pct": 25.1,
+        "tea_futuro_interp_pct": 27.91,
+        "tea_sintetica_usd_pct": 1.11,
+        "spread_lecap_vs_futuro_pp": 1.43
+      },
+      {
+        "symbol": "S16A7",
+        "maturity": "2027-04-16",
+        "days_to_maturity": 107,
+        "price": 101.83,
+        "final_payoff": 109.86,
+        "tea_lecap_pct": 29.55,
+        "retorno_directo_ars_pct": 7.89,
+        "breakeven_mep": 1782.88,
+        "breakeven_a3500": 1758.53,
+        "tna_futuro_interp_pct": 24.71,
+        "tea_futuro_interp_pct": 26.94,
+        "tea_sintetica_usd_pct": 2.06,
+        "spread_lecap_vs_futuro_pp": 2.61
+      },
+      {
+        "symbol": "T30A7",
+        "maturity": "2027-04-30",
+        "days_to_maturity": 121,
+        "price": 144.32,
+        "final_payoff": 157.34,
+        "tea_lecap_pct": 29.77,
+        "retorno_directo_ars_pct": 9.02,
+        "breakeven_mep": 1801.65,
+        "breakeven_a3500": 1777.05,
+        "tna_futuro_interp_pct": 24.8,
+        "tea_futuro_interp_pct": 26.91,
+        "tea_sintetica_usd_pct": 2.25,
+        "spread_lecap_vs_futuro_pp": 2.85
+      },
+      {
+        "symbol": "T31Y7",
+        "maturity": "2027-05-31",
+        "days_to_maturity": 152,
+        "price": 136.29,
+        "final_payoff": 151.56,
+        "tea_lecap_pct": 29.05,
+        "retorno_directo_ars_pct": 11.2,
+        "breakeven_mep": 1837.72,
+        "breakeven_a3500": 1812.62,
+        "tna_futuro_interp_pct": 24.68,
+        "tea_futuro_interp_pct": 26.48,
+        "tea_sintetica_usd_pct": 2.03,
+        "spread_lecap_vs_futuro_pp": 2.57
+      },
+      {
+        "symbol": "T30J7",
+        "maturity": "2027-06-30",
+        "days_to_maturity": 182,
+        "price": 137.22,
+        "final_payoff": 156.04,
+        "tea_lecap_pct": 29.4,
+        "retorno_directo_ars_pct": 13.72,
+        "breakeven_mep": 1879.22,
+        "breakeven_a3500": 1853.55,
+        "tna_futuro_interp_pct": 24.98,
+        "tea_futuro_interp_pct": 26.54,
+        "tea_sintetica_usd_pct": 2.26,
+        "spread_lecap_vs_futuro_pp": 2.86
+      },
+      {
+        "symbol": "S16L7",
+        "maturity": "2027-07-16",
+        "days_to_maturity": 198,
+        "price": 104.1,
+        "final_payoff": 120.44,
+        "tea_lecap_pct": 30.84,
+        "retorno_directo_ars_pct": 15.7,
+        "breakeven_mep": 1911.96,
+        "breakeven_a3500": 1885.85,
+        "tna_futuro_interp_pct": 24.98,
+        "tea_futuro_interp_pct": 26.4,
+        "tea_sintetica_usd_pct": 3.51,
+        "spread_lecap_vs_futuro_pp": 4.44
+      },
+      {
+        "symbol": "S31G7",
+        "maturity": "2027-08-31",
+        "days_to_maturity": 244,
+        "price": 103.29,
+        "final_payoff": 124.49,
+        "tea_lecap_pct": 32.22,
+        "retorno_directo_ars_pct": 20.52,
+        "breakeven_mep": 1991.75,
+        "breakeven_a3500": 1964.55,
+        "tna_futuro_interp_pct": 25.42,
+        "tea_futuro_interp_pct": 26.46,
+        "tea_sintetica_usd_pct": 4.55,
+        "spread_lecap_vs_futuro_pp": 5.75
+      }
+    ]
+  },
+  "corporate_funding_rates": {
+    "as_of_date": "2026-12-24",
+    "tamar_tna_pct": 24.5,
+    "badlar_tna_pct": 22.625,
+    "rem_12m_pct": 23.34,
+    "dedup_note": "Una fila única por concepto: Adelanto CC representado por ID 145 (Empresas >=$10M 1-7d) y Préstamos Personales por ID 144 (Sector Privado); omitidos espejos ID 13 e ID 14.",
+    "rows": [
+      {
+        "fecha": "2026-12-28",
+        "instrument_type": "ADELANTO_CC",
+        "segment": "EMPRESAS_10M_1_7D",
+        "tenor_bucket": "1-7d",
+        "currency": "ARS",
+        "tna_pct": 28.89,
+        "volume": null,
+        "bcra_variable_id": 145.0,
+        "fuente": "bcra_v4_monetarias",
+        "tea_pct": 33.04,
+        "tem_pct": 2.407,
+        "tasa_real_ex_ante_pct": 7.87,
+        "spread_vs_tamar_bps": 439.0,
+        "spread_vs_badlar_bps": 626.5
+      },
+      {
+        "fecha": "2026-12-24",
+        "instrument_type": "BENCHMARK_PASIVO",
+        "segment": "BADLAR",
+        "tenor_bucket": "30-35d",
+        "currency": "ARS",
+        "tna_pct": 22.625,
+        "volume": null,
+        "bcra_variable_id": 7.0,
+        "fuente": "bcra_daily",
+        "tea_pct": 25.125,
+        "tem_pct": 1.885,
+        "tasa_real_ex_ante_pct": 1.45,
+        "spread_vs_tamar_bps": -187.5,
+        "spread_vs_badlar_bps": 0.0
+      },
+      {
+        "fecha": "2026-12-24",
+        "instrument_type": "BENCHMARK_PASIVO",
+        "segment": "TAMAR",
+        "tenor_bucket": "30-35d",
+        "currency": "ARS",
+        "tna_pct": 24.5,
+        "volume": null,
+        "bcra_variable_id": 44.0,
+        "fuente": "bcra_daily",
+        "tea_pct": 27.447,
+        "tem_pct": 2.042,
+        "tasa_real_ex_ante_pct": 3.33,
+        "spread_vs_tamar_bps": 0.0,
+        "spread_vs_badlar_bps": 187.5
+      },
+      {
+        "fecha": "2026-12-28",
+        "instrument_type": "CALL_INTERBANCARIO",
+        "segment": "BAIBAR_PRIVADOS",
+        "tenor_bucket": "1d",
+        "currency": "ARS",
+        "tna_pct": 23.34,
+        "volume": null,
+        "bcra_variable_id": 11.0,
+        "fuente": "bcra_v4_monetarias",
+        "tea_pct": 26.006,
+        "tem_pct": 1.945,
+        "tasa_real_ex_ante_pct": 2.16,
+        "spread_vs_tamar_bps": -116.0,
+        "spread_vs_badlar_bps": 71.5
+      },
+      {
+        "fecha": "2026-12-28",
+        "instrument_type": "CALL_INTERBANCARIO",
+        "segment": "ENTIDADES_LOCALES",
+        "tenor_bucket": "1d",
+        "currency": "ARS",
+        "tna_pct": 23.43,
+        "volume": null,
+        "bcra_variable_id": 148.0,
+        "fuente": "bcra_v4_monetarias",
+        "tea_pct": 26.117,
+        "tem_pct": 1.953,
+        "tasa_real_ex_ante_pct": 2.25,
+        "spread_vs_tamar_bps": -107.0,
+        "spread_vs_badlar_bps": 80.5
+      },
+      {
+        "fecha": "2026-12-29",
+        "instrument_type": "CAUCION_ARS",
+        "segment": "BYMA_MERCADO",
+        "tenor_bucket": "1d",
+        "currency": "ARS",
+        "tna_pct": 25.1,
+        "volume": 6303542622881.0,
+        "bcra_variable_id": null,
+        "fuente": "byma_open_data_cauciones",
+        "tea_pct": 28.199,
+        "tem_pct": 2.092,
+        "tasa_real_ex_ante_pct": 3.94,
+        "spread_vs_tamar_bps": 60.0,
+        "spread_vs_badlar_bps": 247.5
+      },
+      {
+        "fecha": "2026-12-29",
+        "instrument_type": "CAUCION_ARS",
+        "segment": "BYMA_MERCADO",
+        "tenor_bucket": "30d",
+        "currency": "ARS",
+        "tna_pct": 24.181,
+        "volume": 4957319728.0,
+        "bcra_variable_id": null,
+        "fuente": "byma_open_data_cauciones",
+        "tea_pct": 27.05,
+        "tem_pct": 2.015,
+        "tasa_real_ex_ante_pct": 3.01,
+        "spread_vs_tamar_bps": -31.9,
+        "spread_vs_badlar_bps": 155.6
+      },
+      {
+        "fecha": "2026-12-29",
+        "instrument_type": "CAUCION_ARS",
+        "segment": "BYMA_MERCADO",
+        "tenor_bucket": "7d",
+        "currency": "ARS",
+        "tna_pct": 26.308,
+        "volume": 187149185815.0,
+        "bcra_variable_id": null,
+        "fuente": "byma_open_data_cauciones",
+        "tea_pct": 29.724,
+        "tem_pct": 2.192,
+        "tasa_real_ex_ante_pct": 5.18,
+        "spread_vs_tamar_bps": 180.8,
+        "spread_vs_badlar_bps": 368.3
+      },
+      {
+        "fecha": "2026-12-28",
+        "instrument_type": "PASE_TERCEROS",
+        "segment": "MERCADO_1D",
+        "tenor_bucket": "1d",
+        "currency": "ARS",
+        "tna_pct": 24.61,
+        "volume": null,
+        "bcra_variable_id": 150.0,
+        "fuente": "bcra_v4_monetarias",
+        "tea_pct": 27.585,
+        "tem_pct": 2.051,
+        "tasa_real_ex_ante_pct": 3.44,
+        "spread_vs_tamar_bps": 11.0,
+        "spread_vs_badlar_bps": 198.5
+      },
+      {
+        "fecha": "2026-12-28",
+        "instrument_type": "PRESTAMO_PERSONAL",
+        "segment": "SECTOR_PRIVADO",
+        "tenor_bucket": ">180d",
+        "currency": "ARS",
+        "tna_pct": 64.58,
+        "volume": null,
+        "bcra_variable_id": 144.0,
+        "fuente": "bcra_v4_monetarias",
+        "tea_pct": 87.578,
+        "tem_pct": 5.382,
+        "tasa_real_ex_ante_pct": 52.09,
+        "spread_vs_tamar_bps": 4008.0,
+        "spread_vs_badlar_bps": 4195.5
+      },
+      {
+        "fecha": "2026-12-29",
+        "instrument_type": "CAUCION_USD",
+        "segment": "BYMA_MERCADO",
+        "tenor_bucket": "1d",
+        "currency": "USD",
+        "tna_pct": 0.3,
+        "volume": 1085663731.0,
+        "bcra_variable_id": null,
+        "fuente": "byma_open_data_cauciones",
+        "tea_pct": 0.3,
+        "tem_pct": 0.025,
+        "tasa_real_ex_ante_pct": null,
+        "spread_vs_tamar_bps": null,
+        "spread_vs_badlar_bps": null
+      },
+      {
+        "fecha": "2026-12-29",
+        "instrument_type": "CAUCION_USD",
+        "segment": "BYMA_MERCADO",
+        "tenor_bucket": "30d",
+        "currency": "USD",
+        "tna_pct": 1.996,
+        "volume": 9190439.0,
+        "bcra_variable_id": null,
+        "fuente": "byma_open_data_cauciones",
+        "tea_pct": 2.015,
+        "tem_pct": 0.166,
+        "tasa_real_ex_ante_pct": null,
+        "spread_vs_tamar_bps": null,
+        "spread_vs_badlar_bps": null
+      },
+      {
+        "fecha": "2026-12-29",
+        "instrument_type": "CAUCION_USD",
+        "segment": "BYMA_MERCADO",
+        "tenor_bucket": "7d",
+        "currency": "USD",
+        "tna_pct": 1.136,
+        "volume": 64197505.0,
+        "bcra_variable_id": null,
+        "fuente": "byma_open_data_cauciones",
+        "tea_pct": 1.142,
+        "tem_pct": 0.095,
+        "tasa_real_ex_ante_pct": null,
+        "spread_vs_tamar_bps": null,
+        "spread_vs_badlar_bps": null
+      }
+    ]
+  },
+  "global_benchmarks_v74": [],
+  "credit_and_dl_curves": {
+    "settlement_date": "2026-12-30",
+    "ust_10y_pct": 5.064,
+    "spot_a3500": 1629.996,
+    "credit_daily_total_rows": 53,
+    "credit_usd": [
+      {
+        "fecha": "2026-12-29",
+        "symbol": "BPA7D",
+        "segment": "bopreal_usd",
+        "issuer": "BCRA Bopreal S1A",
+        "law": "ARG",
+        "maturity": "2027-10-31",
+        "coupon_pct": 5.0,
+        "price_usd": 104.4,
+        "volume": 85947.0,
+        "tir_pct": -1.07,
+        "paridad_pct": 103.53,
+        "mod_duration": 0.58,
+        "spread_vs_soberano_bps": -1375.5,
+        "spread_vs_ust_bps": -613.6,
+        "note": "Incluye opción PUT impositivo (no modelada)"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "BPB7D",
+        "segment": "bopreal_usd",
+        "issuer": "BCRA Bopreal S1B",
+        "law": "ARG",
+        "maturity": "2027-10-31",
+        "coupon_pct": 5.0,
+        "price_usd": 104.6,
+        "volume": 386986.0,
+        "tir_pct": -1.4,
+        "paridad_pct": 103.73,
+        "mod_duration": 0.59,
+        "spread_vs_soberano_bps": -1408.2,
+        "spread_vs_ust_bps": -646.4,
+        "note": "Incluye opción PUT impositivo (no modelada)"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "BPC7D",
+        "segment": "bopreal_usd",
+        "issuer": "BCRA Bopreal S1C",
+        "law": "ARG",
+        "maturity": "2027-10-31",
+        "coupon_pct": 5.0,
+        "price_usd": 104.8,
+        "volume": 2678810.0,
+        "tir_pct": -1.73,
+        "paridad_pct": 103.93,
+        "mod_duration": 0.59,
+        "spread_vs_soberano_bps": -1440.8,
+        "spread_vs_ust_bps": -678.9,
+        "note": "Incluye opción PUT impositivo (no modelada)"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "BPD7D",
+        "segment": "bopreal_usd",
+        "issuer": "BCRA Bopreal S1D",
+        "law": "ARG",
+        "maturity": "2027-10-31",
+        "coupon_pct": 5.0,
+        "price_usd": 104.8,
+        "volume": 3197415.0,
+        "tir_pct": -1.73,
+        "paridad_pct": 103.93,
+        "mod_duration": 0.59,
+        "spread_vs_soberano_bps": -1440.8,
+        "spread_vs_ust_bps": -678.9,
+        "note": "Sin opción PUT impositivo"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "BPB8D",
+        "segment": "bopreal_usd",
+        "issuer": "BCRA Bopreal S4B",
+        "law": "ARG",
+        "maturity": "2028-10-31",
+        "coupon_pct": 3.0,
+        "price_usd": 89.65,
+        "volume": 447198.0,
+        "tir_pct": 9.56,
+        "paridad_pct": 89.2,
+        "mod_duration": 1.71,
+        "spread_vs_soberano_bps": -140.8,
+        "spread_vs_ust_bps": 449.9,
+        "note": "Strip sin PUT impositivo"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "BPA8D",
+        "segment": "bopreal_usd",
+        "issuer": "BCRA Bopreal S4A",
+        "law": "ARG",
+        "maturity": "2028-10-31",
+        "coupon_pct": 3.0,
+        "price_usd": 92.31,
+        "volume": 131226.0,
+        "tir_pct": 7.86,
+        "paridad_pct": 91.85,
+        "mod_duration": 1.72,
+        "spread_vs_soberano_bps": -312.9,
+        "spread_vs_ust_bps": 279.6,
+        "note": "Incluye opción PUT impositivo"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "PN35D",
+        "segment": "on_corporativa_usd",
+        "issuer": "PAE",
+        "law": "ARG",
+        "maturity": "2029-09-27",
+        "coupon_pct": 7.0,
+        "price_usd": 103.7,
+        "volume": 425848.0,
+        "tir_pct": 6.23,
+        "paridad_pct": 101.85,
+        "mod_duration": 2.43,
+        "spread_vs_soberano_bps": -563.9,
+        "spread_vs_ust_bps": 116.2,
+        "note": "Bullet 100%"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "TSC3D",
+        "segment": "on_corporativa_usd",
+        "issuer": "TGS",
+        "law": "NY",
+        "maturity": "2031-07-24",
+        "coupon_pct": 8.5,
+        "price_usd": 112.5,
+        "volume": 160000.0,
+        "tir_pct": 6.25,
+        "paridad_pct": 108.51,
+        "mod_duration": 3.67,
+        "spread_vs_soberano_bps": -715.9,
+        "spread_vs_ust_bps": 118.4,
+        "note": "Bullet 100%"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "YMCXD",
+        "segment": "on_corporativa_usd",
+        "issuer": "YPF",
+        "law": "NY",
+        "maturity": "2031-09-11",
+        "coupon_pct": 8.75,
+        "price_usd": 110.15,
+        "volume": 873210.0,
+        "tir_pct": 6.85,
+        "paridad_pct": 107.3,
+        "mod_duration": 3.76,
+        "spread_vs_soberano_bps": -667.6,
+        "spread_vs_ust_bps": 178.1,
+        "note": "Bullet 100%"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "YM34D",
+        "segment": "on_corporativa_usd",
+        "issuer": "YPF",
+        "law": "NY",
+        "maturity": "2034-01-17",
+        "coupon_pct": 8.25,
+        "price_usd": 108.2,
+        "volume": 597446.0,
+        "tir_pct": 7.31,
+        "paridad_pct": 104.32,
+        "mod_duration": 4.57,
+        "spread_vs_soberano_bps": -522.3,
+        "spread_vs_ust_bps": 224.7,
+        "note": "Amortiza 3 cuotas anuales"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "TLCPD",
+        "segment": "on_corporativa_usd",
+        "issuer": "Telecom",
+        "law": "NY",
+        "maturity": "2033-05-28",
+        "coupon_pct": 9.25,
+        "price_usd": 108.0,
+        "volume": 407054.0,
+        "tir_pct": 7.8,
+        "paridad_pct": 107.12,
+        "mod_duration": 4.81,
+        "spread_vs_soberano_bps": -418.6,
+        "spread_vs_ust_bps": 273.6,
+        "note": "Bullet 100%"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "VSCVD",
+        "segment": "on_corporativa_usd",
+        "issuer": "Vista Energy",
+        "law": "NY",
+        "maturity": "2033-06-10",
+        "coupon_pct": 8.5,
+        "price_usd": 105.55,
+        "volume": 836000.0,
+        "tir_pct": 7.48,
+        "paridad_pct": 105.06,
+        "mod_duration": 4.93,
+        "spread_vs_soberano_bps": -485.6,
+        "spread_vs_ust_bps": 242.1,
+        "note": "Bullet 100%"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "GN49D",
+        "segment": "on_corporativa_usd",
+        "issuer": "Genneia",
+        "law": "NY",
+        "maturity": "2033-12-02",
+        "coupon_pct": 7.75,
+        "price_usd": 101.85,
+        "volume": 45000.0,
+        "tir_pct": 7.51,
+        "paridad_pct": 101.25,
+        "mod_duration": 5.27,
+        "spread_vs_soberano_bps": -397.0,
+        "spread_vs_ust_bps": 244.3,
+        "note": "Bullet 100%"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "MGCOD",
+        "segment": "on_corporativa_usd",
+        "issuer": "Pampa Energía",
+        "law": "NY",
+        "maturity": "2034-12-16",
+        "coupon_pct": 7.875,
+        "price_usd": 104.7,
+        "volume": 210000.0,
+        "tir_pct": 7.14,
+        "paridad_pct": 104.38,
+        "mod_duration": 5.89,
+        "spread_vs_soberano_bps": -434.2,
+        "spread_vs_ust_bps": 207.2,
+        "note": "Bullet 100%"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "MGCRD",
+        "segment": "on_corporativa_usd",
+        "issuer": "Pampa Energía",
+        "law": "NY",
+        "maturity": "2037-11-14",
+        "coupon_pct": 7.75,
+        "price_usd": 101.05,
+        "volume": 705000.0,
+        "tir_pct": 7.73,
+        "paridad_pct": 100.06,
+        "mod_duration": 7.2,
+        "spread_vs_soberano_bps": -374.4,
+        "spread_vs_ust_bps": 266.9,
+        "note": "Bullet 100%"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "CO32D",
+        "segment": "provincial_usd",
+        "issuer": "Córdoba",
+        "law": "NY",
+        "maturity": "2032-07-02",
+        "coupon_pct": 9.75,
+        "price_usd": 105.0,
+        "volume": 124000.0,
+        "tir_pct": 9.69,
+        "paridad_pct": 100.2,
+        "mod_duration": 3.4,
+        "spread_vs_soberano_bps": -338.2,
+        "spread_vs_ust_bps": 462.9,
+        "note": "Amortiza 33/33/34% jul 2030-2032"
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "CO35D",
+        "segment": "provincial_usd",
+        "issuer": "Córdoba",
+        "law": "NY",
+        "maturity": "2035-02-05",
+        "coupon_pct": 8.6,
+        "price_usd": 94.11,
+        "volume": 200000.0,
+        "tir_pct": 10.5,
+        "paridad_pct": 90.94,
+        "mod_duration": 4.9,
+        "spread_vs_soberano_bps": -174.5,
+        "spread_vs_ust_bps": 543.4,
+        "note": "Amortiza 33/33/34% feb 2033-2035"
+      }
+    ],
+    "dollar_linked": [
+      {
+        "fecha": "2026-12-29",
+        "symbol": "D15E7",
+        "quote_ccy": "ARS",
+        "maturity": "2027-01-15",
+        "days_to_maturity": 16,
+        "close_raw": 162230.0,
+        "price_usd_a3500": 99.53,
+        "volume": 54767366.0,
+        "tir_dl_pct": 11.4,
+        "tea_lecap_interp_pct": 29.03,
+        "dolar_implicito_vs_lecap": 1640.53,
+        "spread_deval_dl_vs_futuro_pp": -12.73
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "D29E7",
+        "quote_ccy": "ARS",
+        "maturity": "2027-01-29",
+        "days_to_maturity": 30,
+        "close_raw": 162280.0,
+        "price_usd_a3500": 99.56,
+        "volume": 85497882.0,
+        "tir_dl_pct": 5.53,
+        "tea_lecap_interp_pct": 28.8,
+        "dolar_implicito_vs_lecap": 1656.91,
+        "spread_deval_dl_vs_futuro_pp": -6.51
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "DE7D",
+        "quote_ccy": "USD_MEP",
+        "maturity": "2027-01-29",
+        "days_to_maturity": 30,
+        "close_raw": 96.91,
+        "price_usd_a3500": 98.25,
+        "volume": 0.0,
+        "tir_dl_pct": 23.93,
+        "tea_lecap_interp_pct": 28.8,
+        "dolar_implicito_vs_lecap": 1635.17,
+        "spread_deval_dl_vs_futuro_pp": -24.63
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "D12M7",
+        "quote_ccy": "ARS",
+        "maturity": "2027-03-12",
+        "days_to_maturity": 72,
+        "close_raw": 161100.0,
+        "price_usd_a3500": 98.83,
+        "volume": 3326524.0,
+        "tir_dl_pct": 6.12,
+        "tea_lecap_interp_pct": 29.39,
+        "dolar_implicito_vs_lecap": 1695.01,
+        "spread_deval_dl_vs_futuro_pp": -5.58
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "D31M7",
+        "quote_ccy": "ARS",
+        "maturity": "2027-03-31",
+        "days_to_maturity": 91,
+        "close_raw": 160700.0,
+        "price_usd_a3500": 98.59,
+        "volume": 14377425.0,
+        "tir_dl_pct": 5.86,
+        "tea_lecap_interp_pct": 29.48,
+        "dolar_implicito_vs_lecap": 1713.91,
+        "spread_deval_dl_vs_futuro_pp": -4.67
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "D10Y7",
+        "quote_ccy": "ARS",
+        "maturity": "2027-05-10",
+        "days_to_maturity": 131,
+        "close_raw": 160900.0,
+        "price_usd_a3500": 98.71,
+        "volume": 0.0,
+        "tir_dl_pct": 3.68,
+        "tea_lecap_interp_pct": 29.54,
+        "dolar_implicito_vs_lecap": 1765.61,
+        "spread_deval_dl_vs_futuro_pp": -1.83
+      },
+      {
+        "fecha": "2026-12-29",
+        "symbol": "D30N7",
+        "quote_ccy": "ARS",
+        "maturity": "2027-11-30",
+        "days_to_maturity": 335,
+        "close_raw": 152800.0,
+        "price_usd_a3500": 93.74,
+        "volume": 1213000.0,
+        "tir_dl_pct": 7.29,
+        "tea_lecap_interp_pct": 32.22,
+        "dolar_implicito_vs_lecap": 1974.47,
+        "spread_deval_dl_vs_futuro_pp": -8.22
+      }
+    ]
+  },
+  "rem_monthly_curve": [
+    {
+      "fecha_ym": "2026-11",
+      "rem_ipc_mediana_m": 1.8,
+      "rem_ipc_promedio_m": 1.82,
+      "fuente_rem": "relevamiento-expectativas-mercado-tablas-2026-11.xlsx"
+    },
+    {
+      "fecha_ym": "2026-12",
+      "rem_ipc_mediana_m": 1.94,
+      "rem_ipc_promedio_m": 1.92,
+      "fuente_rem": "relevamiento-expectativas-mercado-tablas-2026-11.xlsx"
+    },
+    {
+      "fecha_ym": "2027-01",
+      "rem_ipc_mediana_m": 1.8,
+      "rem_ipc_promedio_m": 1.81,
+      "fuente_rem": "relevamiento-expectativas-mercado-tablas-2026-11.xlsx"
+    },
+    {
+      "fecha_ym": "2027-02",
+      "rem_ipc_mediana_m": 1.7,
+      "rem_ipc_promedio_m": 1.73,
+      "fuente_rem": "relevamiento-expectativas-mercado-tablas-2026-11.xlsx"
+    },
+    {
+      "fecha_ym": "2027-03",
+      "rem_ipc_mediana_m": 1.8,
+      "rem_ipc_promedio_m": 1.91,
+      "fuente_rem": "relevamiento-expectativas-mercado-tablas-2026-11.xlsx"
+    },
+    {
+      "fecha_ym": "2027-04",
+      "rem_ipc_mediana_m": 1.7,
+      "rem_ipc_promedio_m": 1.74,
+      "fuente_rem": "relevamiento-expectativas-mercado-tablas-2026-11.xlsx"
+    },
+    {
+      "fecha_ym": "2027-05",
+      "rem_ipc_mediana_m": 1.6,
+      "rem_ipc_promedio_m": 1.61,
+      "fuente_rem": "relevamiento-expectativas-mercado-tablas-2026-11.xlsx"
+    }
+  ],
+  "fiscal_post_intereses": {
+    "unit": "MM ARS (Base Caja SPNF)",
+    "ytd_2026_cutoff": "2026-11",
+    "ytd_2026_primario_mm_ars": 17661883.6,
+    "ytd_2026_intereses_mm_ars": 12736316.0,
+    "ytd_2026_financiero_mm_ars": 4925567.6,
+    "last_12m": [
+      {
+        "fecha_ym": "2025-12",
+        "resultado_primario_mm_ars": -2876449.6,
+        "intereses_deuda_mm_ars": 413852.3,
+        "resultado_financiero_mm_ars": -3290301.9
+      },
+      {
+        "fecha_ym": "2026-01",
+        "resultado_primario_mm_ars": 3125737.3,
+        "intereses_deuda_mm_ars": 2020578.3,
+        "resultado_financiero_mm_ars": 1105159.0
+      },
+      {
+        "fecha_ym": "2026-02",
+        "resultado_primario_mm_ars": 1410639.7,
+        "intereses_deuda_mm_ars": 1266218.4,
+        "resultado_financiero_mm_ars": 144421.3
+      },
+      {
+        "fecha_ym": "2026-03",
+        "resultado_primario_mm_ars": 930284.1,
+        "intereses_deuda_mm_ars": 445495.0,
+        "resultado_financiero_mm_ars": 484789.1
+      },
+      {
+        "fecha_ym": "2026-04",
+        "resultado_primario_mm_ars": 632844.1,
+        "intereses_deuda_mm_ars": 364741.2,
+        "resultado_financiero_mm_ars": 268102.9
+      },
+      {
+        "fecha_ym": "2026-05",
+        "resultado_primario_mm_ars": 1924366.9,
+        "intereses_deuda_mm_ars": 1445753.7,
+        "resultado_financiero_mm_ars": 478613.2
+      },
+      {
+        "fecha_ym": "2026-06",
+        "resultado_primario_mm_ars": -696842.9,
+        "intereses_deuda_mm_ars": 328048.5,
+        "resultado_financiero_mm_ars": -1024891.4
+      },
+      {
+        "fecha_ym": "2026-07",
+        "resultado_primario_mm_ars": 2960332.7,
+        "intereses_deuda_mm_ars": 2715435.6,
+        "resultado_financiero_mm_ars": 244897.1
+      },
+      {
+        "fecha_ym": "2026-08",
+        "resultado_primario_mm_ars": 1990321.8,
+        "intereses_deuda_mm_ars": 1354793.2,
+        "resultado_financiero_mm_ars": 635528.6
+      },
+      {
+        "fecha_ym": "2026-09",
+        "resultado_primario_mm_ars": 1427640.0,
+        "intereses_deuda_mm_ars": 450466.6,
+        "resultado_financiero_mm_ars": 977173.4
+      },
+      {
+        "fecha_ym": "2026-10",
+        "resultado_primario_mm_ars": 1931156.3,
+        "intereses_deuda_mm_ars": 352529.5,
+        "resultado_financiero_mm_ars": 1578626.8
+      },
+      {
+        "fecha_ym": "2026-11",
+        "resultado_primario_mm_ars": 2025403.6,
+        "intereses_deuda_mm_ars": 1992256.0,
+        "resultado_financiero_mm_ars": 33147.6
+      }
+    ]
+  },
+  "debt_profile_2027": {
+    "official_stock_snapshot": {
+      "available": true,
+      "source_file": "boletin_mensual_30_11_2026.xlsx",
+      "cutoff_ym": "2026-11",
+      "unit": "MM USD eq.",
+      "deuda_bruta_musd": 482589.0,
+      "by_law": {
+        "ley_argentina_musd": 320559.6,
+        "ley_extranjera_musd": 162029.4
+      },
+      "by_currency_normal": {
+        "ars_total_musd": 235669.0,
+        "ars_cer_musd": 115088.2,
+        "ars_no_cer_musd": 120580.8,
+        "moneda_extranjera_musd": 244453.6
+      },
+      "payments_ytd": {
+        "year": "2026",
+        "ars_musd": 158323.3,
+        "moneda_extranjera_musd": 20202.8,
+        "total_musd": 178526.1
+      }
+    },
+    "forward_2027_status": "PENDING_OFFICIAL_PROFILE_JSON",
+    "forward_2027_profile": null,
+    "note": "El boletin_mensual_*.xlsx oficial (hojas A.1..A.5) reporta stocks históricos y pagos realizados, no el cronograma proyectado de vencimientos 2027 por acreedor. Cargar `data/official_debt_profile_2027.json` con fuente oficial (Secretaría de Finanzas / OPC) para activar la proyección exacta sin mocks."
+  },
   "sectoral_freshness": {
     "max_emae": "2026-10",
     "max_ipi": "2026-10",
@@ -1480,7 +2731,7 @@
       "accion_semanal": "MANTENER",
       "accion_mensual": "MANTENER",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 8.82,
+      "trailing_stop_usd": 8.75,
       "atr_14": 0.45
     },
     {
@@ -1489,8 +2740,8 @@
       "accion_semanal": "VENTA",
       "accion_mensual": "VENTA",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 53.6,
-      "atr_14": 2.32
+      "trailing_stop_usd": 53.2,
+      "atr_14": 2.22
     },
     {
       "symbol": "CEPU",
@@ -1498,7 +2749,7 @@
       "accion_semanal": "VENTA",
       "accion_mensual": "VENTA",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 11.21,
+      "trailing_stop_usd": 11.26,
       "atr_14": 0.46
     },
     {
@@ -1507,8 +2758,8 @@
       "accion_semanal": "COMPRA",
       "accion_mensual": "COMPRA",
       "fundamental_flag": "NEUTRAL",
-      "trailing_stop_usd": 7.6,
-      "atr_14": 0.31
+      "trailing_stop_usd": 7.63,
+      "atr_14": 0.3
     },
     {
       "symbol": "EDN",
@@ -1516,8 +2767,8 @@
       "accion_semanal": "VENTA",
       "accion_mensual": "VENTA",
       "fundamental_flag": "TRAMPA_VALOR",
-      "trailing_stop_usd": 12.39,
-      "atr_14": 0.86
+      "trailing_stop_usd": 12.17,
+      "atr_14": 0.89
     },
     {
       "symbol": "GGAL",
@@ -1525,7 +2776,7 @@
       "accion_semanal": "MANTENER",
       "accion_mensual": "MANTENER",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 28.59,
+      "trailing_stop_usd": 28.28,
       "atr_14": 1.32
     },
     {
@@ -1534,7 +2785,7 @@
       "accion_semanal": "VENTA",
       "accion_mensual": "VENTA",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 8.84,
+      "trailing_stop_usd": 8.85,
       "atr_14": 0.37
     },
     {
@@ -1543,8 +2794,8 @@
       "accion_semanal": "VENTA",
       "accion_mensual": "VENTA",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 65.1,
-      "atr_14": 2.37
+      "trailing_stop_usd": 65.84,
+      "atr_14": 2.38
     },
     {
       "symbol": "SUPV",
@@ -1552,7 +2803,7 @@
       "accion_semanal": "COMPRA",
       "accion_mensual": "COMPRA",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 4.73,
+      "trailing_stop_usd": 4.66,
       "atr_14": 0.31
     },
     {
@@ -1561,7 +2812,7 @@
       "accion_semanal": "VENTA",
       "accion_mensual": "VENTA",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 21.91,
+      "trailing_stop_usd": 21.92,
       "atr_14": 0.79
     },
     {
@@ -1570,8 +2821,8 @@
       "accion_semanal": "COMPRA",
       "accion_mensual": "COMPRA",
       "fundamental_flag": "SOLIDA",
-      "trailing_stop_usd": 47.64,
-      "atr_14": 1.82
+      "trailing_stop_usd": 47.92,
+      "atr_14": 1.85
     },
     {
       "symbol": "YPF",
@@ -1579,19 +2830,19 @@
       "accion_semanal": "COMPRA",
       "accion_mensual": "COMPRA",
       "fundamental_flag": "NEUTRAL",
-      "trailing_stop_usd": 34.43,
-      "atr_14": 1.32
+      "trailing_stop_usd": 34.73,
+      "atr_14": 1.34
     }
   ],
   "signals_summary": {
-    "sov_arb_weekly_full_pct": 220.86,
+    "sov_arb_weekly_full_pct": 221.15,
     "sov_arb_weekly_full_sharpe": 0.77,
-    "sov_arb_weekly_oos_pct": 171.9,
+    "sov_arb_weekly_oos_pct": 172.14,
     "sov_arb_weekly_oos_sharpe": 1.43,
     "gd30d_bh_oos_sharpe": 1.34,
-    "pesos_weekly_full_real_pct": 237.37,
+    "pesos_weekly_full_real_pct": 237.43,
     "tasa_full_real_pct": -43.1,
-    "dicp_full_real_pct": 44.47,
+    "dicp_full_real_pct": 44.5,
     "adr_value_traps": [
       "EDN"
     ]
@@ -1604,7 +2855,7 @@
         "code": "C1_BOND_TOTAL_RETURN",
         "title": "Total Return obligatorio en bonos amortizables",
         "status": "PASS",
-        "detail": "Verificados 11 registros de bonos amortizables; faltantes=[]"
+        "detail": "Verificados 18 registros de bonos amortizables; faltantes=[]"
       },
       {
         "code": "C2_SCENARIO_REVAL_SIGN",
@@ -1640,7 +2891,7 @@
         "code": "C7_SEMAPHORE_ECONOMIC_SANITY",
         "title": "Coherencia económica de semáforos Riesgo USD y Carry ARS",
         "status": "PASS",
-        "detail": "EMBI=794.0, US10Y=5.04, ScoreUSD=46.41, Carry=VERDE/VERDE CON CAUTELA (itcrm=87.13); desvíos=[]"
+        "detail": "EMBI=794.0, US10Y=5.06, ScoreUSD=46.98, Carry=VERDE/VERDE CON CAUTELA (itcrm=87.13); desvíos=[]"
       },
       {
         "code": "C8_TEMPLATE_RULES_V72",

@@ -55,6 +55,7 @@ def run_quality_audit(
             ("fx_daily", "fecha", 7),
             ("embi_daily", "fecha", 7),
             ("market_bonds_daily", "fecha", 7),
+            ("market_credit_daily", "fecha", 7),
             ("market_futures_daily", "fecha", 7),
             ("market_money_rates_daily", "fecha", 10),
             ("market_equities_daily", "fecha", 7),

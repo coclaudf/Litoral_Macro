@@ -90,6 +90,8 @@ SCHEMA_DDL: List[str] = [
         fecha_corte_rin DATE,
         fecha_disponible_rin DATE,
         resultado_primario_mm_ars DOUBLE,
+        intereses_deuda_mm_ars DOUBLE,
+        resultado_financiero_mm_ars DOUBLE,
         fecha_disponible_fiscal DATE,
         updated_at TIMESTAMP
     )
@@ -241,6 +243,24 @@ SCHEMA_DDL: List[str] = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS market_credit_daily (
+        fecha DATE NOT NULL,
+        symbol VARCHAR NOT NULL,
+        segment VARCHAR NOT NULL,
+        issuer VARCHAR,
+        law VARCHAR,
+        currency VARCHAR,
+        maturity DATE,
+        close DOUBLE,
+        volume DOUBLE,
+        bid DOUBLE,
+        ask DOUBLE,
+        fuente VARCHAR,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (fecha, symbol)
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS saved_portfolios (
         portfolio_id VARCHAR PRIMARY KEY,
         nombre VARCHAR,
@@ -266,6 +286,7 @@ BASE_TABLES: List[str] = [
     "embi_daily",
     "fundamentals_monthly",
     "market_bonds_daily",
+    "market_credit_daily",
     "market_futures_daily",
     "market_equities_daily",
     "equity_fundamentals_sec",
@@ -284,6 +305,8 @@ MIGRATION_DDL: List[str] = [
     "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS mep_quality_flag VARCHAR",
     "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS brecha_mep_clean DOUBLE",
     "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS canje_ccl_mep_clean DOUBLE",
+    "ALTER TABLE fundamentals_monthly ADD COLUMN IF NOT EXISTS intereses_deuda_mm_ars DOUBLE",
+    "ALTER TABLE fundamentals_monthly ADD COLUMN IF NOT EXISTS resultado_financiero_mm_ars DOUBLE",
 ]
 
 VIEWS_DDL: List[str] = [

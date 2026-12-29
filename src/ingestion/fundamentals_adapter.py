@@ -60,12 +60,110 @@ def _fiscal_available_date(ym: str) -> Optional[date]:
         return None
 
 
+def _extract_aif_intereses_and_financiero(
+    cache_dir: Optional[Path] = None,
+    ym_from: str = "2018-01",
+) -> pd.DataFrame:
+    """Extrae Resultado Financiero (fila XV) e Intereses Netos desde los Excel AIF en caché (solo lectura)."""
+    import re
+    import openpyxl
+    import xlrd
+    from data_scripts.resultado_primario_mecon.parse_aif import (
+        _find_total_col,
+        _norm,
+        _to_float,
+    )
+
+    if cache_dir is None:
+        cache_dir = Path(__file__).resolve().parents[2] / "data_scripts" / "resultado_primario_mecon" / "cache"
+    if not cache_dir.exists():
+        return pd.DataFrame()
+
+    files = sorted([p for p in cache_dir.glob("aif_20*.*") if p.suffix.lower() in (".xls", ".xlsx")])
+    recs = []
+    for p in files:
+        ym = p.stem[4:11].replace("_", "-")
+        if ym < ym_from:
+            continue
+        try:
+            grids = []
+            if p.suffix.lower() == ".xlsx":
+                wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
+                try:
+                    # Priorizar hojas AIF / AI / mes, luego el resto
+                    ordered = sorted(
+                        wb.sheetnames,
+                        key=lambda nm: (
+                            0 if _norm(nm) in ("aif", "ai") else (1 if "aif" in _norm(nm) else (2 if "varmensual" not in _norm(nm) else 3))
+                        ),
+                    )
+                    for nm in ordered:
+                        ws = wb[nm]
+                        grids.append((nm, [list(r) for r in ws.iter_rows(values_only=True)]))
+                finally:
+                    wb.close()
+            else:
+                wb = xlrd.open_workbook(str(p))
+                ordered = sorted(
+                    wb.sheet_names(),
+                    key=lambda nm: (
+                        0 if _norm(nm) in ("aif", "ai") else (1 if "aif" in _norm(nm) else (2 if "varmensual" not in _norm(nm) else 3))
+                    ),
+                )
+                for nm in ordered:
+                    sh = wb.sheet_by_name(nm)
+                    grids.append((nm, [[sh.cell_value(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)]))
+
+            xiv_val: Optional[float] = None
+            xv_val: Optional[float] = None
+            int_val: Optional[float] = None
+            for _nm, grid in grids:
+                tc = _find_total_col(grid)
+                if tc is None:
+                    continue
+                cur_xiv = cur_xv = cur_int = None
+                for row in grid:
+                    if tc >= len(row):
+                        continue
+                    for c in range(min(3, len(row))):
+                        norm = _norm(row[c])
+                        if not norm:
+                            continue
+                        if cur_xiv is None and re.match(r"^xiv\s*\)", norm):
+                            cur_xiv = _to_float(row[tc])
+                        elif cur_xv is None and re.match(r"^xv\s*\)", norm):
+                            cur_xv = _to_float(row[tc])
+                        elif cur_int is None and "intereses netos" in norm:
+                            cur_int = _to_float(row[tc])
+                if cur_xv is not None:
+                    xiv_val, xv_val, int_val = cur_xiv, cur_xv, cur_int
+                    break
+
+            if xv_val is None:
+                continue
+            if int_val is None and xiv_val is not None:
+                int_val = round(float(xiv_val) - float(xv_val), 2)
+            recs.append(
+                {
+                    "fecha_ym": ym,
+                    "intereses_deuda_mm_ars": round(float(int_val), 2) if int_val is not None else None,
+                    "resultado_financiero_mm_ars": round(float(xv_val), 2),
+                }
+            )
+        except Exception as exc:
+            logger.debug("Omitiendo %s al leer intereses/financiero: %s", p.name, exc)
+
+    if not recs:
+        return pd.DataFrame()
+    return pd.DataFrame(recs).drop_duplicates(subset=["fecha_ym"], keep="last").reset_index(drop=True)
+
+
 def load_fundamentals_monthly(
     ym_from: str = "2018-01",
     rin_path: Path = RIN_CSV_PATH,
     mecon_path: Path = MECON_CSV_PATH,
 ) -> pd.DataFrame:
-    """Carga y alinea RIN y Resultado Primario con fechas reales de publicación."""
+    """Carga y alinea RIN, Resultado Primario, Intereses y Resultado Financiero con fechas reales."""
     df_rin_raw = load_rin_series(rin_path)
     df_mecon_raw = load_mecon_series(mecon_path)
 
@@ -98,6 +196,13 @@ def load_fundamentals_monthly(
         )
         mecon_df["fecha_disponible_fiscal"] = [_fiscal_available_date(ym) for ym in mecon_df["fecha_ym"]]
 
+    post_int_df = _extract_aif_intereses_and_financiero(ym_from=ym_from)
+    if not post_int_df.empty and not mecon_df.empty:
+        mecon_df = mecon_df.merge(post_int_df, on="fecha_ym", how="left")
+    elif not mecon_df.empty:
+        mecon_df["intereses_deuda_mm_ars"] = pd.NA
+        mecon_df["resultado_financiero_mm_ars"] = pd.NA
+
     if rin_df.empty and mecon_df.empty:
         return pd.DataFrame()
     if rin_df.empty:
@@ -115,6 +220,6 @@ def ingest_fundamentals_monthly(
     con: duckdb.DuckDBPyConnection,
     ym_from: str = "2018-01",
 ) -> int:
-    """Ejecuta la ingesta mensual de RIN y Resultado Primario en `fundamentals_monthly`."""
+    """Ejecuta la ingesta mensual de RIN y Resultado Primario/Intereses/Financiero en `fundamentals_monthly`."""
     df = load_fundamentals_monthly(ym_from=ym_from)
     return upsert_df(con, "fundamentals_monthly", df, ["fecha_ym"])

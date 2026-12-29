@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-29` (Checkpoint 7.4 — Futuros FX y breakeven de carry, financiamiento PyME / mercado de dinero y 7 benchmarks globales)
+> **Última actualización:** `2026-12-29` (Checkpoint 7.5 — ONs USD, Bopreales S1/S4, Provinciales, Dollar-Linked, sensibilidad 8 soberanos, fiscal post-intereses y `market_pack_2026_12` v7.5)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
@@ -37,30 +37,32 @@ Litoral_Macro/
 ├── app/
 │   └── app_litoral_macro.py             # Dashboard multipágina Streamlit + Plotly (9 módulos)
 ├── data/
-│   ├── published/                       # TRACKED EN GIT (~1.65 MB, 15 .parquet ZSTD + manifest.json)
+│   ├── published/                       # TRACKED EN GIT (~1.66 MB, 16 .parquet ZSTD + manifest.json)
 │   ├── holidays_ar_cache.json           # Caché de feriados AR
 │   ├── litoral_macro.duckdb             # GITIGNORED — DuckDB local de trabajo
 │   ├── sipa_cache/                      # GITIGNORED — Excel SIPA (29.5 MB)
 │   ├── docs_cache/                      # GITIGNORED — PDFs/filings BCRA/SEC descargados
 │   └── logs/                            # GITIGNORED — quality_report_latest.{json,md}
 ├── outputs/
-│   └── report_pack/                     # market_pack_2026_12.{json,md} (v7.3, Gatekeeper 8/8 PASS)
+│   └── report_pack/                     # market_pack_2026_12.{json,md} (v7.5, Gatekeeper 8/8 PASS)
 ├── src/
 │   ├── utils/
 │   │   ├── calendar.py                  # Calendario hábil argentino (API ArgentinaDatos + fallback 9 feriados)
-│   │   └── db.py                        # Esquema DuckDB (15 tablas + 2 vistas), upsert_df, Parquet export/hydrate
+│   │   └── db.py                        # Esquema DuckDB (16 tablas + 2 vistas), upsert_df, Parquet export/hydrate
 │   ├── ingestion/
 │   │   ├── bcra_adapter.py              # BCRA v4.0 (Reservas, BM, A3500, BADLAR, CER, TAMAR, Pol.Mon.)
 │   │   ├── itcrm_rem_adapter.py         # ITCRM base 2015 + REM BCRA
 │   │   ├── ccl_mep_adapter.py           # CCL/MEP (Ámbito anual + ArgentinaDatos + limpieza AL30)
 │   │   ├── embi_adapter.py              # EMBI+ riesgo país
-│   │   ├── fundamentals_adapter.py      # RIN netas + Resultado Primario MECON con rezagos reales
+│   │   ├── fundamentals_adapter.py      # RIN netas + Resultado Primario/Intereses/Financiero MECON con rezagos
+│   │   ├── debt_profile_adapter.py      # Stock/composición deuda Finanzas (A.1..A.5) + validador JSON 2027
 │   │   ├── market_bonds_futures.py      # Bonos/LECAPs/BONCER (data912) y curva dólar futuro (Ámbito + CSV manual)
+│   │   ├── corporate_subsovereign_adapter.py # ONs USD, Bopreales S1/S4 y Provinciales (data912 + BYMA metadata)
 │   │   ├── money_market_adapter.py      # Tasas activas/interbancarias BCRA v4.0, cauciones BYMA y CSV MAV opcional
 │   │   ├── equities_adapter.py          # 12 ADRs USD + 13 benchmarks/factores globales (yfinance + fallback Yahoo v8)
 │   │   └── sectoral_adapter.py          # EMAE, IPI, ISAC/Supermercados Excel INDEC, SIPA T.2.2, Crédito/Dep., CAMMESA
 │   ├── models/
-│   │   ├── bonds_curves.py              # Valuación TIR, Duration, Paridad, Spreads AL/GD, TR Index, Futuros FX/Breakeven
+│   │   ├── bonds_curves.py              # TIR/Dur/Paridad/TR, Futuros FX/BE, Crédito/DL, Sens. 8 bonos, AL-GD, REM
 │   │   ├── money_market.py              # Costo real de financiamiento empresario (TNA/TEA/TEM, real vs REM, spreads)
 │   │   ├── carry_engine.py              # Carry BADLAR→TAMAR, semáforo 5 scores v7.2, gatillo nivel+dirección v7.3
 │   │   ├── usd_risk_engine.py           # Semáforo Riesgo USD v7.2 (ex-ante EM), overlay táctico nivel+dirección v7.3
@@ -78,11 +80,11 @@ Litoral_Macro/
 │       ├── update_all.py                # CLI determinístico (--daily, --monthly, --docs, --all, --tolerant)
 │       ├── quality_audit.py             # Auditoría de frescura, outliers FX, cobertura SEC y citas → JSON/MD
 │       ├── report_gatekeeper.py         # Validador pre-publicación 0 tokens (8/8 checks C1..C8)
-│       └── build_report_pack.py         # Generador determinístico market_pack_2026_12.{json,md}
-└── tests/                               # Suite pytest completa (99 tests)
+│       └── build_report_pack.py         # Generador determinístico market_pack_2026_12.{json,md} (v7.5)
+└── tests/                               # Suite pytest completa (104 tests)
 ```
 
-### 2.2. Esquema DuckDB (15 tablas base públicas + 1 privada local + 2 vistas)
+### 2.2. Esquema DuckDB (16 tablas base públicas + 1 privada local + 2 vistas)
 - **Tablas base (`BASE_TABLES` en `src/utils/db.py`):**
   1. `ar_business_calendar` (PK `fecha`)
   2. `bcra_daily` (PK `fecha`)
@@ -90,15 +92,16 @@ Litoral_Macro/
   4. `rem_monthly` (PK `fuente_rem, fecha_ym`)
   5. `fx_daily` (PK `fecha`)
   6. `embi_daily` (PK `fecha`)
-  7. `fundamentals_monthly` (PK `fecha_ym`)
+  7. `fundamentals_monthly` (PK `fecha_ym`, incluye `intereses_deuda_mm_ars` y `resultado_financiero_mm_ars`)
   8. `market_bonds_daily` (PK `fecha, symbol`)
-  9. `market_futures_daily` (PK `fecha, contract`)
-  10. `market_money_rates_daily` (PK `fecha, instrument_type, segment, tenor_bucket`)
-  11. `market_equities_daily` (PK `fecha, symbol`)
-  12. `equity_fundamentals_sec` (PK `symbol, fiscal_end, filed_date`)
-  13. `sectoral_monthly` (PK `fecha_ym`)
-  14. `cammesa_demand_daily` (PK `fecha, region`)
-  15. `agent_extractions` (PK `doc_id`)
+  9. `market_credit_daily` (PK `fecha, symbol`)
+  10. `market_futures_daily` (PK `fecha, contract`)
+  11. `market_money_rates_daily` (PK `fecha, instrument_type, segment, tenor_bucket`)
+  12. `market_equities_daily` (PK `fecha, symbol`)
+  13. `equity_fundamentals_sec` (PK `symbol, fiscal_end, filed_date`)
+  14. `sectoral_monthly` (PK `fecha_ym`)
+  15. `cammesa_demand_daily` (PK `fecha, region`)
+  16. `agent_extractions` (PK `doc_id`)
 - **Tabla privada local (NO incluida en `BASE_TABLES`, excluida de GitHub):**
   - `saved_portfolios` (PK `portfolio_id`) + respaldo local automático `data/saved_portfolios.json` (gitignored).
 - **Vistas analíticas:**
@@ -131,7 +134,8 @@ Litoral_Macro/
 | Fase 7.1 (CP 7.1) | `38becfa` | **Total Return Index para bonos amortizables (`AL/GD30/35/38/41`, `TX28`, `DICP`, `PARP`), fix `Reval. TIR` y ancla spot en `scenario_lab.py`, Excels directos INDEC (`ISAC`/`Supermercados` `2026-10` desestac.), `report_gatekeeper.py` (`C1..C6`) y `build_report_pack.py`.** `Moderado` YTD 2026 `-9,27% → -1,32%`; `Agresivo` `-18,39% → -11,07%`. `86 passed`. |
 | Fase 7.2 (CP 7.2) | `798ff92` | **Recalibración institucional ex-ante de semáforos (`Riesgo USD = AMARILLO 46,41` con bandas EM; `Carry ARS = VERDE CON CAUTELA 38,67` con brecha `2%..35%` + canje + vol MEP 20d y alerta `ALTA — Atraso cambiario real`) + `C7_SEMAPHORE_ECONOMIC_SANITY`.** Perfiles mejoran Sharpe y MaxDD (`Moderado Sh 0,87 / DD -18,13%`; `Agresivo Sh 0,84 / DD -25,61%`). `91 passed`. |
 | Fase 7.3 (CP 7.3) | `cdbf1a9` | **Desdoble Diagnóstico (`v7.2`) vs. Gatillos Tácticos *standalone* nivel + dirección (`usd_risk_engine` EMBI y `carry_engine` FX), Gatekeeper unificado `8/8` (`C1..C8`, incluyendo validación cruzada de pesos perfiles vs escenarios y reconciliación BADLAR spot `22,625%` vs DSGE `23,17%`), y regeneración de `market_pack_2026_12.{json,md}` con doble corrida `0%` / `25%` haircut en `4B`/`5B`.** `95 passed`. |
-| **Fase 7.4 (CP 7.4)** | *(actual)* | **Curva real de futuros FX (`11` contratos `DLR_2026-12`..`DLR_2027-11` vía Ámbito) + breakeven/sintético USD de LECAPs (`compute_fx_futures_and_carry_breakeven`), financiamiento PyME / mercado de dinero (`market_money_rates_daily`: BCRA v4.0 IDs `13, 145, 14, 144, 11, 148, 150` + Cauciones BYMA ARS/USD + CSV MAV opcional + `money_market.py`) y 7 benchmarks globales (`USDBRL, SOJA_CBOT, SHV, QQQ, TLT, GLD, EWZ`, `is_benchmark=TRUE`).** `data/published/` `1,651 MB` (`15` tablas). `99 passed`. |
+| Fase 7.4 (CP 7.4) | `6221bce` | **Curva real de futuros FX (`11` contratos `DLR_2026-12`..`DLR_2027-11` vía Ámbito) + breakeven/sintético USD de LECAPs (`compute_fx_futures_and_carry_breakeven`), financiamiento PyME / mercado de dinero (`market_money_rates_daily`: BCRA v4.0 IDs `13, 145, 14, 144, 11, 148, 150` + Cauciones BYMA ARS/USD + CSV MAV opcional + `money_market.py`) y 7 benchmarks globales (`USDBRL, SOJA_CBOT, SHV, QQQ, TLT, GLD, EWZ`, `is_benchmark=TRUE`).** `data/published/` `1,651 MB` (`15` tablas). `99 passed`. |
+| **Fase 7.5 (CP 7.5)** | *(actual)* | **Universo completo de renta fija (`market_credit_daily`: 53 especies de ONs USD incl. Aluar, Bopreales S1/S4 y Provinciales incl. Entre Ríos/Córdoba/CABA), valuación de crédito/DL con spreads vs soberano y UST, sensibilidad 12M de los 8 soberanos USD, contexto `AL - GD` 60d/120d, curva REM mensual, fiscal post-intereses (`diff = 0.0` en 2026), stock oficial deuda Finanzas (`A.1..A.5`) + validador JSON 2027 y `market_pack_2026_12.{json,md}` v7.5 (Gatekeeper `8/8 PASS`).** `data/published/` `1,656 MB` (`16` tablas). `104 passed`. |
 
 ---
 
@@ -165,7 +169,7 @@ Litoral_Macro/
 - [x] **Motor ADR v6.0 Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial máx. 2 + Desacople Carry ARS** *(completado en CP 6.0; `Validada OOS` neto de `0,5%` y `1,0%`).*
 - [x] **v6.1 — Factores globales ex-ante (`VIX, US10Y, DXY, WTI`) y Semáforo Riesgo USD propio** *(completado en CP 6.1; seguro anticrisis fuerte en Full/IS, etiquetado honestamente `Referencia táctica / No supera B&H` en OOS bull 2024–2026).*
 - [x] **v6.2 — Fundamentales anuales SEC EDGAR (`20-F`/`20-F/A`) y filtro anti-"trampa de valor"** *(completado en CP 6.2; `12/12` ADRs, `320` filas, ratios invariantes a la moneda, mejora Mensual Full `+332,77% → +412,29%` y reduce MaxDD en ambos horizontes en OOS y YTD 2026. Queda como evolución futura sumar `6-K` trimestrales).*
-- [ ] **Universo CEDEARs y Bonos Corporativos (ONs USD):** sumar tabla `market_ons_daily` (YPF, Pampa, TGS, Vista, Telecom, Pan American) con curvas de crédito corporativo argentino vs soberanos USD (`spread corporativo - soberano`).
+- [x] **Bonos Corporativos (ONs USD), Bopreales y Provinciales:** tabla `market_credit_daily` (`53` especies activas: 35 ONs USD incl. Aluar, 6 Bopreales S1/S4 y 12 Provinciales incl. Córdoba/CABA/Mendoza/Neuquén/PBA/Entre Ríos), spreads vs soberano y UST + Dollar-Linked *(completado en CP 7.5; CEDEARs queda como evolución futura).*
 - [ ] **Ampliación de `replay_lab.py`:**
   - Guardar experimentos favoritos en JSON/DuckDB local para comparar múltiples corridas históricas.
   - Agregar *slippage* configurable y cálculo de impuestos/comisiones diferenciadas por clase (bonos vs ADRs vs FX).
@@ -212,6 +216,17 @@ Litoral_Macro/
 - [x] **7 Benchmarks globales (`src/ingestion/equities_adapter.py`, `is_benchmark = TRUE`):** `USDBRL`, `SOJA_CBOT` (+ helper `soja_cbot_cents_bu_to_usd_tn`), `SHV`, `QQQ`, `TLT`, `GLD`, `EWZ` (2019–2026). Aislamiento estricto verificado: `12` ADRs intactos en `signals_engine.py`.
 - [x] **Snapshots `data/published/*.parquet`:** `15` tablas, **`1.651 MB`** (`< 3 MB`). `quality_audit`: `YELLOW`, `critical=0`, `warnings=1`.
 - [x] **Suite de tests:** `tests/test_v74_money_market_and_futures.py` + sincronización aditiva de `pk_map` (`test_labs.py`) y `expected_bench` (`test_signals_engine.py`). Total: **`99 passed`**.
+
+### Completado — Checkpoint 7.5 (`2026-12-29`, Universo Renta Fija Completo, Fiscal Post-Intereses y `market_pack` v7.5)
+- [x] **Crédito Corporativo, Bopreales y Provinciales (`market_credit_daily`, `src/ingestion/corporate_subsovereign_adapter.py`):** **`53` especies activas** (35 ONs USD incl. YPF, Pampa, TGS, Vista, PAE, Telecom, IRSA, Genneia, Arcor y Aluar `LMS7D/8D`; 6 Bopreales S1A-D y S4A-B; 12 Provinciales incl. Córdoba, CABA, Mendoza, Neuquén, PBA y Entre Ríos `ERF25`). Metadatos `maturity`/`currency` vía BYMA `POST .../free/negociable-obligations` y `.../free/public-bonds`. *(Santa Fe `SFD34/SFD4D/SFN27` detectados en vivo pero no incluidos en lista curada; `BPY26/BPO27/BPD27` ausentes en feed.)*
+- [x] **Valuación, Spreads, Dollar-Linked y Curva Soberana (`src/models/bonds_curves.py`):**
+  - `compute_credit_and_dl_curves()`: Bopreal S4B (`BPB8D` `9.56%`, `-141 bps` vs soberano / `+450 bps` vs UST 10Y); 9 ONs USD verificadas (`6.23%–7.80%`, `+116..+274 bps` vs UST); Córdoba (`CO32D` `9.69%`, `CO35D` `10.50%`); Dollar-Linked ARS (`D15E7..D30N7`, `3.68%–11.40%` TIR DL, dólar implícito vs LECAP). Corregida doble amortización en `_generate_credit_cashflows` y conversión `USD_MEP` de `DE7D`.
+  - `build_sovereign_curve_sensitivity()`: los 8 soberanos USD × 5 escenarios DSGE v2.1 (`0%` y `25%` haircut en `4B`/`5B`).
+  - `compute_legislation_spreads_context()`: `2030 (+190.7 bps, z60 +0.14)`, `2035 (+95.5, z60 -1.50)`, `2038 (+216.1, z60 +0.42)`, `2041 (+96.1, z60 -1.06)`.
+  - `get_rem_monthly_curve()`: 7 meses REM vigentes (`2026-11..2027-05`).
+- [x] **Bloque Fiscal Post-Intereses y Deuda Oficial (`fundamentals_adapter.py`, `debt_profile_adapter.py`):** `79/107` meses con `intereses_deuda_mm_ars` y `resultado_financiero_mm_ars` (`diff = 0.0` exacto en `2026-01..2026-11`: YTD Primario `17.661.883,6` | Intereses `12.736.316,0` | Financiero `4.925.567,6` MM ARS). `boletin_mensual_30_11_2026.xlsx` (`A.1..A.5`): Deuda bruta **`USD 482.589,0 M`** (`Ley ARG 320.559,6` / `EXT 162.029,4`; `ARS 235.669,0` / `ME 244.453,6`; pagos 2026 YTD `USD 178.526,1 M`). Validador estricto listo para `data/official_debt_profile_2027.json` (`PENDING_OFFICIAL_PROFILE_JSON`).
+- [x] **`market_pack_2026_12.{json,md}` v7.5:** Gatekeeper **`8/8 PASS`**, `display_name = "Táctico / Carry en Pesos"`, higiene CP 7.4 (sin futuros `< 7d`, sin IDs BCRA `13/14` duplicados, nota `A3500` vs `MEP`), sub-scores reales de `Riesgo USD` (`score_fin` incluido) y Rankings homogéneos en USD (`Soberano USD` + `ADR USD`).
+- [x] **Snapshots `data/published/*.parquet`:** `16` tablas, **`1.656 MB`** (`< 3 MB`). **Suite pytest:** **`104 passed`**.
 
 ---
 
