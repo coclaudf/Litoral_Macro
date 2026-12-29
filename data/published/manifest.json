@@ -1,8 +1,8 @@
 {
-  "exported_at_utc": "2026-12-29T04:23:39.781911+00:00",
+  "exported_at_utc": "2026-12-29T11:44:58.923855+00:00",
   "quality_status": "YELLOW",
-  "total_bytes": 1189028,
-  "total_mb": 1.134,
+  "total_bytes": 1343175,
+  "total_mb": 1.281,
   "tables": {
     "ar_business_calendar": {
       "rows": 1977,
@@ -50,8 +50,8 @@
       "file": "market_futures_daily.parquet"
     },
     "market_equities_daily": {
-      "rows": 27970,
-      "bytes": 542417,
+      "rows": 36011,
+      "bytes": 696564,
       "file": "market_equities_daily.parquet"
     },
     "sectoral_monthly": {

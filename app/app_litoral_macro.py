@@ -225,17 +225,30 @@ def render_signals_page() -> None:
         view_df = view_df[view_df["accion"] == a_sel]
 
     # Resumen ejecutivo
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Carry Semáforo", bundle["carry"]["latest_signal"]["semaforo"], f"Score {bundle['carry']['latest_signal']['risk_score']:.1f}")
-    m2.metric("Señales COMPRA", int((view_df["accion"] == "COMPRA").sum()))
-    m3.metric("Señales ROTAR", int((view_df["accion"] == "ROTAR").sum()))
-    m4.metric("Señales VENTA", int((view_df["accion"] == "VENTA").sum()))
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric("Semáforo Carry ARS", bundle["carry"]["latest_signal"]["semaforo"], f"Score {bundle['carry']['latest_signal']['risk_score']:.1f}")
+    ur = bundle.get("usd_risk") or {}
+    if ur:
+        us = ur["latest_signal"]
+        m2.metric("Semáforo Riesgo USD", us["usd_semaforo"], f"Score {us['usd_risk_score']:.1f}")
+    else:
+        m2.metric("Semáforo Riesgo USD", "n/d")
+    m3.metric("Señales COMPRA", int((view_df["accion"] == "COMPRA").sum()))
+    m4.metric("Señales ROTAR", int((view_df["accion"] == "ROTAR").sum()))
+    m5.metric("Señales VENTA", int((view_df["accion"] == "VENTA").sum()))
 
     st.dataframe(view_df, use_container_width=True, hide_index=True)
 
-    # Validación histórica: Soberanos USD y ADRs USD
+    # Validación histórica: Soberanos USD, ADRs USD, Pesos y Riesgo USD Global
     st.subheader("Validación Histórica (Neto de Costos)")
-    tab_sov, tab_adr, tab_pes = st.tabs(["Arbitraje Soberanos USD (AL30D/GD30D)", "ADRs Argentinos USD (Top-4)", "Pesos (DICP vs Tasa)"])
+    tab_sov, tab_adr, tab_pes, tab_usd = st.tabs(
+        [
+            "Arbitraje Soberanos USD (AL30D/GD30D)",
+            "ADRs Argentinos USD (Top-4 Rev-63d)",
+            "Pesos (DICP vs Tasa)",
+            "Riesgo USD Global (VIX/US10Y/DXY/WTI)",
+        ]
+    )
 
     with tab_sov:
         sov = bundle["sovereign_arb"]
@@ -327,6 +340,65 @@ def render_signals_page() -> None:
         comp_df = pbt.get("comparison_df", pd.DataFrame())
         if comp_df is not None and not comp_df.empty:
             st.dataframe(comp_df, use_container_width=True, hide_index=True)
+
+    with tab_usd:
+        ur = bundle.get("usd_risk") or {}
+        if not ur:
+            st.info("Sin datos de factores globales para calcular el Semáforo de Riesgo USD.")
+        else:
+            us = ur["latest_signal"]
+            st.caption(
+                "Semáforo propio de riesgo USD/global separado del Carry ARS: "
+                "**35% EMBI momentum** + **25% VIX** + **25% US10Y/DXY** + **15% WTI drawdown 60d**. "
+                f"Régimen actual: **{us['regime_note']}**"
+            )
+            u1, u2, u3, u4, u5 = st.columns(5)
+            u1.metric("Score USD", f"{us['usd_risk_score']:.1f}", us["usd_semaforo"])
+            u2.metric("EMBI (35%)", f"{us['score_embi']:.1f}", f"{us['embi_pbs']} pbs")
+            u3.metric("VIX (25%)", f"{us['score_vix']:.1f}", f"{us['vix']}")
+            u4.metric("US10Y/DXY (25%)", f"{us['score_fin']:.1f}", f"{us['us10y']}% | {us['dxy']}")
+            u5.metric("WTI (15%)", f"{us['score_wti']:.1f}", f"USD {us['wti']}")
+
+            uh = ur["history"].dropna(subset=["usd_risk_score"]).copy()
+            fig_u = make_subplots(specs=[[{"secondary_y": True}]])
+            fig_u.add_trace(
+                go.Scatter(x=uh["fecha"], y=uh["usd_risk_score"], name="USD Risk Score (0–100)", line=dict(color="#d95f02")),
+                secondary_y=False,
+            )
+            fig_u.add_trace(
+                go.Scatter(x=uh["fecha"], y=uh["VIX"], name="VIX", line=dict(color="#3b82f6", dash="dot")),
+                secondary_y=True,
+            )
+            fig_u.add_hline(y=65.0, line_dash="dash", line_color="#d95f02", secondary_y=False)
+            fig_u.add_hline(y=40.0, line_dash="dot", line_color="#1b9e77", secondary_y=False)
+            fig_u.update_layout(title="Semáforo Riesgo USD vs VIX (2019–2026)", height=340)
+            fig_u.update_yaxes(title_text="Score (0–100)", secondary_y=False)
+            fig_u.update_yaxes(title_text="VIX", secondary_y=True)
+            st.plotly_chart(fig_u, use_container_width=True)
+
+            rows_u = []
+            for label, sm, periods in [
+                ("Overlay GD30D (100/25%)", ur["summary_sov_overlay"], [("full", "Full"), ("in_sample_2021_2023", "IS 21-23"), ("out_of_sample_2024_2026", "OOS 24-26")]),
+                ("Overlay ADRs EW (100/50%)", ur["summary_adr_overlay"], [("full_2019_2026", "Full"), ("in_sample_2019_2022", "IS 19-22"), ("out_of_sample_2023_2026", "OOS 23-26")]),
+            ]:
+                for pk, pl in periods:
+                    mo = sm["overlay_net"][pk]
+                    mb = sm["buy_and_hold"][pk]
+                    rows_u.append(
+                        {
+                            "Estrategia": label,
+                            "Período": pl,
+                            "Overlay %": round(mo["retorno_acum"] * 100, 2),
+                            "Overlay Sharpe": mo["sharpe"],
+                            "Overlay MaxDD %": round(mo["max_drawdown"] * 100, 2),
+                            "Switches": mo["switches"],
+                            "Costo %": mo["total_tx_cost_pct"],
+                            "B&H %": round(mb["retorno_acum"] * 100, 2),
+                            "B&H Sharpe": mb["sharpe"],
+                            "B&H MaxDD %": round(mb["max_drawdown"] * 100, 2),
+                        }
+                    )
+            st.dataframe(pd.DataFrame(rows_u), use_container_width=True, hide_index=True)
 
 
 def render_carry_page() -> None:
@@ -712,12 +784,13 @@ def render_replay_lab_page() -> None:
 
     m = snap["macro"]
     st.subheader(f"Estado observable al cierre de {snap['as_of_date']} (futuro oculto)")
-    k1, k2, k3, k4, k5 = st.columns(5)
+    k1, k2, k3, k4, k5, k6 = st.columns(6)
     k1.metric("Semáforo Carry", m["semaforo"], f"Score {m['risk_score']}")
-    k2.metric("MEP limpio", m["tc_mep_clean"], f"Brecha {m['brecha_ccl_pct']}%")
-    k3.metric("ITCRM", m["itcrm"])
-    k4.metric("EMBI (pbs)", m["embi_pbs"])
-    k5.metric("Amplitud ADRs", f"{m['breadth_above_sma50']}/12", f"Exp. {int(m['adr_target_exposure']*100)}%")
+    k2.metric("Semáforo USD", m.get("usd_semaforo", "n/d"), f"Score {m.get('usd_risk_score')}")
+    k3.metric("MEP limpio", m["tc_mep_clean"], f"Brecha {m['brecha_ccl_pct']}%")
+    k4.metric("ITCRM", m["itcrm"])
+    k5.metric("EMBI (pbs)", m["embi_pbs"], f"VIX {m.get('vix')}")
+    k6.metric("Amplitud ADRs", f"{m['breadth_above_sma50']}/12", f"WTI {m.get('wti')}")
 
     with st.expander("Ver señales exactas emitidas ese día (as-of)", expanded=True):
         st.dataframe(snap["signals_table"], use_container_width=True, hide_index=True)

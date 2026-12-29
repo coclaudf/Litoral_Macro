@@ -924,6 +924,40 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
             }
         )
 
+    # 4. Semáforo Riesgo USD / Global (VIX, US10Y, DXY, WTI + EMBI)
+    from src.models.usd_risk_engine import run_usd_risk_monitor
+
+    usd_risk = run_usd_risk_monitor(con, round_trip_cost=0.005)
+    if usd_risk:
+        us = usd_risk["latest_signal"]
+        u_ov_oos = usd_risk["summary_sov_overlay"]["overlay_net"].get("out_of_sample_2024_2026", {})
+        u_bh_oos = usd_risk["summary_sov_overlay"]["buy_and_hold"].get("out_of_sample_2024_2026", {})
+        u_valid = (
+            "Validada OOS"
+            if u_ov_oos.get("sharpe", -999.0) >= u_bh_oos.get("sharpe", 999.0)
+            else "Referencia táctica / No supera B&H"
+        )
+        u_acc = "MANTENER" if us["usd_semaforo"] != "ROJO" else "VENTA"
+        u_conv = int(100 - (us["usd_risk_score"] or 50)) if us["usd_semaforo"] == "VERDE" else int(us["usd_risk_score"] or 50)
+        for hz in ("semanal_tactico", "mensual_posicional"):
+            unified.append(
+                {
+                    "frente": "Riesgo USD Global (Soberanos/ADRs)",
+                    "activo_o_par": "VIX/US10Y/DXY/WTI + EMBI",
+                    "horizonte": hz,
+                    "accion": u_acc,
+                    "conviccion": max(0, min(100, u_conv)),
+                    "gatillo_numerico": (
+                        f"ScoreUSD={us['usd_risk_score']:.1f} ({us['usd_semaforo']}) | "
+                        f"VIX={us['vix']} US10Y={us['us10y']}% DXY={us['dxy']} WTI={us['wti']}"
+                    ),
+                    "nivel_invalidacion": "Reducir a 25% Sob / 50% ADR si ScoreUSD >= 65",
+                    "regla_sharpe_oos": u_ov_oos.get("sharpe"),
+                    "regla_hit_rate": u_ov_oos.get("pos_pct_60d"),
+                    "estado_validacion": u_valid,
+                }
+            )
+
     return {
         "unified_table": pd.DataFrame(unified),
         "pesos_live": pesos_live,
@@ -931,5 +965,6 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
         "sovereign_arb": sov,
         "adrs": adrs,
         "carry": carry,
+        "usd_risk": usd_risk,
         "curves": curves,
     }

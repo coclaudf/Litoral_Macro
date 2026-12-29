@@ -46,6 +46,14 @@ ADR_UNIVERSE: List[Tuple[str, str, bool]] = [
     ("SPY", "Benchmark", True),
 ]
 
+# Factores globales ex-ante (canonical_symbol, yahoo_symbol, sector)
+GLOBAL_FACTORS: List[Tuple[str, str, str]] = [
+    ("VIX", "^VIX", "Macro Global"),
+    ("US10Y", "^TNX", "Macro Global"),
+    ("DXY", "DX-Y.NYB", "Macro Global"),
+    ("WTI", "CL=F", "Macro Global"),
+]
+
 URL_YAHOO_V8 = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 
@@ -105,60 +113,75 @@ def _fetch_ticker_yf(symbol: str, desde: str, hasta: str) -> pd.DataFrame:
     return out.dropna(subset=["fecha", "close"])
 
 
+def _fetch_one_series(
+    canonical_symbol: str,
+    yahoo_symbol: str,
+    sector: str,
+    is_bench: bool,
+    desde: str,
+    hasta: str,
+    end_excl: str,
+) -> Tuple[pd.DataFrame, Optional[str], Optional[str]]:
+    df_t = pd.DataFrame()
+    fuente = "yfinance"
+    try:
+        df_t = _fetch_ticker_yf(yahoo_symbol, desde, end_excl)
+    except Exception as exc:
+        logger.warning("yfinance falló para %s (%s); probando fallback Yahoo v8.", yahoo_symbol, exc)
+
+    if df_t.empty:
+        try:
+            df_t = _fetch_ticker_v8(yahoo_symbol, desde, hasta)
+            fuente = "yahoo_v8_json"
+        except Exception as exc:
+            logger.error("No se pudo descargar %s (%s): %s", canonical_symbol, yahoo_symbol, exc)
+            return pd.DataFrame(), None, str(exc)
+
+    if df_t.empty:
+        return pd.DataFrame(), None, "empty_response"
+
+    min_d = date.fromisoformat(desde)
+    max_d = date.fromisoformat(hasta)
+    df_t = df_t[(df_t["fecha"] >= min_d) & (df_t["fecha"] <= max_d)].copy()
+    df_t = df_t[df_t["close"] > 0]
+    if df_t.empty:
+        return pd.DataFrame(), None, "no_rows_in_range"
+
+    df_t["symbol"] = canonical_symbol
+    df_t["sector"] = sector
+    df_t["is_benchmark"] = bool(is_bench)
+    df_t["fuente"] = fuente
+    df_t["adj_close"] = df_t["adj_close"].fillna(df_t["close"])
+    return df_t, fuente, None
+
+
 def fetch_equities_daily(
     desde: str = "2019-01-01",
     hasta: Optional[str] = None,
     universe: Optional[List[Tuple[str, str, bool]]] = None,
+    include_global_factors: bool = True,
 ) -> Tuple[pd.DataFrame, Dict[str, object]]:
-    """Descarga OHLCV diario real de ADRs argentinos y benchmarks en USD."""
+    """Descarga OHLCV diario real de ADRs argentinos, benchmarks y factores globales USD."""
     if hasta is None:
         hasta = date.today().isoformat()
-    # yfinance `end` es exclusivo; sumamos 1 día para incluir `hasta`
     end_excl = (date.fromisoformat(hasta) + timedelta(days=1)).isoformat()
     target = universe if universe is not None else ADR_UNIVERSE
+
+    tasks: List[Tuple[str, str, str, bool]] = [(s, s, sec, ib) for s, sec, ib in target]
+    if include_global_factors and universe is None:
+        tasks.extend([(canon, ysym, sec, True) for canon, ysym, sec in GLOBAL_FACTORS])
 
     frames: List[pd.DataFrame] = []
     coverage: Dict[str, str] = {}
     failed: Dict[str, str] = {}
 
-    for symbol, sector, is_bench in target:
-        df_t = pd.DataFrame()
-        fuente = "yfinance"
-        try:
-            df_t = _fetch_ticker_yf(symbol, desde, end_excl)
-        except Exception as exc:
-            logger.warning("yfinance falló para %s (%s); probando fallback Yahoo v8.", symbol, exc)
-
-        if df_t.empty:
-            try:
-                df_t = _fetch_ticker_v8(symbol, desde, hasta)
-                fuente = "yahoo_v8_json"
-            except Exception as exc:
-                failed[symbol] = str(exc)
-                logger.error("No se pudo descargar %s: %s", symbol, exc)
-                continue
-
-        if df_t.empty:
-            failed[symbol] = "empty_response"
+    for canon_sym, yahoo_sym, sector, is_bench in tasks:
+        df_t, fuente, err = _fetch_one_series(canon_sym, yahoo_sym, sector, is_bench, desde, hasta, end_excl)
+        if err is not None:
+            failed[canon_sym] = err
             continue
-
-        # Acotar estrictamente a [desde, hasta]
-        min_d = date.fromisoformat(desde)
-        max_d = date.fromisoformat(hasta)
-        df_t = df_t[(df_t["fecha"] >= min_d) & (df_t["fecha"] <= max_d)].copy()
-        df_t = df_t[df_t["close"] > 0]
-        if df_t.empty:
-            failed[symbol] = "no_rows_in_range"
-            continue
-
-        df_t["symbol"] = symbol
-        df_t["sector"] = sector
-        df_t["is_benchmark"] = bool(is_bench)
-        df_t["fuente"] = fuente
-        # Completar adj_close si viniera nulo en alguna fila
-        df_t["adj_close"] = df_t["adj_close"].fillna(df_t["close"])
         frames.append(df_t)
-        coverage[symbol] = f"{len(df_t)} filas ({df_t['fecha'].min()}..{df_t['fecha'].max()}) [{fuente}]"
+        coverage[canon_sym] = f"{len(df_t)} filas ({df_t['fecha'].min()}..{df_t['fecha'].max()}) [{fuente}]"
 
     if not frames:
         return pd.DataFrame(), {"coverage": coverage, "failed": failed}
@@ -177,7 +200,7 @@ def ingest_equities_daily(
     desde: str = "2019-01-01",
     hasta: Optional[str] = None,
 ) -> Dict[str, object]:
-    """Descarga y hace upsert idempotente en `market_equities_daily`."""
-    df, meta = fetch_equities_daily(desde=desde, hasta=hasta)
+    """Descarga y hace upsert idempotente en `market_equities_daily` (ADRs + Benchmarks + Macro Global)."""
+    df, meta = fetch_equities_daily(desde=desde, hasta=hasta, include_global_factors=True)
     rows = upsert_df(con, "market_equities_daily", df, ["fecha", "symbol"])
     return {"rows_upserted": rows, **meta}

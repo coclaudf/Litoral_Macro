@@ -49,7 +49,7 @@ def test_market_equities_daily_coverage() -> None:
         con.close()
 
     expected_adrs = {"GGAL", "BMA", "BBAR", "SUPV", "YPF", "PAM", "VIST", "TGS", "CEPU", "EDN", "LOMA", "CRESY"}
-    expected_bench = {"EEM", "SPY"}
+    expected_bench = {"EEM", "SPY", "VIX", "US10Y", "DXY", "WTI"}
     assert set(df["symbol"]) == (expected_adrs | expected_bench)
     assert set(df[df["is_benchmark"] == True]["symbol"]) == expected_bench  # noqa: E712
     assert set(df[df["is_benchmark"] == False]["symbol"]) == expected_adrs  # noqa: E712

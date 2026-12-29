@@ -208,6 +208,23 @@ def get_as_of_snapshot(con: duckdb.DuckDBPyConnection, as_of_date: date) -> Dict
     macro_info["breadth_above_sma50"] = breadth
     macro_info["adr_target_exposure"] = target_exp
 
+    # Riesgo USD / Global strictly <= as_of_date
+    from src.models.usd_risk_engine import compute_usd_risk_score, load_usd_risk_panel
+
+    u_scored = compute_usd_risk_score(load_usd_risk_panel(con, as_of_date=eff_date))
+    if not u_scored.empty:
+        lu = u_scored.iloc[-1]
+        macro_info["usd_semaforo"] = str(lu["usd_semaforo"])
+        macro_info["usd_risk_score"] = None if pd.isna(lu["usd_risk_score"]) else round(float(lu["usd_risk_score"]), 2)
+        macro_info["vix"] = None if pd.isna(lu["VIX"]) else round(float(lu["VIX"]), 2)
+        macro_info["us10y"] = None if pd.isna(lu["US10Y"]) else round(float(lu["US10Y"]), 2)
+        macro_info["dxy"] = None if pd.isna(lu["DXY"]) else round(float(lu["DXY"]), 2)
+        macro_info["wti"] = None if pd.isna(lu["WTI"]) else round(float(lu["WTI"]), 2)
+    else:
+        macro_info["usd_semaforo"] = "SIN_DATO"
+        macro_info["usd_risk_score"] = None
+        macro_info["vix"] = macro_info["us10y"] = macro_info["dxy"] = macro_info["wti"] = None
+
     # Tabla unificada de señales as-of
     sig_rows: List[dict] = [
         {
@@ -215,6 +232,15 @@ def get_as_of_snapshot(con: duckdb.DuckDBPyConnection, as_of_date: date) -> Dict
             "activo": f"CARRY_ARS ({macro_info['benchmark_rate_source']})",
             "accion": "MANTENER" if macro_info["semaforo"] != "ROJO" else "VENTA",
             "detalle": f"Score={macro_info['risk_score']} ({macro_info['semaforo']})",
+        },
+        {
+            "frente": "Riesgo USD Global",
+            "activo": "VIX/US10Y/DXY/WTI + EMBI",
+            "accion": "MANTENER" if macro_info["usd_semaforo"] != "ROJO" else "REDUCIR",
+            "detalle": (
+                f"ScoreUSD={macro_info['usd_risk_score']} ({macro_info['usd_semaforo']}) | "
+                f"VIX={macro_info['vix']} US10Y={macro_info['us10y']}% DXY={macro_info['dxy']} WTI={macro_info['wti']}"
+            ),
         },
         {
             "frente": "Pesos (proxy histórico)",

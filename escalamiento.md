@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-29` (Checkpoint 6.0 — motor ADR v6.0 Reversión Relativa 63d + Tope Sectorial + Desacople Carry ARS)
+> **Última actualización:** `2026-12-29` (Checkpoint 6.1 — Factores Globales `VIX/US10Y/DXY/WTI` + Semáforo Riesgo USD propio)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
@@ -109,7 +109,8 @@ Litoral_Macro/
 | Fix Windows #1 | `f5635e0` | Removidos `headless = true` y `enableCORS = false` de `.streamlit/config.toml`; agregado `--server.headless false` en `abrir_dashboard.bat` para abrir navegador automáticamente y eliminar warning CORS. |
 | Fix Windows #2 | `0db6c43` | `yfinance` convertido en import opcional en `src/ingestion/equities_adapter.py` con fallback automático al endpoint JSON público v8 de Yahoo. |
 | Fase 5.2 (CP 5.2) | `7b7b042` | Nuevo módulo **`src/models/market_monitor.py`** y página **"Monitor de Mercado & Comparador"** (tabla con cierres + `1D/7D/1M/YTD/1A` + `ruedas_hist` + fuente, gráfico histórico estilo broker con `1D..MAX`, línea/velas OHLC + volumen + conversión USD MEP, y comparador multi-activo Base 100 con correlación) + fecha de últimos cierres en sidebar + **`escalamiento.md`**. `64 passed`. |
-| **Fase 6.0 (CP 6.0)** | *(actual)* | **Motor ADR USD Reversión Relativa 63d + Histéresis Top-4/7 + Tope Sectorial máx. 2 + Desacople del Semáforo Carry ARS** (con explicación técnica autoexplicada y sensibilidad `1,0%`). Replay `2025-12-31 → 2026-03-31` pasó de **`-5,33%` (DD `-15,0%`)** a **`+5,77%` (DD `-5,6%`, Sh `+1,41`)**. En `2019–2026` supera ampliamente a Equal-Weight B&H tanto en IS como en OOS incluso a `1,0%` de costo (`Validada OOS`). `64 passed`. |
+| Fase 6.0 (CP 6.0) | `2b7c8d9` | **Motor ADR USD Reversión Relativa 63d + Histéresis Top-4/7 + Tope Sectorial máx. 2 + Desacople del Semáforo Carry ARS** (con explicación técnica autoexplicada y sensibilidad `1,0%`). Replay `2025-12-31 → 2026-03-31` pasó de **`-5,33%` (DD `-15,0%`)** a **`+5,77%` (DD `-5,6%`, Sh `+1,41`)**. `64 passed`. |
+| **Fase 6.1 (CP 6.1)** | *(actual)* | **Factores Globales (`VIX, US10Y, DXY, WTI`) + Semáforo Propio de Riesgo USD (`usd_risk_engine.py`)** integrado en Tablero de Órdenes (4ta sub-pestaña), Replay Lab, Monitor de Mercado y `data/published/` (`1,281 MB`, 18/18 tickers OK). Overlay GD30D `Full +57,10%` (`DD -47,57%`) vs B&H `+42,75%` (`DD -51,81%`); Overlay ADRs EW `Full +197,88%` (`DD -71,87%`) vs B&H `+154,87%` (`DD -78,44%`). `67 passed`. |
 
 ---
 
@@ -140,7 +141,7 @@ Litoral_Macro/
 
 ### Mediano Plazo (v6.0 / v6.1 / v6.2 — Profundidad Cuantitativa y Fundamentales)
 - [x] **Motor ADR v6.0 Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial máx. 2 + Desacople Carry ARS** *(completado en CP 6.0; `Validada OOS` neto de `0,5%` y `1,0%`).*
-- [ ] **v6.1 — Factores globales ex-ante y Semáforo Riesgo USD propio:** descargar `VIX`, `US10Y`, `DXY` y `WTI/Brent` desde Yahoo Finance para construir un semáforo separado de riesgo Soberano/Equity USD (distinto del semáforo de Carry ARS) y evaluar *duration* + peso total de Soberanos USD según nivel absoluto de EMBI.
+- [x] **v6.1 — Factores globales ex-ante (`VIX, US10Y, DXY, WTI`) y Semáforo Riesgo USD propio** *(completado en CP 6.1; seguro anticrisis fuerte en Full/IS, etiquetado honestamente `Referencia táctica / No supera B&H` en OOS bull 2024–2026).*
 - [ ] **v6.2 — Fundamentales trimestrales de ADRs (SEC EDGAR `6-K`/`20-F`):** agregar ratios de calidad y valuación (`EV/EBITDA`, `P/B`, `Deuda Neta/EBITDA`) como filtro anti-"trampa de valor" sobre la reversión técnica.
 - [ ] **Universo CEDEARs y Bonos Corporativos (ONs USD):** sumar tabla `market_ons_daily` (YPF, Pampa, TGS, Vista, Telecom, Pan American) con curvas de crédito corporativo argentino vs soberanos USD (`spread corporativo - soberano`).
 - [ ] **Ampliación de `replay_lab.py`:**

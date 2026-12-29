@@ -68,6 +68,8 @@ def _build_asset_registry() -> Dict[str, AssetMeta]:
         reg[s] = AssetMeta(s, "ADR USD", "USD", "market_equities_daily", s, "close", "yahoo_finance")
     for s in BENCH_MONITOR_SYMS:
         reg[s] = AssetMeta(s, "Benchmark", "USD", "market_equities_daily", s, "close", "yahoo_finance")
+    for s, unit in (("VIX", "PTS"), ("US10Y", "%"), ("DXY", "IDX"), ("WTI", "USD")):
+        reg[s] = AssetMeta(s, "Macro Global", unit, "market_equities_daily", s, "close", "yahoo_finance")
     for s, cur in SOV_MONITOR_SYMS:
         reg[s] = AssetMeta(s, "Soberano USD" if cur == "USD" else "Soberano ARS", cur, "market_bonds_daily", s, "close", "market_bonds_daily")
     for s in BONCER_MONITOR_SYMS:
