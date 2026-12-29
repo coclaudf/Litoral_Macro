@@ -15,7 +15,10 @@ from typing import Dict, List, Optional, Tuple
 import duckdb
 import pandas as pd
 import requests
-import yfinance as yf
+try:
+    import yfinance as yf
+except ImportError:
+    yf = None
 
 from src.utils.db import upsert_df
 
@@ -80,6 +83,8 @@ def _fetch_ticker_v8(symbol: str, desde: str, hasta: str, timeout: int = 15) -> 
 
 
 def _fetch_ticker_yf(symbol: str, desde: str, hasta: str) -> pd.DataFrame:
+    if yf is None:
+        raise ImportError("yfinance no instalado; se usa fallback Yahoo v8.")
     tk = yf.Ticker(symbol)
     hist = tk.history(start=desde, end=hasta, auto_adjust=False, actions=False)
     if hist is None or hist.empty:
