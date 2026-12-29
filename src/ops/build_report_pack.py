@@ -185,20 +185,35 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
         "",
         "### Impacto Proyectado en USD (%) sobre los 4 Perfiles y Activos Testigo",
         "",
-        "| Escenario | Pesos Cons. | Conservador | Moderado | Agresivo | GD30D (USD) | Reval. TIR (Mod.) | Haircut 25% GD30D |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Escenario | Pesos Cons. | Conservador | Moderado (pleno / -25%) | Agresivo (pleno / -25%) | GD30D (pleno / -25%) | Reval. TIR (Mod.) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for sc in pack["scenarios_2027"]:
         pr = sc["profile_returns_usd_pct"]
+        pr_hc = sc.get("profile_returns_haircut_25_usd_pct") or {}
         bm = sc["benchmark_returns_usd_pct"]
         reval_mod = sc["profile_waterfalls"]["Moderado"]["reval_tir_usd"] * 100.0
-        hc_txt = f"{sc['tail_sensitivity_haircut_25_gd30d_usd_pct']:+.2f}%" if sc.get("tail_sensitivity_haircut_25_gd30d_usd_pct") is not None else "n/a"
+        mod_txt = f"{pr['Moderado']:+.2f}%" if "Moderado" not in pr_hc else f"{pr['Moderado']:+.2f}% / {pr_hc['Moderado']:+.2f}%"
+        agr_txt = f"{pr['Agresivo']:+.2f}%" if "Agresivo" not in pr_hc else f"{pr['Agresivo']:+.2f}% / {pr_hc['Agresivo']:+.2f}%"
+        gd_hc = sc.get("tail_sensitivity_haircut_25_gd30d_usd_pct")
+        gd_txt = f"{bm['GD30D']:+.2f}%" if gd_hc is None else f"{bm['GD30D']:+.2f}% / {gd_hc:+.2f}%"
         lines.append(
             f"| {sc['label']} | {pr['Pesos Conservador']:+.2f}% | {pr['Conservador']:+.2f}% | "
-            f"{pr['Moderado']:+.2f}% | {pr['Agresivo']:+.2f}% | {bm['GD30D']:+.2f}% | {reval_mod:+.2f} pp | {hc_txt} |"
+            f"{mod_txt} | {agr_txt} | {gd_txt} | {reval_mod:+.2f} pp |"
         )
 
+    sm = pack["scenarios_methodology"]
+    tr = pack["template_rules_v72"]
     lines += [
+        "",
+        "### Metodología y Reglas de Plantilla (v7.3 / C8)",
+        "",
+        f"- **Reconciliación BADLAR:** spot DuckDB **`{sm['badlar_spot_duckdb_pct']:.3f}%`** (`{sm['badlar_spot_date']}`) vs base DSGE v2.1 **`{sm['badlar_dsge_base_pct']:.2f}%`** (brecha fija `{sm['badlar_basis_bps']:+.1f} pb`). {sm['anchor_rule']}",
+        f"- **Rotación dinámica:** {tr['profile_dynamic_rotation_note']}",
+        f"- **ADRs SEC 20-F:** {tr['adr_selection_sec20f_note']}",
+        f"- **RIN BCRA:** {tr['rin_bcra_terminology_note']}",
+        f"- **Techo técnico EMBI (`4B`/`5B`):** {tr['embi_tail_cap_note']}",
+        f"- **Margen gráfico obligatorio:** `+{tr['chart_margin_rule_pp']:.2f} pp`",
         "",
         "## 6. Frescura Sectorial INDEC",
         "",
@@ -343,6 +358,56 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             )
             profile_portfolios_scen[pname] = _map_portfolio_for_scenario(ex["weights"], lecap_pick, boncer_pick, sov_pick)
 
+        profile_weights_snapshot_pct = {
+            p["perfil"]: dict(p["asignacion_vigente"]) for p in profiles_list
+        }
+
+        # Reconciliación explícita BADLAR spot DuckDB vs base implícita DSGE v2.1 (~55 pb)
+        badlar_row = con.execute(
+            "SELECT fecha, tasa_badlar_tna FROM bcra_daily WHERE tasa_badlar_tna IS NOT NULL ORDER BY fecha DESC LIMIT 1"
+        ).fetchone()
+        badlar_spot_date = str(pd.to_datetime(badlar_row[0]).date()) if badlar_row else None
+        badlar_spot_pct = round(float(badlar_row[1]), 3) if badlar_row else 22.625
+        badlar_dsge_base_pct = 23.17
+        badlar_basis_bps = round((badlar_dsge_base_pct - badlar_spot_pct) * 100.0, 1)
+
+        scenarios_methodology = {
+            "badlar_spot_duckdb_pct": badlar_spot_pct,
+            "badlar_spot_date": badlar_spot_date,
+            "badlar_dsge_base_pct": badlar_dsge_base_pct,
+            "badlar_basis_bps": badlar_basis_bps,
+            "anchor_rule": (
+                f"Se adopta como ancla canónica única el spot real observado en DuckDB "
+                f"(BADLAR={badlar_spot_pct:.3f}% al {badlar_spot_date}, EMBI={spot['spot_embi_pbs']} pb, "
+                f"MEP={spot['spot_mep_clean']}); la brecha fija de {badlar_basis_bps:+.1f} pb respecto de la "
+                f"base implícita DSGE v2.1 ({badlar_dsge_base_pct:.2f}%) se reconcilia sin alterar los ΔTasa."
+            ),
+        }
+
+        template_rules_v72 = {
+            "profile_dynamic_rotation_note": (
+                "Los 4 perfiles (`Pesos Conservador`, `Conservador`, `Moderado`, `Agresivo`) aplican rotación "
+                "causal mensual (`v7.0.1` + semáforos `v7.2`/`v7.3`): cuando `Riesgo USD = AMARILLO`, los bloques "
+                "de riesgo USD se escalan al 75% y el remanente pasa a `CASH_USD`."
+            ),
+            "adr_selection_sec20f_note": (
+                "Selección `v6.2` de ADRs por reversión relativa 63d (rezagados #1–#4) con histéresis Top-7, "
+                "tope sectorial máx. 2 y exclusión causal de `TRAMPA_VALOR` según filings SEC `20-F` (`filed_date <= fecha`)."
+            ),
+            "rin_bcra_terminology_note": (
+                "Las reservas se distinguen explícitamente entre `reservas_brutas_usd` (stock contable BCRA) y "
+                "`rin_neta_tesoro_musd` (RIN netas descontando encajes, swap y pasivos de corto plazo, con rezago "
+                "`max(corte+10d, primer día del mes siguiente)`)."
+            ),
+            "embi_tail_cap_note": (
+                "En los escenarios de cola `4B` (`1.450 pb`) y `5B` (`1.650 pb`), `EMBI > 1.200 pb` aplica "
+                "sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración "
+                "(`credit_stress_haircut_pct=25%`) sobre todos los perfiles."
+            ),
+            "badlar_reconciliation_note": scenarios_methodology["anchor_rule"],
+            "chart_margin_rule_pp": 0.15,
+        }
+
         # 5 escenarios 2027 anclados al spot real de DuckDB
         spot_fx = float(spot["spot_mep_clean"] or 1.0)
         scen_defs = [
@@ -378,13 +443,21 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 br = run_what_if_scenario(con, {b_sym: 1.0}, params, curves=curves, betas_df=betas_df)
                 bm_rets[b_sym] = round(br["summary"]["total_ret_usd"] * 100.0, 2)
 
-            # Sensibilidad explícita a estrés de crédito (haircut 25%) si EMBI proyectado > 1200 pb
+            # Doble corrida en cola (4B/5B, EMBI > 1200 pb): pago pleno (0%) y estrés de crédito (haircut 25%)
             tail_hc_gd30 = None
+            prof_rets_hc: Optional[Dict[str, float]] = None
+            prof_wfs_hc: Optional[Dict[str, Dict[str, float]]] = None
             if t_embi > 1200.0:
                 params_hc = dict(params)
                 params_hc["credit_stress_haircut_pct"] = 25.0
                 br_hc = run_what_if_scenario(con, {"GD30D": 1.0}, params_hc, curves=curves, betas_df=betas_df)
                 tail_hc_gd30 = round(br_hc["summary"]["total_ret_usd"] * 100.0, 2)
+                prof_rets_hc = {}
+                prof_wfs_hc = {}
+                for pname in PROFILES_ORDER:
+                    sc_hc = run_what_if_scenario(con, profile_portfolios_scen[pname], params_hc, curves=curves, betas_df=betas_df)
+                    prof_rets_hc[pname] = round(sc_hc["summary"]["total_ret_usd"] * 100.0, 2)
+                    prof_wfs_hc[pname] = sc_hc["waterfall"]
 
             sc_mod_ref = run_what_if_scenario(con, profile_portfolios_scen["Moderado"], params, curves=curves, betas_df=betas_df)
             scenarios_out.append(
@@ -394,8 +467,15 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                     "params": params,
                     "spot_anchor": sc_mod_ref["summary"]["spot_anchor"],
                     "waterfall": sc_mod_ref["waterfall"],
+                    "profile_weights_used_pct": profile_weights_snapshot_pct,
+                    "profile_instruments_used_pct": {
+                        pn: {ik: round(iv * 100.0, 2) for ik, iv in idict.items()}
+                        for pn, idict in profile_portfolios_scen.items()
+                    },
                     "profile_returns_usd_pct": prof_rets,
                     "profile_waterfalls": prof_wfs,
+                    "profile_returns_haircut_25_usd_pct": prof_rets_hc,
+                    "profile_waterfalls_haircut_25": prof_wfs_hc,
                     "benchmark_returns_usd_pct": bm_rets,
                     "tail_sensitivity_haircut_25_gd30d_usd_pct": tail_hc_gd30,
                     "methodology_notes": sc_mod_ref["methodology_notes"],
@@ -447,7 +527,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 )
 
         pack: Dict[str, Any] = {
-            "version": "v7.2",
+            "version": "v7.3",
             "period": period,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "itcrm_base": "Dic-2015=100",
@@ -463,6 +543,8 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "rankings": rankings,
             "energy_split": energy_split,
             "profiles_v701": profiles_list,
+            "scenarios_methodology": scenarios_methodology,
+            "template_rules_v72": template_rules_v72,
             "scenarios_2027": scenarios_out,
             "sectoral_freshness": sectoral_freshness,
             "adr_signals_v62": adr_signals_v62,

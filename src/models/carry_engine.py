@@ -310,15 +310,23 @@ def run_carry_backtest(
     reentry_threshold: float = 55.0,
     round_trip_cost: float = 0.005,
 ) -> Tuple[pd.DataFrame, Dict[str, dict]]:
-    """Simula estrategias de carry en USD estrictamente sin *look-ahead bias*.
+    """Simula estrategias de carry en USD estrictamente sin *look-ahead bias* (v7.3).
 
-    - La posición que rige en el retorno `t-1 → t` se decide exclusivamente con `risk_score[t-1]`.
+    Desdoble Diagnóstico vs. Gatillo Táctico:
+    - La capa de diagnóstico (`risk_score`, `semaforo`, `semaforo_display`, `structural_alert`)
+      mantiene intactas las bandas absolutas ex-ante de v7.2.
+    - La regla táctica *standalone* (`t-1 → t`) exige **nivel + deterioro cambiario** para salir
+      a USD (`score[t-1] >= exit_threshold` **y** `brecha > SMA60` o `Δ20d > 0`), y permite
+      reingresar a ARS cuando `score[t-1] < reentry_threshold` **o** la presión cambiaria
+      comprime de forma sostenida (`brecha < SMA60`, `Δ20d < 0` y `Δ20d(score_brecha) <= 0`).
     - `round_trip_cost = 0.005` (0.5% ida y vuelta → `0.25%` descontado en cada switch ARS↔USD).
-    - Regla con histéresis: sale a USD (`pos=0`) si `score >= exit_threshold`;
-      reingresa a ARS (`pos=1`) si `score < reentry_threshold`.
     """
     one_way_cost = round_trip_cost / 2.0
-    bt = df_scored[["fecha", "ret_ars_1d", "benchmark_rate_source", "risk_score", "semaforo", fx_col]].copy()
+    keep_cols = ["fecha", "ret_ars_1d", "benchmark_rate_source", "risk_score", "semaforo", fx_col]
+    for opt_c in ("brecha_ccl", "score_brecha"):
+        if opt_c in df_scored.columns and opt_c not in keep_cols:
+            keep_cols.append(opt_c)
+    bt = df_scored[keep_cols].copy()
     bt = bt.sort_values("fecha").reset_index(drop=True)
     bt["fx"] = bt[fx_col].astype(float).ffill()
     bt["carry_ret_1d_always"] = np.where(
@@ -327,17 +335,50 @@ def run_carry_backtest(
         0.0,
     )
 
-    # Decisión causal usando score al cierre de t-1
+    if "brecha_ccl" in bt.columns:
+        brecha = pd.to_numeric(bt["brecha_ccl"], errors="coerce").ffill()
+        brecha_sma60 = brecha.rolling(60, min_periods=20).mean()
+        brecha_chg_20d = brecha.diff(20)
+        if "score_brecha" in bt.columns:
+            sb_chg_20d = pd.to_numeric(bt["score_brecha"], errors="coerce").ffill().diff(20).fillna(0.0)
+        else:
+            sb_chg_20d = pd.Series(0.0, index=bt.index, dtype=float)
+        fx_det = pd.Series(
+            np.where(brecha_sma60.isna(), True, (brecha > brecha_sma60) | (brecha_chg_20d > 0.0)),
+            index=bt.index,
+            dtype=bool,
+        )
+        fx_comp = pd.Series(
+            np.where(
+                brecha_sma60.isna(),
+                False,
+                (brecha < brecha_sma60) & (brecha_chg_20d < 0.0) & (sb_chg_20d <= 0.0),
+            ),
+            index=bt.index,
+            dtype=bool,
+        )
+    else:
+        fx_det = pd.Series(True, index=bt.index, dtype=bool)
+        fx_comp = pd.Series(False, index=bt.index, dtype=bool)
+
+    bt["fx_deteriorating"] = fx_det
+    bt["fx_compressing"] = fx_comp
+
+    # Decisión causal usando score y dirección FX al cierre de t-1
     prev_score = bt["risk_score"].shift(1)
+    prev_det = bt["fx_deteriorating"].shift(1)
+    prev_comp = bt["fx_compressing"].shift(1)
     positions: List[int] = []
     cur_pos = 1  # inicia en carry ARS
-    for sc in prev_score:
+    for sc, det, comp in zip(prev_score, prev_det, prev_comp):
         if pd.isna(sc):
             positions.append(cur_pos)
             continue
-        if cur_pos == 1 and float(sc) >= exit_threshold:
+        is_det = True if pd.isna(det) else bool(det)
+        is_comp = False if pd.isna(comp) else bool(comp)
+        if cur_pos == 1 and float(sc) >= exit_threshold and is_det:
             cur_pos = 0
-        elif cur_pos == 0 and float(sc) < reentry_threshold:
+        elif cur_pos == 0 and (float(sc) < reentry_threshold or is_comp):
             cur_pos = 1
         positions.append(cur_pos)
 
@@ -466,5 +507,9 @@ def run_carry_monitor(con: duckdb.DuckDBPyConnection, round_trip_cost: float = 0
             "brecha_ccl_pct": brecha_last_pct,
             "regime_no_cepo_flag": regime_no_cepo,
             "regime_diagnostic_note": regime_note,
+            "tactical_switch_rule": (
+                "Nivel + deterioro FX (v7.3): sale a USD si score >= 65 y brecha CCL > SMA60 o Δ20d > 0; "
+                "reingresa a ARS si score < 55 o compresión FX sostenida (brecha < SMA60, Δ20d < 0 y Δ20d score_brecha <= 0)."
+            ),
         },
     }

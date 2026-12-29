@@ -16,7 +16,12 @@ sin *curve-fitting* ni percentiles deformados por crisis 2019–2024):
 3. **Volatilidad Global — `VIX` (20%):** `<=14 → 0`, `>=32 → 100`.
 4. **Commodities / `WTI` (15%, inverso):** `>=USD 80 → 0`, `<=USD 45 → 100`.
 
-Semáforo: `VERDE < 35` | `AMARILLO 35–65` | `ROJO >= 65`.
+Semáforo de Diagnóstico / Sizing: `VERDE < 35` | `AMARILLO 35–65` | `ROJO >= 65`.
+Gatillo Táctico de Overlay *standalone* (v7.3, nivel + dirección, causal al cierre `t-1`):
+- Salida defensiva (`25%` Soberanos / `50%` ADRs): `usd_risk_score >= 65` **y** `EMBI` deteriorándose
+  (`embi_pbs > SMA60(embi_pbs)` o `Δ20d > 0`).
+- Reingreso pleno (`100%`): `usd_risk_score <= 50` **o** `EMBI` comprimiendo de forma sostenida
+  (`embi_pbs < SMA60(embi_pbs)` y `Δ20d < 0`).
 Convención Sharpe: `Rf_USD = 0%`, retornos diarios aritméticos anualizados.
 """
 
@@ -181,21 +186,47 @@ def compute_usd_risk_score(df_panel: pd.DataFrame) -> pd.DataFrame:
         np.where(out["usd_risk_score"] >= 65.0, "ROJO", np.where(out["usd_risk_score"] >= 35.0, "AMARILLO", "VERDE")),
     )
 
-    # Exposiciones con histéresis estrictamente causal (AMARILLO = cautela informativa sin liquidación forzada)
+    # Dirección causal del riesgo país (EMBI) para desacoplar diagnóstico de gatillo táctico
+    embi_sma60 = embi.rolling(60, min_periods=20).mean()
+    embi_chg_20d = embi.diff(20)
+    embi_det = pd.Series(
+        np.where(embi_sma60.isna(), True, (embi > embi_sma60) | (embi_chg_20d > 0.0)),
+        index=out.index,
+        dtype=bool,
+    )
+    embi_comp = pd.Series(
+        np.where(embi_sma60.isna(), False, (embi < embi_sma60) & (embi_chg_20d < 0.0)),
+        index=out.index,
+        dtype=bool,
+    )
+    out["embi_sma60"] = embi_sma60
+    out["embi_chg_20d"] = embi_chg_20d
+    out["embi_deteriorating"] = embi_det
+    out["embi_compressing"] = embi_comp
+
+    # Gatillo táctico de overlay con histéresis estrictamente causal (nivel + dirección):
+    # - Sale a defensivo (0.25 / 0.50) si score >= 65 Y EMBI deteriorándose.
+    # - Reingresa pleno (1.0 / 1.0) si score <= 50 O EMBI comprimiendo de forma sostenida.
     sov_exp: List[float] = []
     adr_exp: List[float] = []
+    tac_state: List[str] = []
     cur_sov, cur_adr = 1.0, 1.0
-    for sc in out["usd_risk_score"]:
+    cur_state = "PLENO"
+    for sc, det, comp in zip(out["usd_risk_score"], embi_det, embi_comp):
         if pd.notna(sc):
-            if float(sc) >= 65.0:
+            if float(sc) >= 65.0 and bool(det):
                 cur_sov, cur_adr = 0.25, 0.50
-            elif float(sc) <= 50.0:
+                cur_state = "DEFENSIVO"
+            elif float(sc) <= 50.0 or bool(comp):
                 cur_sov, cur_adr = 1.0, 1.0
+                cur_state = "PLENO"
         sov_exp.append(cur_sov)
         adr_exp.append(cur_adr)
+        tac_state.append(cur_state)
 
     out["sov_target_exposure"] = sov_exp
     out["adr_target_exposure"] = adr_exp
+    out["tactical_overlay_state"] = tac_state
     return out
 
 
@@ -207,10 +238,20 @@ def _run_overlay_backtest(
     round_trip_cost: float = 0.005,
     exit_thr: float = 65.0,
     reentry_thr: float = 50.0,
+    deteriorating_series: Optional[pd.Series] = None,
+    compressing_series: Optional[pd.Series] = None,
 ) -> Tuple[pd.DataFrame, Dict[str, dict]]:
-    """Backtest causal de overlay defensivo (`pos[t]` decidido exclusivamente con `score[t-1]`)."""
+    """Backtest causal de overlay defensivo (`pos[t]` decidido exclusivamente con `score[t-1]` y dirección EMBI[t-1])."""
     df = pd.DataFrame({"ret_bh": asset_ret, "score": score_series}).sort_index()
     df["ret_bh"] = df["ret_bh"].fillna(0.0)
+    if deteriorating_series is not None:
+        df["det"] = deteriorating_series.reindex(df.index).ffill().fillna(True).astype(bool)
+    else:
+        df["det"] = True
+    if compressing_series is not None:
+        df["comp"] = compressing_series.reindex(df.index).ffill().fillna(False).astype(bool)
+    else:
+        df["comp"] = False
 
     pos_list: List[float] = []
     cur_pos = 1.0
@@ -219,10 +260,12 @@ def _run_overlay_backtest(
             pos_list.append(cur_pos)
             continue
         sc_prev = df["score"].iloc[i - 1]
+        det_prev = bool(df["det"].iloc[i - 1])
+        comp_prev = bool(df["comp"].iloc[i - 1])
         if pd.notna(sc_prev):
-            if float(sc_prev) >= exit_thr:
+            if float(sc_prev) >= exit_thr and det_prev:
                 cur_pos = defensive_exp
-            elif float(sc_prev) <= reentry_thr:
+            elif float(sc_prev) <= reentry_thr or comp_prev:
                 cur_pos = 1.0
         pos_list.append(cur_pos)
 
@@ -256,7 +299,7 @@ def run_usd_risk_monitor(
     con: duckdb.DuckDBPyConnection,
     round_trip_cost: float = 0.005,
 ) -> Dict[str, object]:
-    """Ejecuta el Semáforo de Riesgo USD / Global (v7.2) y backtests causales de overlay."""
+    """Ejecuta el Semáforo de Riesgo USD / Global (v7.3: diagnóstico v7.2 + overlay táctico nivel/dirección)."""
     panel = load_usd_risk_panel(con)
     scored = compute_usd_risk_score(panel)
     if scored.empty:
@@ -279,6 +322,14 @@ def run_usd_risk_monitor(
         "dxy": None if pd.isna(last["DXY"]) else round(float(last["DXY"]), 2),
         "wti": None if pd.isna(last["WTI"]) else round(float(last["WTI"]), 2),
         "embi_pbs": None if pd.isna(last["EMBI"]) else round(float(last["EMBI"]), 1),
+        "embi_deteriorating": bool(last["embi_deteriorating"]),
+        "embi_compressing": bool(last["embi_compressing"]),
+        "tactical_overlay_state": str(last["tactical_overlay_state"]),
+        "tactical_trigger_note": (
+            "Capa diagnóstico/sizing (`usd_semaforo`) desacoplada del gatillo táctico de overlay: "
+            "sale a defensivo si score >= 65 y EMBI deteriorándose (>SMA60 o Δ20d>0); "
+            "reingresa pleno si score <= 50 o EMBI comprimiendo (<SMA60 y Δ20d<0)."
+        ),
         "sov_target_exposure": round(float(last["sov_target_exposure"]), 2),
         "adr_target_exposure": round(float(last["adr_target_exposure"]), 2),
         "regime_note": (
@@ -287,12 +338,15 @@ def run_usd_risk_monitor(
             else (
                 "Cautela / Selectivo: condiciones globales o spread soberano exigentes; monitorear duration y stops ATR."
                 if last["usd_semaforo"] == "AMARILLO"
-                else "Estrés global/EMBI extremo: overlay defensivo activo (25% Soberanos / 50% ADRs)."
+                else "Estrés global/EMBI extremo: overlay defensivo activo si EMBI deteriora (25% Soberanos / 50% ADRs)."
             )
         ),
     }
 
-    score_s = scored.set_index("fecha")["usd_risk_score"]
+    scored_idx = scored.set_index("fecha")
+    score_s = scored_idx["usd_risk_score"]
+    det_s = scored_idx["embi_deteriorating"]
+    comp_s = scored_idx["embi_compressing"]
 
     # Overlay 1: Soberano GD30D Total Return USD (100% / 25%)
     from src.models.bonds_curves import build_bond_total_return_series
@@ -305,7 +359,13 @@ def run_usd_risk_monitor(
         ("out_of_sample_2024_2026", date(2024, 1, 1), gd_ret.index.max()),
     ]
     bt_sov, sum_sov = _run_overlay_backtest(
-        gd_ret, score_s.reindex(gd_ret.index).ffill(), defensive_exp=0.25, splits=sov_splits, round_trip_cost=round_trip_cost
+        gd_ret,
+        score_s.reindex(gd_ret.index).ffill(),
+        defensive_exp=0.25,
+        splits=sov_splits,
+        round_trip_cost=round_trip_cost,
+        deteriorating_series=det_s,
+        compressing_series=comp_s,
     )
 
     # Overlay 2: ADRs Equal-Weight USD (100% / 50%)
@@ -321,7 +381,13 @@ def run_usd_risk_monitor(
         ("out_of_sample_2023_2026", date(2023, 1, 1), ew_ret.index.max()),
     ]
     bt_adr, sum_adr = _run_overlay_backtest(
-        ew_ret, score_s.reindex(ew_ret.index).ffill(), defensive_exp=0.50, splits=adr_splits, round_trip_cost=round_trip_cost
+        ew_ret,
+        score_s.reindex(ew_ret.index).ffill(),
+        defensive_exp=0.50,
+        splits=adr_splits,
+        round_trip_cost=round_trip_cost,
+        deteriorating_series=det_s,
+        compressing_series=comp_s,
     )
 
     dist = scored["usd_semaforo"].value_counts(normalize=True).round(3).to_dict()

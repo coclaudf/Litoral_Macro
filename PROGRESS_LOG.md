@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 7.2 completado (Recalibración institucional ex-ante de semáforos Riesgo USD y Carry ARS, alerta estructural `VERDE CON CAUTELA`, `C7_SEMAPHORE_ECONOMIC_SANITY` `PASS` y `market_pack_2026_12` v7.2). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 7.3 completado (Desdoble diagnóstico vs gatillos tácticos nivel+dirección, Gatekeeper unificado `8/8` `C1..C8`, reconciliación BADLAR y `market_pack_2026_12` v7.3). Listo para auditoría externa.
 > **Fecha:** 2026-12-29
 
 ---
@@ -1918,3 +1918,60 @@ tests/test_semaphores_v72.py::test_report_gatekeeper_c7_semaphore_economic_sanit
 ============================= 12 passed in 18.86s ==============================
 ```
 Total suite verificada: **`91/91` tests en verde.**
+
+---
+
+## 18. Checkpoint 7.3 — Desdoble Diagnóstico vs. Gatillo Táctico, Gatekeeper `8/8` y `market_pack` v7.3 (`2026-12-29`)
+
+### 18.1. Comparativa Honesta `Pre-v7.2` vs `v7.2` vs `v7.3` (cero *curve-fitting*)
+
+#### `Carry ARS` regla *standalone* (`MEP`, neto `0.5%` i/v, `Rf_USD = 0%`)
+| Periodo | Always-In Carry | Pre-v7.2 | v7.2 | **v7.3 (Nivel + Deterioro FX)** |
+| :--- | ---: | ---: | ---: | ---: |
+| Full `2019–2026` | `+2.14%` (`Sh +0.14`, `DD -62.34%`) | `+23.51%` (`Sh +0.23`, `6` sw.) | `-35.98%` (`Sh -0.15`, `8` sw.) | `-26.22%` (`Sh -0.05`, `DD -67.62%`, `28` sw.) |
+| OOS `2023–2026` | `+69.10%` (`Sh +0.66`, `DD -30.20%`) | `+122.88%` (`Sh +1.10`, `3` sw.) | `+43.41%` (`Sh +0.61`, `4` sw.) | **`+80.80%` (`Sh +0.84`, `DD -24.33%`, `14` sw.)** |
+| YTD `2026` | `+17.37%` (`Sh +1.84`, `DD -7.76%`) | `+17.37%` (`0` sw.) | `+17.37%` (`0` sw.) | **`+17.37%` (`Sh +1.84`, `0` sw.)** |
+
+#### `USD_RISK` overlay *standalone* (neto `0.5%` i/v)
+| Activo / Periodo | Buy & Hold | Pre-v7.2 | v7.2 | **v7.3 (Nivel + Deterioro EMBI)** |
+| :--- | ---: | ---: | ---: | ---: |
+| `GD30D` Full `21–26` | `+167.22%` (`Sh 0.68`, `DD -50.89%`) | `+194.10%` (`Sh 0.74`, `DD -46.58%`) | `+37.64%` (`Sh 0.36`, `DD -36.43%`) | **`+161.66%` (`Sh 0.71`, `DD -36.83%`, `22` sw.)** |
+| `GD30D` OOS `24–26` | `+147.43%` (`Sh 1.34`, `DD -26.17%`) | `+134.91%` (`Sh 1.28`) | `+50.51%` (`Sh 0.78`) | `+108.38%` (`Sh 1.13`, `DD -27.98%`, `6` sw.) |
+| `ADRs EW` Full `19–26` | `+154.87%` (`Sh 0.50`, `DD -78.44%`) | `+197.88%` (`Sh 0.54`, `DD -71.87%`) | `+28.94%` (`Sh 0.30`, `DD -69.28%`) | **`+99.09%` (`Sh 0.43`, `DD -69.28%`, `34` sw.)** |
+| `ADRs EW` OOS `23–26` | `+229.58%` (`Sh 0.84`, `DD -52.87%`) | `+205.31%` (`Sh 0.80`) | `+64.14%` (`Sh 0.49`) | `+123.47%` (`Sh 0.64`, `DD -56.34%`, `10` sw.) |
+
+#### 4 Perfiles `portfolio_profiles.py` (capa diagnóstico/sizing `v7.2` 100% preservada)
+| Perfil (`Balanceado`) | Full `21–26` (Sh / DD) | OOS `24–26` (Sh) | **YTD 2026** (DD) | Asignación vigente `2026-12-29` |
+| :--- | ---: | ---: | ---: | :--- |
+| **`Pesos Conservador`** | `+56.02%` (`0.55` / `-25.91%`) | `+70.85%` (`1.10`) | **`+16.65%`** (`-7.76%`) | `CARRY_ARS 100%` |
+| **`Conservador`** | **`+25.79%`** (`0.64` / `-12.99%`) | `+29.22%` (`1.11`) | **`+7.32%`** (`-3.51%`) | `CASH_USD 55%, CARRY_ARS 45%` |
+| **`Moderado`** | `+73.45%` (**`0.87` / `-18.13%`**) | `+43.92%` (`1.09`) | **`-0.58%`** (`-10.52%`) | `CASH_USD 40%, CARRY_ARS 30%, GD30D 15%, ADRs 15%` |
+| **`Agresivo`** | `+106.10%` (**`0.84` / `-25.61%`**) | `+42.85%` (`0.78`) | **`-9.98%`** (`-18.72%`) | `CASH_USD 23.75%, CARRY_ARS 20%, GD30D 18.75%, ADRs 37.5%` |
+
+#### Badges `estado_validacion` vigentes (`build_unified_signals`)
+- `Carry Macro ARS/USD` (`semanal` y `mensual`): **`Validada OOS`**
+- `ADRs USD` (`Agro`, `Bancos`, `Energía`, `Materiales` — `semanal` y `mensual`): **`Validada OOS`**
+- `Arbitraje Soberanos USD` (`semanal_tactico`): **`Validada OOS`** | (`mensual_posicional`): `Referencia táctica / No supera B&H`
+- `Riesgo USD Global (Soberanos/ADRs)` (`semanal` y `mensual`): `Referencia táctica / No supera B&H` *(supera Sharpe y MaxDD Full, pero detrás de B&H en OOS `24–26`)*
+- `Rotación Pesos (LECAP vs CER)` (`semanal` y `mensual`): `Referencia táctica / No supera B&H`
+
+### 18.2. Lectura Live al `2026-12-29`, Reconciliación BADLAR y Gatekeeper `8/8`
+- **Riesgo USD Global:** **`AMARILLO` (`46.41`)** | `EMBI=59.4` (`794 pb`), `US10Y=89.3` (`5.04%`), `DXY=73.7` (`106.32`), `VIX=11.3` (`16.04`), `WTI=0.1` (`79.97`) | `embi_compressing=True` → `tactical_overlay_state=PLENO`.
+- **Carry ARS:** **`VERDE CON CAUTELA`** (`semaforo=VERDE`, score **`38.67`**) | `score_brecha=14.02` (`fricción=28.04`, `vol_mep_20d=0.0` / `6.58%`) | alerta estructural **`ALTA — Atraso cambiario real`** (`score_itcrm=87.13`).
+- **Reconciliación BADLAR:** ancla única = spot DuckDB **`22.625%`** (`2026-12-24`) vs base DSGE v2.1 `23.17%` (`+54.5 pb`).
+- **Gatekeeper `8/8` (`C1..C8`):** **`status = "PASS"`**, `blockers = []`, `warnings = []`. `used==prof: True` en los 5 escenarios 2027.
+- **`quality_audit.py`:** `status=YELLOW critical=0 warnings=1`.
+- **`data/published/`:** `1.309 MB` (14 tablas, sin cambios estructurales).
+
+### 18.3. Salida Real de `.venv/bin/pytest -v` (Checkpoint 7.3)
+```text
+tests/test_tactical_v73.py::test_usd_risk_level_plus_direction_tactical_rule PASSED [ 93%]
+tests/test_tactical_v73.py::test_usd_risk_v73_zero_lookahead_future_perturbation PASSED [ 94%]
+tests/test_tactical_v73.py::test_carry_level_plus_fx_deterioration_and_perturbation PASSED [ 95%]
+tests/test_tactical_v73.py::test_report_gatekeeper_unified_8_of_8_and_c8_failures PASSED [ 96%]
+tests/test_usd_risk_engine.py::test_global_factors_present_and_clean PASSED [ 97%]
+tests/test_usd_risk_engine.py::test_usd_risk_score_zero_lookahead_and_bounds PASSED [ 98%]
+tests/test_usd_risk_engine.py::test_usd_risk_monitor_summaries_and_monitor_integration PASSED [100%]
+
+======================== 95 passed in 207.66s (0:03:27) ========================
+```

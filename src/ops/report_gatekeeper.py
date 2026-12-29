@@ -254,6 +254,74 @@ def validate_report_packs(
         f"EMBI={embi_v}, US10Y={us10y_v}, ScoreUSD={usd_sc_v}, Carry={car_sem}/{car_disp} (itcrm={car_itcrm}); desvíos={sem_issues}",
     )
 
+    # 8. Reglas de plantilla v7.2/v7.3 + reconciliación BADLAR + coherencia pesos perfiles vs escenarios
+    tpl_issues: List[str] = []
+    tpl_rules = market_pack.get("template_rules_v72")
+    req_tpl_keys = (
+        "profile_dynamic_rotation_note",
+        "adr_selection_sec20f_note",
+        "rin_bcra_terminology_note",
+        "embi_tail_cap_note",
+        "badlar_reconciliation_note",
+    )
+    if not isinstance(tpl_rules, dict):
+        tpl_issues.append("Falta bloque template_rules_v72")
+    else:
+        for rk in req_tpl_keys:
+            if not str(tpl_rules.get(rk, "")).strip():
+                tpl_issues.append(f"template_rules_v72.{rk} vacío o ausente")
+        margin_pp = tpl_rules.get("chart_margin_rule_pp")
+        if margin_pp is None or float(margin_pp) < 0.15:
+            tpl_issues.append(f"chart_margin_rule_pp inválido ({margin_pp} < 0.15)")
+
+    scen_meth = market_pack.get("scenarios_methodology")
+    req_sm_keys = ("badlar_spot_duckdb_pct", "badlar_dsge_base_pct", "badlar_basis_bps", "anchor_rule")
+    if not isinstance(scen_meth, dict):
+        tpl_issues.append("Falta bloque scenarios_methodology")
+    else:
+        for sk in req_sm_keys:
+            if scen_meth.get(sk) is None or str(scen_meth.get(sk)).strip() == "":
+                tpl_issues.append(f"scenarios_methodology.{sk} vacío o ausente")
+
+    if market_pack.get("engine_checkpoint_note"):
+        tpl_issues.append(f"Existe engine_checkpoint_note residual de código desincronizado: {market_pack.get('engine_checkpoint_note')}")
+
+    # Validación cruzada de pesos: asignacion_vigente (profiles_v701) == profile_weights_used_pct (scenarios_2027)
+    prof_alloc_map = {
+        str(p.get("perfil")): p.get("asignacion_vigente", {})
+        for p in profiles
+        if isinstance(p, dict) and p.get("perfil")
+    }
+    for sc in scenarios:
+        sc_id = sc.get("id", "?")
+        used_map = sc.get("profile_weights_used_pct")
+        if not isinstance(used_map, dict):
+            tpl_issues.append(f"{sc_id}: falta profile_weights_used_pct")
+            continue
+        for pname, expected_alloc in prof_alloc_map.items():
+            sc_entry = used_map.get(pname)
+            if not isinstance(sc_entry, dict):
+                tpl_issues.append(f"{sc_id}: falta profile_weights_used_pct.{pname}")
+                continue
+            exp_sum = sum(float(v) for v in expected_alloc.values())
+            used_sum = sum(float(v) for v in sc_entry.values())
+            if abs(used_sum - 100.0) > 0.15 or abs(used_sum - exp_sum) > 0.15:
+                tpl_issues.append(f"{sc_id}.{pname}: suma pesos escenario={used_sum:.2f}% vs perfil={exp_sum:.2f}%")
+            # Comparar bucket a bucket / activo exacto
+            all_keys = set(expected_alloc.keys()) | set(sc_entry.keys())
+            for k in sorted(all_keys):
+                ev = float(expected_alloc.get(k, 0.0))
+                uv = float(sc_entry.get(k, 0.0))
+                if abs(ev - uv) > 0.15:
+                    tpl_issues.append(f"{sc_id}.{pname}.{k}: peso escenario={uv:.2f}% != perfil={ev:.2f}%")
+
+    _record(
+        "C8_TEMPLATE_RULES_V72",
+        "Reglas de plantilla v7.2, reconciliación BADLAR y coherencia pesos escenarios/perfiles",
+        len(tpl_issues) == 0,
+        f"Reglas verificadas={len(req_tpl_keys) + 1}, escenarios={len(scenarios)}; desvíos={tpl_issues}",
+    )
+
     status = "PASS" if not blockers else "FAIL"
     return {
         "status": status,

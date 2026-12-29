@@ -1,7 +1,7 @@
 {
-  "version": "v7.2",
+  "version": "v7.3",
   "period": "2026-12",
-  "generated_at_utc": "2026-12-29T17:52:23+00:00",
+  "generated_at_utc": "2026-12-29T18:12:32+00:00",
   "itcrm_base": "Dic-2015=100",
   "spot_anchor": {
     "spot_date": "2026-12-29",
@@ -42,7 +42,8 @@
       },
       "brecha_ccl_pct": 6.97,
       "regime_no_cepo_flag": false,
-      "regime_diagnostic_note": "Régimen con brecha cambiaria activa (6.97% actual): complementar con el Semáforo de Riesgo USD (`usd_risk_engine.py`) para riesgo soberano y global."
+      "regime_diagnostic_note": "Régimen con brecha cambiaria activa (6.97% actual): complementar con el Semáforo de Riesgo USD (`usd_risk_engine.py`) para riesgo soberano y global.",
+      "tactical_switch_rule": "Nivel + deterioro FX (v7.3): sale a USD si score >= 65 y brecha CCL > SMA60 o Δ20d > 0; reingresa a ARS si score < 55 o compresión FX sostenida (brecha < SMA60, Δ20d < 0 y Δ20d score_brecha <= 0)."
     },
     "usd_risk_global": {
       "fecha": "2026-12-29",
@@ -65,6 +66,10 @@
       "dxy": 106.32,
       "wti": 79.97,
       "embi_pbs": 794.0,
+      "embi_deteriorating": false,
+      "embi_compressing": true,
+      "tactical_overlay_state": "PLENO",
+      "tactical_trigger_note": "Capa diagnóstico/sizing (`usd_semaforo`) desacoplada del gatillo táctico de overlay: sale a defensivo si score >= 65 y EMBI deteriorándose (>SMA60 o Δ20d>0); reingresa pleno si score <= 50 o EMBI comprimiendo (<SMA60 y Δ20d<0).",
       "sov_target_exposure": 1.0,
       "adr_target_exposure": 1.0,
       "regime_note": "Cautela / Selectivo: condiciones globales o spread soberano exigentes; monitorear duration y stops ATR."
@@ -651,6 +656,21 @@
       "ytd_2026_sharpe": -0.71
     }
   ],
+  "scenarios_methodology": {
+    "badlar_spot_duckdb_pct": 22.625,
+    "badlar_spot_date": "2026-12-24",
+    "badlar_dsge_base_pct": 23.17,
+    "badlar_basis_bps": 54.5,
+    "anchor_rule": "Se adopta como ancla canónica única el spot real observado en DuckDB (BADLAR=22.625% al 2026-12-24, EMBI=794.0 pb, MEP=1652.57); la brecha fija de +54.5 pb respecto de la base implícita DSGE v2.1 (23.17%) se reconcilia sin alterar los ΔTasa."
+  },
+  "template_rules_v72": {
+    "profile_dynamic_rotation_note": "Los 4 perfiles (`Pesos Conservador`, `Conservador`, `Moderado`, `Agresivo`) aplican rotación causal mensual (`v7.0.1` + semáforos `v7.2`/`v7.3`): cuando `Riesgo USD = AMARILLO`, los bloques de riesgo USD se escalan al 75% y el remanente pasa a `CASH_USD`.",
+    "adr_selection_sec20f_note": "Selección `v6.2` de ADRs por reversión relativa 63d (rezagados #1–#4) con histéresis Top-7, tope sectorial máx. 2 y exclusión causal de `TRAMPA_VALOR` según filings SEC `20-F` (`filed_date <= fecha`).",
+    "rin_bcra_terminology_note": "Las reservas se distinguen explícitamente entre `reservas_brutas_usd` (stock contable BCRA) y `rin_neta_tesoro_musd` (RIN netas descontando encajes, swap y pasivos de corto plazo, con rezago `max(corte+10d, primer día del mes siguiente)`).",
+    "embi_tail_cap_note": "En los escenarios de cola `4B` (`1.450 pb`) y `5B` (`1.650 pb`), `EMBI > 1.200 pb` aplica sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración (`credit_stress_haircut_pct=25%`) sobre todos los perfiles.",
+    "badlar_reconciliation_note": "Se adopta como ancla canónica única el spot real observado en DuckDB (BADLAR=22.625% al 2026-12-24, EMBI=794.0 pb, MEP=1652.57); la brecha fija de +54.5 pb respecto de la base implícita DSGE v2.1 (23.17%) se reconcilia sin alterar los ΔTasa.",
+    "chart_margin_rule_pp": 0.15
+  },
   "scenarios_2027": [
     {
       "id": "1_base_rem",
@@ -691,6 +711,60 @@
         "riesgo_equity_usd": 0.011766,
         "total_ret_usd": 0.04615
       },
+      "profile_weights_used_pct": {
+        "Pesos Conservador": {
+          "CARRY_ARS": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "CARRY_ARS": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "CARRY_ARS": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "CARRY_ARS": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
+      "profile_instruments_used_pct": {
+        "Pesos Conservador": {
+          "S16A7": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "S16A7": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "S16A7": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "S16A7": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
       "profile_returns_usd_pct": {
         "Pesos Conservador": 6.44,
         "Conservador": 2.9,
@@ -727,6 +801,8 @@
           "total_ret_usd": 0.061124
         }
       },
+      "profile_returns_haircut_25_usd_pct": null,
+      "profile_waterfalls_haircut_25": null,
       "benchmark_returns_usd_pct": {
         "GD30D": 10.04,
         "AL30D": 11.85,
@@ -780,6 +856,60 @@
         "riesgo_equity_usd": 0.023146,
         "total_ret_usd": 0.079612
       },
+      "profile_weights_used_pct": {
+        "Pesos Conservador": {
+          "CARRY_ARS": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "CARRY_ARS": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "CARRY_ARS": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "CARRY_ARS": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
+      "profile_instruments_used_pct": {
+        "Pesos Conservador": {
+          "S16A7": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "S16A7": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "S16A7": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "S16A7": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
       "profile_returns_usd_pct": {
         "Pesos Conservador": 12.86,
         "Conservador": 5.79,
@@ -816,6 +946,8 @@
           "total_ret_usd": 0.105937
         }
       },
+      "profile_returns_haircut_25_usd_pct": null,
+      "profile_waterfalls_haircut_25": null,
       "benchmark_returns_usd_pct": {
         "GD30D": 11.92,
         "AL30D": 13.7,
@@ -869,6 +1001,60 @@
         "riesgo_equity_usd": -0.005932,
         "total_ret_usd": 0.019358
       },
+      "profile_weights_used_pct": {
+        "Pesos Conservador": {
+          "CARRY_ARS": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "CARRY_ARS": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "CARRY_ARS": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "CARRY_ARS": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
+      "profile_instruments_used_pct": {
+        "Pesos Conservador": {
+          "S16A7": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "S16A7": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "S16A7": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "S16A7": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
       "profile_returns_usd_pct": {
         "Pesos Conservador": 4.74,
         "Conservador": 2.13,
@@ -905,6 +1091,8 @@
           "total_ret_usd": 0.008483
         }
       },
+      "profile_returns_haircut_25_usd_pct": null,
+      "profile_waterfalls_haircut_25": null,
       "benchmark_returns_usd_pct": {
         "GD30D": 7.38,
         "AL30D": 9.22,
@@ -958,6 +1146,60 @@
         "riesgo_equity_usd": -0.024944,
         "total_ret_usd": -0.056956
       },
+      "profile_weights_used_pct": {
+        "Pesos Conservador": {
+          "CARRY_ARS": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "CARRY_ARS": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "CARRY_ARS": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "CARRY_ARS": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
+      "profile_instruments_used_pct": {
+        "Pesos Conservador": {
+          "S16A7": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "S16A7": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "S16A7": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "S16A7": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
       "profile_returns_usd_pct": {
         "Pesos Conservador": -12.32,
         "Conservador": -5.54,
@@ -992,6 +1234,42 @@
           "efecto_fx_usd": -0.105216,
           "riesgo_equity_usd": -0.062361,
           "total_ret_usd": -0.080817
+        }
+      },
+      "profile_returns_haircut_25_usd_pct": {
+        "Pesos Conservador": -12.32,
+        "Conservador": -5.54,
+        "Moderado": -8.45,
+        "Agresivo": -11.52
+      },
+      "profile_waterfalls_haircut_25": {
+        "Pesos Conservador": {
+          "carry_cupon_usd": 0.402886,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.526082,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": -0.123196
+        },
+        "Conservador": {
+          "carry_cupon_usd": 0.181299,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.236737,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": -0.055438
+        },
+        "Moderado": {
+          "carry_cupon_usd": 0.133975,
+          "reval_tir_usd": -0.035704,
+          "efecto_fx_usd": -0.157825,
+          "riesgo_equity_usd": -0.024944,
+          "total_ret_usd": -0.084498
+        },
+        "Agresivo": {
+          "carry_cupon_usd": 0.096964,
+          "reval_tir_usd": -0.04463,
+          "efecto_fx_usd": -0.105216,
+          "riesgo_equity_usd": -0.062361,
+          "total_ret_usd": -0.115243
         }
       },
       "benchmark_returns_usd_pct": {
@@ -1047,6 +1325,60 @@
         "riesgo_equity_usd": -0.055196,
         "total_ret_usd": -0.095214
       },
+      "profile_weights_used_pct": {
+        "Pesos Conservador": {
+          "CARRY_ARS": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "CARRY_ARS": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "CARRY_ARS": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "CARRY_ARS": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
+      "profile_instruments_used_pct": {
+        "Pesos Conservador": {
+          "S16A7": 100.0
+        },
+        "Conservador": {
+          "CASH_USD": 55.0,
+          "S16A7": 45.0
+        },
+        "Moderado": {
+          "CASH_USD": 40.0,
+          "S16A7": 30.0,
+          "GD30D": 15.0,
+          "YPF": 3.75,
+          "CRESY": 3.75,
+          "VIST": 3.75,
+          "SUPV": 3.75
+        },
+        "Agresivo": {
+          "CASH_USD": 23.75,
+          "S16A7": 20.0,
+          "GD30D": 18.75,
+          "YPF": 9.38,
+          "CRESY": 9.38,
+          "VIST": 9.38,
+          "SUPV": 9.38
+        }
+      },
       "profile_returns_usd_pct": {
         "Pesos Conservador": -14.23,
         "Conservador": -6.4,
@@ -1081,6 +1413,42 @@
           "efecto_fx_usd": -0.1115,
           "riesgo_equity_usd": -0.137989,
           "total_ret_usd": -0.163108
+        }
+      },
+      "profile_returns_haircut_25_usd_pct": {
+        "Pesos Conservador": -14.23,
+        "Conservador": -6.4,
+        "Moderado": -12.22,
+        "Agresivo": -19.68
+      },
+      "profile_waterfalls_haircut_25": {
+        "Pesos Conservador": {
+          "carry_cupon_usd": 0.415186,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.557498,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": -0.142312
+        },
+        "Conservador": {
+          "carry_cupon_usd": 0.186834,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.250874,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": -0.06404
+        },
+        "Moderado": {
+          "carry_cupon_usd": 0.137665,
+          "reval_tir_usd": -0.037408,
+          "efecto_fx_usd": -0.167249,
+          "riesgo_equity_usd": -0.055196,
+          "total_ret_usd": -0.122187
+        },
+        "Agresivo": {
+          "carry_cupon_usd": 0.099424,
+          "reval_tir_usd": -0.04676,
+          "efecto_fx_usd": -0.1115,
+          "riesgo_equity_usd": -0.137989,
+          "total_ret_usd": -0.196824
         }
       },
       "benchmark_returns_usd_pct": {
@@ -1273,6 +1641,12 @@
         "title": "Coherencia económica de semáforos Riesgo USD y Carry ARS",
         "status": "PASS",
         "detail": "EMBI=794.0, US10Y=5.04, ScoreUSD=46.41, Carry=VERDE/VERDE CON CAUTELA (itcrm=87.13); desvíos=[]"
+      },
+      {
+        "code": "C8_TEMPLATE_RULES_V72",
+        "title": "Reglas de plantilla v7.2, reconciliación BADLAR y coherencia pesos escenarios/perfiles",
+        "status": "PASS",
+        "detail": "Reglas verificadas=6, escenarios=5; desvíos=[]"
       }
     ],
     "blockers": [],
