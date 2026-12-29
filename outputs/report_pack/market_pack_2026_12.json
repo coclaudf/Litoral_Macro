@@ -1,7 +1,7 @@
 {
-  "version": "v7.1",
+  "version": "v7.2",
   "period": "2026-12",
-  "generated_at_utc": "2026-12-29T16:18:12+00:00",
+  "generated_at_utc": "2026-12-29T17:52:23+00:00",
   "itcrm_base": "Dic-2015=100",
   "spot_anchor": {
     "spot_date": "2026-12-29",
@@ -21,11 +21,16 @@
       "benchmark_rate_fecha": "2026-12-24",
       "benchmark_rate_source": "TAMAR",
       "benchmark_tna_pct": 24.5,
-      "risk_score": 35.86,
+      "risk_score": 38.67,
       "semaforo": "VERDE",
+      "semaforo_display": "VERDE CON CAUTELA",
+      "structural_alert": "ALTA — Atraso cambiario real",
       "score_real_rate": 36.58,
       "score_itcrm": 87.13,
-      "score_brecha": 0.0,
+      "score_brecha": 14.02,
+      "score_brecha_friccion": 28.04,
+      "score_fx_vol": 0.0,
+      "fx_vol_20d_pct": 6.58,
       "score_rin": 23.97,
       "score_fiscal": 13.13,
       "subscore_weights": {
@@ -41,12 +46,20 @@
     },
     "usd_risk_global": {
       "fecha": "2026-12-29",
-      "usd_semaforo": "VERDE",
-      "usd_risk_score": 14.03,
-      "score_embi": 9.2,
-      "score_vix": 2.6,
-      "score_fin": 15.3,
-      "score_wti": 42.4,
+      "usd_semaforo": "AMARILLO",
+      "usd_risk_score": 46.41,
+      "score_embi": 59.4,
+      "score_vix": 11.3,
+      "score_fin": 81.5,
+      "score_us10y": 89.3,
+      "score_dxy": 73.7,
+      "score_wti": 0.1,
+      "subscore_weights": {
+        "embi": 0.4,
+        "fin_global": 0.25,
+        "vix": 0.2,
+        "wti": 0.15
+      },
       "vix": 16.04,
       "us10y": 5.04,
       "dxy": 106.32,
@@ -54,7 +67,7 @@
       "embi_pbs": 794.0,
       "sov_target_exposure": 1.0,
       "adr_target_exposure": 1.0,
-      "regime_note": "Riesgo global/EMBI bajo: exposición plena a Soberanos USD y ADRs."
+      "regime_note": "Cautela / Selectivo: condiciones globales o spread soberano exigentes; monitorear duration y stops ATR."
     }
   },
   "sovereigns_total_return": {
@@ -566,15 +579,15 @@
       "asignacion_vigente": {
         "CARRY_ARS": 100.0
       },
-      "full_ret_pct": 56.6,
+      "full_ret_pct": 56.02,
       "full_sharpe": 0.55,
       "full_max_dd_pct": -25.91,
-      "oos_ret_pct": 71.23,
+      "oos_ret_pct": 70.85,
       "oos_sharpe": 1.1,
-      "ytd_2026_ret_pct": 16.43,
-      "ytd_2026_vol_pct": 9.27,
+      "ytd_2026_ret_pct": 16.65,
+      "ytd_2026_vol_pct": 9.19,
       "ytd_2026_max_dd_pct": -7.76,
-      "ytd_2026_sharpe": 1.78
+      "ytd_2026_sharpe": 1.81
     },
     {
       "perfil": "Conservador",
@@ -583,59 +596,59 @@
         "CASH_USD": 55.0,
         "CARRY_ARS": 45.0
       },
-      "full_ret_pct": 18.72,
-      "full_sharpe": 0.51,
-      "full_max_dd_pct": -13.41,
-      "oos_ret_pct": 29.35,
+      "full_ret_pct": 25.79,
+      "full_sharpe": 0.64,
+      "full_max_dd_pct": -12.99,
+      "oos_ret_pct": 29.22,
       "oos_sharpe": 1.11,
-      "ytd_2026_ret_pct": 7.23,
-      "ytd_2026_vol_pct": 4.17,
+      "ytd_2026_ret_pct": 7.32,
+      "ytd_2026_vol_pct": 4.13,
       "ytd_2026_max_dd_pct": -3.51,
-      "ytd_2026_sharpe": 1.79
+      "ytd_2026_sharpe": 1.82
     },
     {
       "perfil": "Moderado",
       "estilo": "Balanceado",
       "asignacion_vigente": {
-        "CASH_USD": 30.0,
+        "CASH_USD": 40.0,
         "CARRY_ARS": 30.0,
-        "GD30D": 20.0,
-        "YPF": 5.0,
-        "CRESY": 5.0,
-        "VIST": 5.0,
-        "SUPV": 5.0
+        "GD30D": 15.0,
+        "YPF": 3.75,
+        "CRESY": 3.75,
+        "VIST": 3.75,
+        "SUPV": 3.75
       },
-      "full_ret_pct": 78.67,
-      "full_sharpe": 0.83,
-      "full_max_dd_pct": -21.29,
-      "oos_ret_pct": 50.2,
-      "oos_sharpe": 1.11,
-      "ytd_2026_ret_pct": -1.32,
-      "ytd_2026_vol_pct": 8.11,
-      "ytd_2026_max_dd_pct": -11.02,
-      "ytd_2026_sharpe": -0.13
+      "full_ret_pct": 73.45,
+      "full_sharpe": 0.87,
+      "full_max_dd_pct": -18.13,
+      "oos_ret_pct": 43.92,
+      "oos_sharpe": 1.09,
+      "ytd_2026_ret_pct": -0.58,
+      "ytd_2026_vol_pct": 7.92,
+      "ytd_2026_max_dd_pct": -10.52,
+      "ytd_2026_sharpe": -0.04
     },
     {
       "perfil": "Agresivo",
       "estilo": "Balanceado",
       "asignacion_vigente": {
-        "CASH_USD": 5.0,
+        "CASH_USD": 23.75,
         "CARRY_ARS": 20.0,
-        "GD30D": 25.0,
-        "YPF": 12.5,
-        "CRESY": 12.5,
-        "VIST": 12.5,
-        "SUPV": 12.5
+        "GD30D": 18.75,
+        "YPF": 9.38,
+        "CRESY": 9.38,
+        "VIST": 9.38,
+        "SUPV": 9.38
       },
-      "full_ret_pct": 125.1,
-      "full_sharpe": 0.81,
-      "full_max_dd_pct": -31.47,
-      "oos_ret_pct": 50.44,
+      "full_ret_pct": 106.1,
+      "full_sharpe": 0.84,
+      "full_max_dd_pct": -25.61,
+      "oos_ret_pct": 42.85,
       "oos_sharpe": 0.78,
-      "ytd_2026_ret_pct": -11.07,
-      "ytd_2026_vol_pct": 14.55,
-      "ytd_2026_max_dd_pct": -19.35,
-      "ytd_2026_sharpe": -0.78
+      "ytd_2026_ret_pct": -9.98,
+      "ytd_2026_vol_pct": 14.27,
+      "ytd_2026_max_dd_pct": -18.72,
+      "ytd_2026_sharpe": -0.71
     }
   ],
   "scenarios_2027": [
@@ -672,17 +685,17 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.100667,
-        "reval_tir_usd": 0.002602,
+        "carry_cupon_usd": 0.096297,
+        "reval_tir_usd": 0.001952,
         "efecto_fx_usd": -0.063865,
-        "riesgo_equity_usd": 0.015688,
-        "total_ret_usd": 0.055093
+        "riesgo_equity_usd": 0.011766,
+        "total_ret_usd": 0.04615
       },
       "profile_returns_usd_pct": {
         "Pesos Conservador": 6.44,
         "Conservador": 2.9,
-        "Moderado": 5.51,
-        "Agresivo": 7.72
+        "Moderado": 4.61,
+        "Agresivo": 6.11
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
@@ -700,18 +713,18 @@
           "total_ret_usd": 0.028985
         },
         "Moderado": {
-          "carry_cupon_usd": 0.100667,
-          "reval_tir_usd": 0.002602,
+          "carry_cupon_usd": 0.096297,
+          "reval_tir_usd": 0.001952,
           "efecto_fx_usd": -0.063865,
-          "riesgo_equity_usd": 0.015688,
-          "total_ret_usd": 0.055093
+          "riesgo_equity_usd": 0.011766,
+          "total_ret_usd": 0.04615
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.077308,
-          "reval_tir_usd": 0.003253,
+          "carry_cupon_usd": 0.071845,
+          "reval_tir_usd": 0.00244,
           "efecto_fx_usd": -0.042576,
-          "riesgo_equity_usd": 0.039221,
-          "total_ret_usd": 0.077205
+          "riesgo_equity_usd": 0.029416,
+          "total_ret_usd": 0.061124
         }
       },
       "benchmark_returns_usd_pct": {
@@ -761,17 +774,17 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.089929,
-        "reval_tir_usd": 0.006356,
+        "carry_cupon_usd": 0.085559,
+        "reval_tir_usd": 0.004767,
         "efecto_fx_usd": -0.033859,
-        "riesgo_equity_usd": 0.030861,
-        "total_ret_usd": 0.093286
+        "riesgo_equity_usd": 0.023146,
+        "total_ret_usd": 0.079612
       },
       "profile_returns_usd_pct": {
         "Pesos Conservador": 12.86,
         "Conservador": 5.79,
-        "Moderado": 9.33,
-        "Agresivo": 13.27
+        "Moderado": 7.96,
+        "Agresivo": 10.59
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
@@ -789,18 +802,18 @@
           "total_ret_usd": 0.057885
         },
         "Moderado": {
-          "carry_cupon_usd": 0.089929,
-          "reval_tir_usd": 0.006356,
+          "carry_cupon_usd": 0.085559,
+          "reval_tir_usd": 0.004767,
           "efecto_fx_usd": -0.033859,
-          "riesgo_equity_usd": 0.030861,
-          "total_ret_usd": 0.093286
+          "riesgo_equity_usd": 0.023146,
+          "total_ret_usd": 0.079612
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.070149,
-          "reval_tir_usd": 0.007945,
+          "carry_cupon_usd": 0.064686,
+          "reval_tir_usd": 0.005959,
           "efecto_fx_usd": -0.022573,
-          "riesgo_equity_usd": 0.077152,
-          "total_ret_usd": 0.132673
+          "riesgo_equity_usd": 0.057864,
+          "total_ret_usd": 0.105937
         }
       },
       "benchmark_returns_usd_pct": {
@@ -850,17 +863,17 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.119689,
-        "reval_tir_usd": -0.002728,
+        "carry_cupon_usd": 0.115319,
+        "reval_tir_usd": -0.002046,
         "efecto_fx_usd": -0.087983,
-        "riesgo_equity_usd": -0.007909,
-        "total_ret_usd": 0.021068
+        "riesgo_equity_usd": -0.005932,
+        "total_ret_usd": 0.019358
       },
       "profile_returns_usd_pct": {
         "Pesos Conservador": 4.74,
         "Conservador": 2.13,
-        "Moderado": 2.11,
-        "Agresivo": 0.81
+        "Moderado": 1.94,
+        "Agresivo": 0.85
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
@@ -878,18 +891,18 @@
           "total_ret_usd": 0.02134
         },
         "Moderado": {
-          "carry_cupon_usd": 0.119689,
-          "reval_tir_usd": -0.002728,
+          "carry_cupon_usd": 0.115319,
+          "reval_tir_usd": -0.002046,
           "efecto_fx_usd": -0.087983,
-          "riesgo_equity_usd": -0.007909,
-          "total_ret_usd": 0.021068
+          "riesgo_equity_usd": -0.005932,
+          "total_ret_usd": 0.019358
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.089989,
-          "reval_tir_usd": -0.003411,
+          "carry_cupon_usd": 0.084527,
+          "reval_tir_usd": -0.002558,
           "efecto_fx_usd": -0.058656,
-          "riesgo_equity_usd": -0.019773,
-          "total_ret_usd": 0.00815
+          "riesgo_equity_usd": -0.01483,
+          "total_ret_usd": 0.008483
         }
       },
       "benchmark_returns_usd_pct": {
@@ -939,17 +952,17 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.138345,
-        "reval_tir_usd": -0.010884,
+        "carry_cupon_usd": 0.133975,
+        "reval_tir_usd": -0.008163,
         "efecto_fx_usd": -0.157825,
-        "riesgo_equity_usd": -0.033259,
-        "total_ret_usd": -0.063622
+        "riesgo_equity_usd": -0.024944,
+        "total_ret_usd": -0.056956
       },
       "profile_returns_usd_pct": {
         "Pesos Conservador": -12.32,
         "Conservador": -5.54,
-        "Moderado": -6.36,
-        "Agresivo": -9.95
+        "Moderado": -5.7,
+        "Agresivo": -8.08
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
@@ -967,18 +980,18 @@
           "total_ret_usd": -0.055438
         },
         "Moderado": {
-          "carry_cupon_usd": 0.138345,
-          "reval_tir_usd": -0.010884,
+          "carry_cupon_usd": 0.133975,
+          "reval_tir_usd": -0.008163,
           "efecto_fx_usd": -0.157825,
-          "riesgo_equity_usd": -0.033259,
-          "total_ret_usd": -0.063622
+          "riesgo_equity_usd": -0.024944,
+          "total_ret_usd": -0.056956
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.102426,
-          "reval_tir_usd": -0.013604,
+          "carry_cupon_usd": 0.096964,
+          "reval_tir_usd": -0.010203,
           "efecto_fx_usd": -0.105216,
-          "riesgo_equity_usd": -0.083148,
-          "total_ret_usd": -0.099543
+          "riesgo_equity_usd": -0.062361,
+          "total_ret_usd": -0.080817
         }
       },
       "benchmark_returns_usd_pct": {
@@ -1028,17 +1041,17 @@
         "itcrm_base": "Dic-2015=100"
       },
       "waterfall": {
-        "carry_cupon_usd": 0.142035,
-        "reval_tir_usd": -0.013913,
+        "carry_cupon_usd": 0.137665,
+        "reval_tir_usd": -0.010435,
         "efecto_fx_usd": -0.167249,
-        "riesgo_equity_usd": -0.073594,
-        "total_ret_usd": -0.112721
+        "riesgo_equity_usd": -0.055196,
+        "total_ret_usd": -0.095214
       },
       "profile_returns_usd_pct": {
         "Pesos Conservador": -14.23,
         "Conservador": -6.4,
-        "Moderado": -11.27,
-        "Agresivo": -20.8
+        "Moderado": -9.52,
+        "Agresivo": -16.31
       },
       "profile_waterfalls": {
         "Pesos Conservador": {
@@ -1056,18 +1069,18 @@
           "total_ret_usd": -0.06404
         },
         "Moderado": {
-          "carry_cupon_usd": 0.142035,
-          "reval_tir_usd": -0.013913,
+          "carry_cupon_usd": 0.137665,
+          "reval_tir_usd": -0.010435,
           "efecto_fx_usd": -0.167249,
-          "riesgo_equity_usd": -0.073594,
-          "total_ret_usd": -0.112721
+          "riesgo_equity_usd": -0.055196,
+          "total_ret_usd": -0.095214
         },
         "Agresivo": {
-          "carry_cupon_usd": 0.104886,
-          "reval_tir_usd": -0.017391,
+          "carry_cupon_usd": 0.099424,
+          "reval_tir_usd": -0.013043,
           "efecto_fx_usd": -0.1115,
-          "riesgo_equity_usd": -0.183986,
-          "total_ret_usd": -0.20799
+          "riesgo_equity_usd": -0.137989,
+          "total_ret_usd": -0.163108
         }
       },
       "benchmark_returns_usd_pct": {
@@ -1254,6 +1267,12 @@
         "title": "ISAC sin rezago respecto a IPI Manufacturero",
         "status": "PASS",
         "detail": "max_ipi=2026-10, max_isac=2026-10, max_super=2026-10"
+      },
+      {
+        "code": "C7_SEMAPHORE_ECONOMIC_SANITY",
+        "title": "Coherencia económica de semáforos Riesgo USD y Carry ARS",
+        "status": "PASS",
+        "detail": "EMBI=794.0, US10Y=5.04, ScoreUSD=46.41, Carry=VERDE/VERDE CON CAUTELA (itcrm=87.13); desvíos=[]"
       }
     ],
     "blockers": [],

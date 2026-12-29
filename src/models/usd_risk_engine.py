@@ -1,4 +1,4 @@
-"""Semáforo Propio de Riesgo USD / Global para Soberanos USD y ADRs (v6.1, estrictamente causal).
+"""Semáforo Propio de Riesgo USD / Global para Soberanos USD y ADRs (v7.2, estrictamente causal).
 
 Separa explícitamente el **riesgo USD/global** del **Semáforo de Carry ARS** (que mide riesgo de
 devaluación del peso). Lee únicamente series reales almacenadas en DuckDB:
@@ -6,13 +6,17 @@ devaluación del peso). Lee únicamente series reales almacenadas en DuckDB:
 - `embi_daily`: `embi_pbs`.
 - `market_bonds_daily`: `GD30D` para overlay soberano.
 
-Componentes transparentes sin sobre-optimización (0–100, mayor = mayor riesgo USD):
-1. **EMBI Momentum (35%):** 50% variación 20d (`-50..+200 bps`) + 50% desvío vs SMA60 (`-10%..+20%`).
-2. **VIX Global Stress (25%):** 50% nivel (`15..35`) + 50% variación 20d (`0..+10 pts`).
-3. **Condiciones Financieras US (25%):** 50% variación 20d `US10Y` (`0..+0.60 pp`) + 50% `DXY` 20d % (`0%..+5%`).
-4. **Viento en Contra Energía / WTI (15%):** caída 60d (`0%..-25%`).
+Bandas económicas absolutas *ex-ante* estándar de deuda emergente (0–100, mayor = mayor riesgo USD,
+sin *curve-fitting* ni percentiles deformados por crisis 2019–2024):
+1. **EMBI+ Argentina (40%):** tramos lineales anclados a acceso voluntario al crédito
+   (`<=350 pb → 0`, `450 pb → 25`, `800 pb → 60`, `>=1.400 pb → 100`).
+2. **Condiciones Financieras Globales (25%, 50/50):**
+   - `US10Y`: `<=3.25% → 0`, `>=5.25% → 100`.
+   - `DXY`: `<=96 → 0`, `>=110 → 100`.
+3. **Volatilidad Global — `VIX` (20%):** `<=14 → 0`, `>=32 → 100`.
+4. **Commodities / `WTI` (15%, inverso):** `>=USD 80 → 0`, `<=USD 45 → 100`.
 
-Semáforo: `VERDE < 40` | `AMARILLO 40–65` | `ROJO >= 65`.
+Semáforo: `VERDE < 35` | `AMARILLO 35–65` | `ROJO >= 65`.
 Convención Sharpe: `Rf_USD = 0%`, retornos diarios aritméticos anualizados.
 """
 
@@ -28,10 +32,28 @@ import pandas as pd
 from src.models.carry_engine import compute_perf_metrics
 
 GLOBAL_FACTOR_SYMBOLS: Tuple[str, ...] = ("VIX", "US10Y", "DXY", "WTI")
+USD_RISK_WEIGHTS: Dict[str, float] = {
+    "embi": 0.40,
+    "fin_global": 0.25,
+    "vix": 0.20,
+    "wti": 0.15,
+}
+_EMBI_KNOTS_X = np.array([350.0, 450.0, 800.0, 1400.0], dtype=float)
+_EMBI_KNOTS_Y = np.array([0.0, 25.0, 60.0, 100.0], dtype=float)
 
 
 def _clip_score(s: pd.Series, lo: float, hi: float) -> pd.Series:
     return ((s - lo) / (hi - lo)).clip(0.0, 1.0) * 100.0
+
+
+def _interp_embi_score(s: pd.Series) -> pd.Series:
+    """Interpolación lineal por tramos ex-ante para EMBI+ Argentina preservando NaN."""
+    vals = pd.to_numeric(s, errors="coerce").to_numpy(dtype=float)
+    out = np.full(vals.shape, np.nan, dtype=float)
+    mask = np.isfinite(vals)
+    if mask.any():
+        out[mask] = np.interp(vals[mask], _EMBI_KNOTS_X, _EMBI_KNOTS_Y)
+    return pd.Series(out, index=s.index, dtype=float)
 
 
 def load_usd_risk_panel(
@@ -106,7 +128,7 @@ def load_usd_risk_panel(
 
 
 def compute_usd_risk_score(df_panel: pd.DataFrame) -> pd.DataFrame:
-    """Calcula el Semáforo de Riesgo USD / Global (0–100) y exposiciones con histéresis."""
+    """Calcula el Semáforo de Riesgo USD / Global (0–100) con bandas absolutas ex-ante e histéresis."""
     if df_panel is None or df_panel.empty:
         return pd.DataFrame()
 
@@ -117,50 +139,49 @@ def compute_usd_risk_score(df_panel: pd.DataFrame) -> pd.DataFrame:
     dxy = pd.to_numeric(out["DXY"], errors="coerce").ffill()
     wti = pd.to_numeric(out["WTI"], errors="coerce").ffill()
 
-    # 1. EMBI momentum (35%)
-    embi_chg_20d = embi.diff(20)
-    embi_sma60 = embi.rolling(60, min_periods=20).mean()
-    embi_vs_sma60 = (embi / embi_sma60) - 1.0
-    s_embi = 0.5 * _clip_score(embi_chg_20d, -50.0, 200.0) + 0.5 * _clip_score(embi_vs_sma60, -0.10, 0.20)
+    # 1. EMBI+ Argentina (40%): bandas de acceso voluntario al crédito
+    s_embi = _interp_embi_score(embi)
 
-    # 2. VIX global stress (25%)
-    vix_chg_20d = vix.diff(20)
-    s_vix = 0.5 * _clip_score(vix, 15.0, 35.0) + 0.5 * _clip_score(vix_chg_20d, 0.0, 10.0)
+    # 2. Condiciones financieras globales US10Y + DXY (25%, 50/50 sobre no-NaN)
+    s_us10y = _clip_score(us10y, 3.25, 5.25)
+    s_dxy = _clip_score(dxy, 96.0, 110.0)
+    fin_num = s_us10y.fillna(0.0) * 0.5 + s_dxy.fillna(0.0) * 0.5
+    fin_den = s_us10y.notna().astype(float) * 0.5 + s_dxy.notna().astype(float) * 0.5
+    s_fin = pd.Series(np.where(fin_den > 0, fin_num / fin_den, np.nan), index=out.index, dtype=float)
 
-    # 3. Condiciones financieras US: US10Y + DXY (25%)
-    us10y_chg_20d = us10y.diff(20)
-    dxy_ret_20d = dxy.pct_change(20)
-    s_fin = 0.5 * _clip_score(us10y_chg_20d, 0.0, 0.60) + 0.5 * _clip_score(dxy_ret_20d, 0.0, 0.05)
+    # 3. Volatilidad global VIX (20%)
+    s_vix = _clip_score(vix, 14.0, 32.0)
 
-    # 4. Viento en contra Energía / WTI (15%)
-    wti_ret_60d = wti.pct_change(60)
-    s_wti = _clip_score(-wti_ret_60d, 0.0, 0.25)
+    # 4. Commodities / WTI inverso (15%): >=80 -> 0, <=45 -> 100
+    s_wti = _clip_score(-wti, -80.0, -45.0)
 
     num = (
-        s_embi.fillna(0.0) * 0.35
-        + s_vix.fillna(0.0) * 0.25
-        + s_fin.fillna(0.0) * 0.25
-        + s_wti.fillna(0.0) * 0.15
+        s_embi.fillna(0.0) * USD_RISK_WEIGHTS["embi"]
+        + s_fin.fillna(0.0) * USD_RISK_WEIGHTS["fin_global"]
+        + s_vix.fillna(0.0) * USD_RISK_WEIGHTS["vix"]
+        + s_wti.fillna(0.0) * USD_RISK_WEIGHTS["wti"]
     )
     den = (
-        s_embi.notna().astype(float) * 0.35
-        + s_vix.notna().astype(float) * 0.25
-        + s_fin.notna().astype(float) * 0.25
-        + s_wti.notna().astype(float) * 0.15
+        s_embi.notna().astype(float) * USD_RISK_WEIGHTS["embi"]
+        + s_fin.notna().astype(float) * USD_RISK_WEIGHTS["fin_global"]
+        + s_vix.notna().astype(float) * USD_RISK_WEIGHTS["vix"]
+        + s_wti.notna().astype(float) * USD_RISK_WEIGHTS["wti"]
     )
 
     out["score_embi"] = s_embi
-    out["score_vix"] = s_vix
+    out["score_us10y"] = s_us10y
+    out["score_dxy"] = s_dxy
     out["score_fin"] = s_fin
+    out["score_vix"] = s_vix
     out["score_wti"] = s_wti
     out["usd_risk_score"] = np.where(den > 0, num / den, np.nan)
     out["usd_semaforo"] = np.where(
         out["usd_risk_score"].isna(),
         "SIN_DATO",
-        np.where(out["usd_risk_score"] >= 65.0, "ROJO", np.where(out["usd_risk_score"] >= 40.0, "AMARILLO", "VERDE")),
+        np.where(out["usd_risk_score"] >= 65.0, "ROJO", np.where(out["usd_risk_score"] >= 35.0, "AMARILLO", "VERDE")),
     )
 
-    # Exposiciones con histéresis estrictamente causal (decisión en t usa score[t])
+    # Exposiciones con histéresis estrictamente causal (AMARILLO = cautela informativa sin liquidación forzada)
     sov_exp: List[float] = []
     adr_exp: List[float] = []
     cur_sov, cur_adr = 1.0, 1.0
@@ -235,7 +256,7 @@ def run_usd_risk_monitor(
     con: duckdb.DuckDBPyConnection,
     round_trip_cost: float = 0.005,
 ) -> Dict[str, object]:
-    """Ejecuta el Semáforo de Riesgo USD / Global y backtests causales de overlay."""
+    """Ejecuta el Semáforo de Riesgo USD / Global (v7.2) y backtests causales de overlay."""
     panel = load_usd_risk_panel(con)
     scored = compute_usd_risk_score(panel)
     if scored.empty:
@@ -249,7 +270,10 @@ def run_usd_risk_monitor(
         "score_embi": None if pd.isna(last["score_embi"]) else round(float(last["score_embi"]), 1),
         "score_vix": None if pd.isna(last["score_vix"]) else round(float(last["score_vix"]), 1),
         "score_fin": None if pd.isna(last["score_fin"]) else round(float(last["score_fin"]), 1),
+        "score_us10y": None if pd.isna(last["score_us10y"]) else round(float(last["score_us10y"]), 1),
+        "score_dxy": None if pd.isna(last["score_dxy"]) else round(float(last["score_dxy"]), 1),
         "score_wti": None if pd.isna(last["score_wti"]) else round(float(last["score_wti"]), 1),
+        "subscore_weights": dict(USD_RISK_WEIGHTS),
         "vix": None if pd.isna(last["VIX"]) else round(float(last["VIX"]), 2),
         "us10y": None if pd.isna(last["US10Y"]) else round(float(last["US10Y"]), 2),
         "dxy": None if pd.isna(last["DXY"]) else round(float(last["DXY"]), 2),
@@ -261,7 +285,7 @@ def run_usd_risk_monitor(
             "Riesgo global/EMBI bajo: exposición plena a Soberanos USD y ADRs."
             if last["usd_semaforo"] == "VERDE"
             else (
-                "Alerta moderada global/EMBI: monitorear duration y stops ATR."
+                "Cautela / Selectivo: condiciones globales o spread soberano exigentes; monitorear duration y stops ATR."
                 if last["usd_semaforo"] == "AMARILLO"
                 else "Estrés global/EMBI extremo: overlay defensivo activo (25% Soberanos / 50% ADRs)."
             )
@@ -304,6 +328,7 @@ def run_usd_risk_monitor(
     return {
         "history": scored,
         "latest_signal": latest_signal,
+        "subscore_weights": dict(USD_RISK_WEIGHTS),
         "distribution": dist,
         "bt_sov_overlay": bt_sov,
         "summary_sov_overlay": sum_sov,

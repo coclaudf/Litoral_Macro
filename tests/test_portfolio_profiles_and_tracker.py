@@ -79,7 +79,7 @@ def test_bearish_trend_regime_cuts_adr_exposure_on_2026_09_25() -> None:
     assert pf["scale_factors"]["trend_scale"] == pytest.approx(0.25)
     # Moderado base ADRS = 20%, escalado por 0.25 = 5.0%
     assert pf["effective_buckets"]["ADRS"] == pytest.approx(0.05, abs=1e-3)
-    assert pf["effective_buckets"]["CASH_USD"] > 0.45
+    assert pf["effective_buckets"]["CASH_USD"] >= 0.45
 
 
 def test_zero_lookahead_trend_and_ex_ante_future_perturbation(tmp_path: Path) -> None:

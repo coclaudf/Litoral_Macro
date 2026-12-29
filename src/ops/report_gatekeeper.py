@@ -222,6 +222,38 @@ def validate_report_packs(
         severity="warning",
     )
 
+    # 7. Coherencia económica de semáforos (v7.2)
+    sems = market_pack.get("semaphores", {}) if isinstance(market_pack, dict) else {}
+    usd_s = sems.get("usd_risk_global", {}) if isinstance(sems, dict) else {}
+    car_s = sems.get("carry_ars", {}) if isinstance(sems, dict) else {}
+    sem_issues: List[str] = []
+
+    embi_v = usd_s.get("embi_pbs")
+    us10y_v = usd_s.get("us10y")
+    usd_sc_v = usd_s.get("usd_risk_score")
+    if embi_v is not None and us10y_v is not None and usd_sc_v is not None:
+        if float(embi_v) >= 750.0 and float(us10y_v) >= 4.75 and float(usd_sc_v) < 30.0:
+            sem_issues.append(
+                f"Riesgo USD irreal: usd_risk_score={usd_sc_v} (<30) con EMBI={embi_v} pb y US10Y={us10y_v}%"
+            )
+
+    car_sem = str(car_s.get("semaforo", ""))
+    car_itcrm = car_s.get("score_itcrm")
+    car_disp = str(car_s.get("semaforo_display", ""))
+    if car_sem == "VERDE" and car_itcrm is not None and float(car_itcrm) >= 80.0:
+        if car_disp != "VERDE CON CAUTELA":
+            sem_issues.append(
+                f"Carry ARS sin cautela estructural: semaforo=VERDE y score_itcrm={car_itcrm} (>=80) "
+                f"pero semaforo_display='{car_disp}'"
+            )
+
+    _record(
+        "C7_SEMAPHORE_ECONOMIC_SANITY",
+        "Coherencia económica de semáforos Riesgo USD y Carry ARS",
+        len(sem_issues) == 0,
+        f"EMBI={embi_v}, US10Y={us10y_v}, ScoreUSD={usd_sc_v}, Carry={car_sem}/{car_disp} (itcrm={car_itcrm}); desvíos={sem_issues}",
+    )
+
     status = "PASS" if not blockers else "FAIL"
     return {
         "status": status,

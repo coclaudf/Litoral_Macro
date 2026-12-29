@@ -1,16 +1,17 @@
-# Litoral Macro — Paquete Financiero 2026-12 (v7.1)
+# Litoral Macro — Paquete Financiero 2026-12 (v7.2)
 
-- **Generado (UTC):** `2026-12-29T16:18:12+00:00`
+- **Generado (UTC):** `2026-12-29T17:52:23+00:00`
 - **Spot DuckDB:** `EMBI = 794.0 pb` (`2026-12-28`) | `A3500 = 1629.996` (`2026-12-28`) | `MEP limpio = 1652.57` (`2026-12-29`) | `ITCRM = 81.79` (`Dic-2015=100`, `2026-12-23`)
 - **Gatekeeper pre-publicación:** **`PASS`** (bloqueos: `0`, advertencias: `0`)
 
 ## 1. Semáforos Macro (Carry ARS + Riesgo USD/Global)
 
-- **Carry ARS:** `VERDE` (score `35.86`) | Brecha CCL: `6.97%` | Sin cepo (<5% 20d): `False`
+- **Carry ARS:** `VERDE CON CAUTELA` (`semaforo=VERDE`, score `38.67`) | Alerta estructural: **`ALTA — Atraso cambiario real`** | Brecha CCL: `6.97%` | Sin cepo (<5% 20d): `False`
   - Pesos sub-scores: `{'tasa_real': 0.2, 'itcrm': 0.25, 'brecha': 0.2, 'rin': 0.2, 'fiscal': 0.15}`
-  - Sub-scores: tasa_real=`36.58`, itcrm=`87.13`, brecha=`0.0`, rin=`23.97`, fiscal=`13.13`
+  - Sub-scores: tasa_real=`36.58`, itcrm=`87.13`, brecha=`14.02` (fricción=`28.04`, vol_mep_20d=`0.0` / `6.58%`), rin=`23.97`, fiscal=`13.13`
   - Nota: Régimen con brecha cambiaria activa (6.97% actual): complementar con el Semáforo de Riesgo USD (`usd_risk_engine.py`) para riesgo soberano y global.
-- **Riesgo USD / Global:** `VERDE` (score `14.03`) | EMBI=`794.0 pb`, VIX=`16.04`, US10Y=`5.04%`, DXY=`106.32`, WTI=`79.97`
+- **Riesgo USD / Global:** `AMARILLO` (score `46.41`) | Pesos: `{'embi': 0.4, 'fin_global': 0.25, 'vix': 0.2, 'wti': 0.15}` | EMBI=`794.0 pb` (`59.4`), US10Y=`5.04%` (`89.3`), DXY=`106.32` (`73.7`), VIX=`16.04` (`11.3`), WTI=`79.97` (`0.1`)
+  - Nota: Cautela / Selectivo: condiciones globales o spread soberano exigentes; monitorear duration y stops ATR.
 
 ## 2. Bonos Soberanos USD y CER — Price Return vs. Total Return
 
@@ -39,10 +40,10 @@
 
 | Perfil | Asignación vigente (100%) | Full 21-26 | OOS 24-26 | YTD 2026 | Vol YTD | MaxDD YTD | Sharpe OOS |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **Pesos Conservador** | CARRY_ARS 100% | +56.60% | +71.23% | **+16.43%** | 9.27% | -7.76% | 1.10 |
-| **Conservador** | CASH_USD 55%, CARRY_ARS 45% | +18.72% | +29.35% | **+7.23%** | 4.17% | -3.51% | 1.11 |
-| **Moderado** | CASH_USD 30%, CARRY_ARS 30%, GD30D 20%, YPF 5%, CRESY 5%, VIST 5%, SUPV 5% | +78.67% | +50.20% | **-1.32%** | 8.11% | -11.02% | 1.11 |
-| **Agresivo** | CASH_USD 5%, CARRY_ARS 20%, GD30D 25%, YPF 12.5%, CRESY 12.5%, VIST 12.5%, SUPV 12.5% | +125.10% | +50.44% | **-11.07%** | 14.55% | -19.35% | 0.78 |
+| **Pesos Conservador** | CARRY_ARS 100% | +56.02% | +70.85% | **+16.65%** | 9.19% | -7.76% | 1.10 |
+| **Conservador** | CASH_USD 55%, CARRY_ARS 45% | +25.79% | +29.22% | **+7.32%** | 4.13% | -3.51% | 1.11 |
+| **Moderado** | CASH_USD 40%, CARRY_ARS 30%, GD30D 15%, YPF 3.75%, CRESY 3.75%, VIST 3.75%, SUPV 3.75% | +73.45% | +43.92% | **-0.58%** | 7.92% | -10.52% | 1.09 |
+| **Agresivo** | CASH_USD 23.75%, CARRY_ARS 20%, GD30D 18.75%, YPF 9.38%, CRESY 9.38%, VIST 9.38%, SUPV 9.38% | +106.10% | +42.85% | **-9.98%** | 14.27% | -18.72% | 0.78 |
 
 ## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB)
 
@@ -58,11 +59,11 @@
 
 | Escenario | Pesos Cons. | Conservador | Moderado | Agresivo | GD30D (USD) | Reval. TIR (Mod.) | Haircut 25% GD30D |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1. Base / Consenso REM | +6.44% | +2.90% | +5.51% | +7.72% | +10.04% | +0.26 pp | n/a |
-| 2. Compresión Riesgo País | +12.86% | +5.79% | +9.33% | +13.27% | +11.92% | +0.64 pp | n/a |
-| 3. Desaceleración / Tasa Alta | +4.74% | +2.13% | +2.11% | +0.81% | +7.38% | -0.27 pp | n/a |
-| 4B. Estrés Cambiario | -12.32% | -5.54% | -6.36% | -9.95% | +3.30% | -1.09 pp | -15.06% |
-| 5B. Risk-Off Global + Estrés Local | -14.23% | -6.40% | -11.27% | -20.80% | +1.78% | -1.39 pp | -16.20% |
+| 1. Base / Consenso REM | +6.44% | +2.90% | +4.61% | +6.11% | +10.04% | +0.20 pp | n/a |
+| 2. Compresión Riesgo País | +12.86% | +5.79% | +7.96% | +10.59% | +11.92% | +0.48 pp | n/a |
+| 3. Desaceleración / Tasa Alta | +4.74% | +2.13% | +1.94% | +0.85% | +7.38% | -0.20 pp | n/a |
+| 4B. Estrés Cambiario | -12.32% | -5.54% | -5.70% | -8.08% | +3.30% | -0.82 pp | -15.06% |
+| 5B. Risk-Off Global + Estrés Local | -14.23% | -6.40% | -9.52% | -16.31% | +1.78% | -1.04 pp | -16.20% |
 
 ## 6. Frescura Sectorial INDEC
 

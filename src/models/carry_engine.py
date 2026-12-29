@@ -135,8 +135,11 @@ def compute_carry_risk_score(df_spliced: pd.DataFrame) -> pd.DataFrame:
        Mayor tasa real → menor riesgo (`+20%` real → 0, `-40%` real → 100).
     2. Desvío ITCRM (25%): % respecto a media expansiva causal (mín. 60 ruedas).
        Menor ITCRM (atraso cambiario) → mayor riesgo (`+15%` → 0, `-25%` → 100).
-    3. Dinámica de brecha CCL (20%): nivel (50%) + variación 20d (50%).
-       Brecha `<= 10%` → 0, `>= 100%` → 100; salto 20d `<= 0` → 0, `>= +25 pp` → 100.
+    3. Pilar cambiario / brecha (20% total = 10% Fricción cambiaria + 10% Presión mercado libre):
+       - Fricción cambiaria (50% del pilar): `brecha_ccl` (`2% → 0`, `35% → 100`) +
+         `canje_ccl_mep_clean` (`1% → 0`, `12% → 100`), promediados sobre no-NaN.
+       - Presión mercado libre (50% del pilar): volatilidad anualizada 20 ruedas de `tc_mep_clean`
+         (`8% → 0`, `45% → 100`).
     4. Tendencia de RIN (20%): nivel (50%: `>= +5000 MM` → 0, `<= -5000 MM` → 100) +
        variación 60d (50%: `>= +2000 MM` → 0, `<= -2500 MM` → 100).
     5. Resultado primario fiscal (15%): normalizado como % de la Base Monetaria (estacionario en
@@ -148,10 +151,12 @@ def compute_carry_risk_score(df_spliced: pd.DataFrame) -> pd.DataFrame:
        Superávit >= +5% de BM → 0, déficit <= -5% de BM → 100.
        *(Nota: `rin_neta_tesoro_musd` y `resultado_primario_mm_ars` ya vienen con `fecha_disponible <= fecha`.)*
 
-    Semáforo:
-    - `VERDE`: score < 40
+    Semáforo y alerta estructural (regla de piso v7.2):
+    - `VERDE`: score < 40 (si `score_itcrm >= 80`, `semaforo_display = "VERDE CON CAUTELA"`)
     - `AMARILLO`: 40 <= score < 65
     - `ROJO`: score >= 65
+    - `structural_alert`: `"ALTA — Atraso cambiario real"` (`score_itcrm >= 80`),
+      `"MODERADA"` (`60 <= score_itcrm < 80`), `"BAJA"` (`< 60`).
     """
     out = df_spliced.copy()
 
@@ -168,12 +173,45 @@ def compute_carry_risk_score(df_spliced: pd.DataFrame) -> pd.DataFrame:
     itcrm_dev = (itcrm / itcrm_mean_exp) - 1.0
     s_itcrm = _clip_score(-itcrm_dev, low=-0.15, high=0.25)
 
-    # 3. Brecha CCL (nivel + variación 20d)
+    # 3. Pilar cambiario v7.2 (20% total): 10% Fricción (brecha + canje) + 10% Presión mercado libre (vol MEP 20d)
     brecha = out["brecha_ccl"].astype(float).ffill()
     brecha_chg_20d = brecha - brecha.shift(20)
-    s_brecha_lvl = _clip_score(brecha, low=0.10, high=1.00)
-    s_brecha_chg = _clip_score(brecha_chg_20d, low=0.00, high=0.25)
-    s_brecha = 0.5 * s_brecha_lvl + 0.5 * s_brecha_chg
+    s_brecha_lvl = _clip_score(brecha, low=0.02, high=0.35)
+
+    if "canje_ccl_mep_clean" in out.columns and "canje_ccl_mep" in out.columns:
+        canje = pd.to_numeric(out["canje_ccl_mep_clean"], errors="coerce").fillna(
+            pd.to_numeric(out["canje_ccl_mep"], errors="coerce")
+        ).ffill()
+        s_canje = _clip_score(canje, low=0.01, high=0.12)
+        f_num = s_brecha_lvl.fillna(0.0) * 0.5 + s_canje.fillna(0.0) * 0.5
+        f_den = s_brecha_lvl.notna().astype(float) * 0.5 + s_canje.notna().astype(float) * 0.5
+        s_friccion = pd.Series(np.where(f_den > 0, f_num / f_den, np.nan), index=out.index, dtype=float)
+    elif "canje_ccl_mep_clean" in out.columns:
+        canje = pd.to_numeric(out["canje_ccl_mep_clean"], errors="coerce").ffill()
+        s_canje = _clip_score(canje, low=0.01, high=0.12)
+        f_num = s_brecha_lvl.fillna(0.0) * 0.5 + s_canje.fillna(0.0) * 0.5
+        f_den = s_brecha_lvl.notna().astype(float) * 0.5 + s_canje.notna().astype(float) * 0.5
+        s_friccion = pd.Series(np.where(f_den > 0, f_num / f_den, np.nan), index=out.index, dtype=float)
+    elif "canje_ccl_mep" in out.columns:
+        canje = pd.to_numeric(out["canje_ccl_mep"], errors="coerce").ffill()
+        s_canje = _clip_score(canje, low=0.01, high=0.12)
+        f_num = s_brecha_lvl.fillna(0.0) * 0.5 + s_canje.fillna(0.0) * 0.5
+        f_den = s_brecha_lvl.notna().astype(float) * 0.5 + s_canje.notna().astype(float) * 0.5
+        s_friccion = pd.Series(np.where(f_den > 0, f_num / f_den, np.nan), index=out.index, dtype=float)
+    else:
+        s_friccion = s_brecha_lvl
+
+    if "tc_mep_clean" in out.columns:
+        mep = pd.to_numeric(out["tc_mep_clean"], errors="coerce").ffill()
+        fx_vol_20d = mep.pct_change().rolling(20, min_periods=10).std(ddof=1) * np.sqrt(252.0)
+        s_fx_vol = _clip_score(fx_vol_20d, low=0.08, high=0.45)
+    else:
+        fx_vol_20d = pd.Series(np.nan, index=out.index, dtype=float)
+        s_fx_vol = pd.Series(np.nan, index=out.index, dtype=float)
+
+    b_num = s_friccion.fillna(0.0) * 0.5 + s_fx_vol.fillna(0.0) * 0.5
+    b_den = s_friccion.notna().astype(float) * 0.5 + s_fx_vol.notna().astype(float) * 0.5
+    s_brecha = pd.Series(np.where(b_den > 0, b_num / b_den, np.nan), index=out.index, dtype=float)
 
     # 4. RIN netas (nivel + tendencia 60d, ya con rezago fecha_disponible_rin <= fecha)
     rin = out["rin_neta_tesoro_musd"].astype(float).ffill()
@@ -215,12 +253,15 @@ def compute_carry_risk_score(df_spliced: pd.DataFrame) -> pd.DataFrame:
     out["real_rate_ex_post"] = real_rate_ex_post
     out["itcrm_dev_exp"] = itcrm_dev
     out["brecha_chg_20d"] = brecha_chg_20d
+    out["fx_vol_20d_ann"] = fx_vol_20d
     out["rin_chg_60d"] = rin_chg_60d
     out["fisc_pct_bm"] = fisc_pct_bm_s
     out["fisc_pct_bm_ma3"] = fisc_pct_bm_ma3
 
     out["score_real_rate"] = s_real
     out["score_itcrm"] = s_itcrm
+    out["score_brecha_friccion"] = s_friccion
+    out["score_fx_vol"] = s_fx_vol
     out["score_brecha"] = s_brecha
     out["score_rin"] = s_rin
     out["score_fiscal"] = s_fisc
@@ -244,6 +285,20 @@ def compute_carry_risk_score(df_spliced: pd.DataFrame) -> pd.DataFrame:
         out["risk_score"].isna(),
         "SIN_DATO",
         np.where(out["risk_score"] >= 65.0, "ROJO", np.where(out["risk_score"] >= 40.0, "AMARILLO", "VERDE")),
+    )
+    out["structural_alert"] = np.where(
+        s_itcrm.isna(),
+        "SIN_DATO",
+        np.where(
+            s_itcrm >= 80.0,
+            "ALTA — Atraso cambiario real",
+            np.where(s_itcrm >= 60.0, "MODERADA", "BAJA"),
+        ),
+    )
+    out["semaforo_display"] = np.where(
+        (out["semaforo"] == "VERDE") & (s_itcrm >= 80.0),
+        "VERDE CON CAUTELA",
+        out["semaforo"],
     )
     return out
 
@@ -397,9 +452,14 @@ def run_carry_monitor(con: duckdb.DuckDBPyConnection, round_trip_cost: float = 0
             else None,
             "risk_score": None if pd.isna(last_row["risk_score"]) else round(float(last_row["risk_score"]), 2),
             "semaforo": last_row["semaforo"],
+            "semaforo_display": last_row["semaforo_display"],
+            "structural_alert": last_row["structural_alert"],
             "score_real_rate": None if pd.isna(last_row["score_real_rate"]) else round(float(last_row["score_real_rate"]), 2),
             "score_itcrm": None if pd.isna(last_row["score_itcrm"]) else round(float(last_row["score_itcrm"]), 2),
             "score_brecha": None if pd.isna(last_row["score_brecha"]) else round(float(last_row["score_brecha"]), 2),
+            "score_brecha_friccion": None if pd.isna(last_row["score_brecha_friccion"]) else round(float(last_row["score_brecha_friccion"]), 2),
+            "score_fx_vol": None if pd.isna(last_row["score_fx_vol"]) else round(float(last_row["score_fx_vol"]), 2),
+            "fx_vol_20d_pct": None if pd.isna(last_row["fx_vol_20d_ann"]) else round(float(last_row["fx_vol_20d_ann"]) * 100.0, 2),
             "score_rin": None if pd.isna(last_row["score_rin"]) else round(float(last_row["score_rin"]), 2),
             "score_fiscal": None if pd.isna(last_row["score_fiscal"]) else round(float(last_row["score_fiscal"]), 2),
             "subscore_weights": dict(SUBSCORE_WEIGHTS),

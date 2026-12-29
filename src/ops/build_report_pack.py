@@ -111,14 +111,19 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
         "",
         "## 1. Semáforos Macro (Carry ARS + Riesgo USD/Global)",
         "",
-        f"- **Carry ARS:** `{carry['semaforo']}` (score `{carry['risk_score']}`) | Brecha CCL: `{carry['brecha_ccl_pct']}%` | "
+        f"- **Carry ARS:** `{carry['semaforo_display']}` (`semaforo={carry['semaforo']}`, score `{carry['risk_score']}`) | "
+        f"Alerta estructural: **`{carry['structural_alert']}`** | Brecha CCL: `{carry['brecha_ccl_pct']}%` | "
         f"Sin cepo (<5% 20d): `{carry['regime_no_cepo_flag']}`",
         f"  - Pesos sub-scores: `{carry['subscore_weights']}`",
         f"  - Sub-scores: tasa_real=`{carry['score_real_rate']}`, itcrm=`{carry['score_itcrm']}`, "
-        f"brecha=`{carry['score_brecha']}`, rin=`{carry['score_rin']}`, fiscal=`{carry['score_fiscal']}`",
+        f"brecha=`{carry['score_brecha']}` (fricción=`{carry['score_brecha_friccion']}`, vol_mep_20d=`{carry['score_fx_vol']}` / `{carry['fx_vol_20d_pct']}%`), "
+        f"rin=`{carry['score_rin']}`, fiscal=`{carry['score_fiscal']}`",
         f"  - Nota: {carry['regime_diagnostic_note']}",
         f"- **Riesgo USD / Global:** `{usd_r['usd_semaforo']}` (score `{usd_r['usd_risk_score']}`) | "
-        f"EMBI=`{usd_r['embi_pbs']} pb`, VIX=`{usd_r['vix']}`, US10Y=`{usd_r['us10y']}%`, DXY=`{usd_r['dxy']}`, WTI=`{usd_r['wti']}`",
+        f"Pesos: `{usd_r['subscore_weights']}` | "
+        f"EMBI=`{usd_r['embi_pbs']} pb` (`{usd_r['score_embi']}`), US10Y=`{usd_r['us10y']}%` (`{usd_r['score_us10y']}`), "
+        f"DXY=`{usd_r['dxy']}` (`{usd_r['score_dxy']}`), VIX=`{usd_r['vix']}` (`{usd_r['score_vix']}`), WTI=`{usd_r['wti']}` (`{usd_r['score_wti']}`)",
+        f"  - Nota: {usd_r['regime_note']}",
         "",
         "## 2. Bonos Soberanos USD y CER — Price Return vs. Total Return",
         "",
@@ -442,7 +447,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 )
 
         pack: Dict[str, Any] = {
-            "version": "v7.1",
+            "version": "v7.2",
             "period": period,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "itcrm_base": "Dic-2015=100",

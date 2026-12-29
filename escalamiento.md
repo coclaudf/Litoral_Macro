@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-29` (Checkpoint 7.0.1 — Recalibración de perfiles + `Pesos Conservador` + Seguimiento con Memoria)
+> **Última actualización:** `2026-12-29` (Checkpoint 7.2 — Recalibración institucional de semáforos Riesgo USD y Carry ARS + Gatekeeper `C7`)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
@@ -177,6 +177,11 @@ Litoral_Macro/
 - [x] **Validador pre-publicación 0 tokens (`src/ops/report_gatekeeper.py`):** 6 checks bloqueantes (`PASS` con 0 bloqueos y 0 advertencias) sobre `outputs/report_pack/market_pack_2026_12.{json,md}` generado por `src/ops/build_report_pack.py`.
 - [x] **Snapshots `data/published/*.parquet`:** `1.309 MB` (14 tablas, `< 3 MB`).
 - *(Pendiente de conexión de plugin `gdrive`: sincronizar este `escalamiento.md` a Google Drive.)*
+
+### Completado — Checkpoint 7.2 (`2026-12-29`, Recalibración Institucional de Semáforos)
+- [x] **`src/models/usd_risk_engine.py`:** reemplazadas las escalas de momentum/percentiles 2019–2024 por **bandas absolutas ex-ante de deuda emergente** (`EMBI 40%`: `350→0, 450→25, 800→60, 1400→100`; `US10Y 12.5%`: `3.25%..5.25%`; `DXY 12.5%`: `96..110`; `VIX 20%`: `14..32`; `WTI 15%` inverso: `80..45`; `VERDE < 35 | AMARILLO 35–65 | ROJO >= 65`). Al `2026-12-29`: **`AMARILLO` (`46.41 / 100`)**, con `EMBI=59.4`, `US10Y=89.3`, `DXY=73.7`, `VIX=11.3`, `WTI=0.1`.
+- [x] **`src/models/carry_engine.py`:** pilar cambiario (`20%`) desdoblado en `10%` fricción (`brecha_ccl` `2%..35%` + `canje_ccl_mep_clean` `1%..12%`) y `10%` presión de mercado libre (volatilidad anualizada 20d `tc_mep_clean` `8%..45%`). Regla de piso estructural: `structural_alert` (`ALTA — Atraso cambiario real` si `score_itcrm >= 80`) y `semaforo_display = "VERDE CON CAUTELA"` cuando `semaforo == "VERDE"` y `score_itcrm >= 80`. Al `2026-12-29`: `score=38.67`, `score_brecha=14.02`, `VERDE CON CAUTELA`.
+- [x] **Gatekeeper `C7_SEMAPHORE_ECONOMIC_SANITY` (`src/ops/report_gatekeeper.py`):** bloquea si `EMBI >= 750 pb` y `US10Y >= 4.75%` con `usd_risk_score < 30`, o si `Carry = VERDE` con `score_itcrm >= 80` sin `VERDE CON CAUTELA`. `market_pack_2026_12.{json,md}` v7.2 aprobado **`PASS` (`7/7` checks, `0` bloqueos, `0` advertencias)**.
 
 ---
 
