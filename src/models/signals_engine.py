@@ -26,7 +26,11 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from src.models.bonds_curves import run_live_curves
+from src.models.bonds_curves import (
+    build_bond_total_return_series,
+    build_bonds_total_return_panel,
+    run_live_curves,
+)
 from src.models.carry_engine import (
     compute_carry_risk_score,
     compute_perf_metrics,
@@ -162,18 +166,17 @@ def backtest_pesos_cer_vs_tasa(
     - **USD MEP limpio**
     - **ARS Nominales**
     """
+    from src.models.bonds_curves import build_bond_total_return_series
+
     panel = splice_ars_benchmark_rate(load_business_day_panel(con))
-    df_b = con.execute(
-        "SELECT fecha, close FROM market_bonds_daily WHERE symbol = ? AND close > 0 ORDER BY fecha",
-        [boncer_symbol],
-    ).fetchdf()
+    df_b = build_bond_total_return_series(con, boncer_symbol, mode="reinvest")
     if df_b.empty:
         return {}
-    df_b["fecha"] = pd.to_datetime(df_b["fecha"]).dt.date
+    df_b = df_b[["fecha", "close", "total_return_index"]].copy()
     cols = ["fecha", "ret_ars_1d", "benchmark_tna_pct", "cer", "tc_mep_clean"]
     merged = panel[cols].merge(df_b, on="fecha", how="inner")
     merged = merged.sort_values("fecha").reset_index(drop=True)
-    merged["cer_ret_1d"] = merged["close"].pct_change().fillna(0.0).clip(-0.5, 0.5)
+    merged["cer_ret_1d"] = merged["total_return_index"].pct_change().fillna(0.0).clip(-0.5, 0.5)
 
     cer = merged["cer"].astype(float).ffill()
     mep = merged["tc_mep_clean"].astype(float).ffill()
@@ -303,6 +306,16 @@ def _load_clean_pair_history(con: duckdb.DuckDBPyConnection, al_sym: str, gd_sym
     df["ratio"] = df["gd_px"] / df["al_px"]
     # Filtrar únicamente glitches extremos de escala de data912 (ej. 2021-11-04)
     df = df[(df["ratio"] > 0.70) & (df["ratio"] < 1.50)].reset_index(drop=True)
+
+    # Anexar índice de Retorno Total (cupones + amortizaciones reinvertidos) para medir retornos reales
+    panel = build_bonds_total_return_panel(con, [al_sym, gd_sym], mode="reinvest")
+    if not panel.empty:
+        p_df = panel.copy()
+        p_df.index = pd.to_datetime(p_df.index).date
+        if al_sym in p_df.columns:
+            df["al_tri"] = df["fecha"].map(p_df[al_sym])
+        if gd_sym in p_df.columns:
+            df["gd_tri"] = df["fecha"].map(p_df[gd_sym])
     return df
 
 
@@ -330,10 +343,12 @@ def backtest_sovereign_pair_arb(
     entry_z: float = 1.5,
     exit_z: float = 0.5,
 ) -> Tuple[pd.DataFrame, Dict[str, dict]]:
-    """Backtest causal de arbitraje GD/AL neto de costos transaccionales (`0.5%` / `1.0%` ida/vuelta)."""
+    """Backtest causal de arbitraje GD/AL sobre Total Return neto de costos transaccionales (`0.5%` / `1.0%`)."""
     bt = compute_sovereign_arb_signals(df_pair, window=window, entry_z=entry_z, exit_z=exit_z)
-    bt["ret_al"] = bt["al_px"].pct_change().fillna(0.0).clip(-0.4, 0.4)
-    bt["ret_gd"] = bt["gd_px"].pct_change().fillna(0.0).clip(-0.4, 0.4)
+    al_col = "al_tri" if "al_tri" in bt.columns and bt["al_tri"].notna().sum() > 20 else "al_px"
+    gd_col = "gd_tri" if "gd_tri" in bt.columns and bt["gd_tri"].notna().sum() > 20 else "gd_px"
+    bt["ret_al"] = bt[al_col].astype(float).ffill().pct_change().fillna(0.0).clip(-0.4, 0.4)
+    bt["ret_gd"] = bt[gd_col].astype(float).ffill().pct_change().fillna(0.0).clip(-0.4, 0.4)
 
     one_way = round_trip_cost / 2.0
     pos_list: List[int] = []  # 0 = GD (base), 1 = AL
@@ -514,8 +529,19 @@ def prepare_adr_features(
             g["mom_63d_adj"],
         )
         g["trend_ok"] = (px > g["sma_50"]) | (g["ret_63d"] > 0)
-        g["atr_14"] = compute_atr(g, 14)
-        g["trailing_stop_usd"] = g["close"].astype(float) - 2.5 * g["atr_14"]
+        # Escalar high/low por adj_close/close para evitar saltos artificiales por dividendos/splits en ATR(14)
+        raw_close = g["close"].astype(float).replace(0.0, np.nan)
+        adj_factor = (px / raw_close).replace([np.inf, -np.inf], np.nan).fillna(1.0)
+        g_atr = pd.DataFrame(
+            {
+                "high": g["high"].astype(float) * adj_factor,
+                "low": g["low"].astype(float) * adj_factor,
+                "close": px,
+            }
+        )
+        g["atr_14"] = compute_atr(g_atr, 14)
+        # Devolver stop en la misma escala de pantalla (close) usando ATR escalado a moneda cruda
+        g["trailing_stop_usd"] = g["close"].astype(float) - 2.5 * (g["atr_14"] / adj_factor)
         g["px_used"] = px
         g["above_sma50"] = (px > g["sma_50"]).fillna(False)
         feat_frames.append(g)

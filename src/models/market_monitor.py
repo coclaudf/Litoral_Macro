@@ -104,33 +104,68 @@ def _pct_change_from_anchor(fechas: List[date], vals: np.ndarray, anchor: date) 
     return round((last_val / ref - 1.0) * 100.0, 2)
 
 
+def _pct_change_trading_days(vals: np.ndarray, n_days: int) -> Optional[float]:
+    if len(vals) <= n_days:
+        return None
+    ref = float(vals[-(n_days + 1)])
+    last_val = float(vals[-1])
+    if not np.isfinite(ref) or ref <= 0:
+        return None
+    return round((last_val / ref - 1.0) * 100.0, 2)
+
+
 def _compute_row_variations(
     df: pd.DataFrame,
     meta: AssetMeta,
     fuente_override: Optional[str] = None,
+    tr_df: Optional[pd.DataFrame] = None,
 ) -> Optional[dict]:
     if df is None or df.empty:
         return None
     work = df.dropna(subset=["fecha", "close"]).copy()
     work["fecha"] = pd.to_datetime(work["fecha"]).dt.date
     work["close"] = pd.to_numeric(work["close"], errors="coerce")
+    if "adj_close" in work.columns:
+        work["ret_px"] = pd.to_numeric(work["adj_close"], errors="coerce").fillna(work["close"])
+    else:
+        work["ret_px"] = work["close"]
     work = work[work["close"] > 0].sort_values("fecha").drop_duplicates("fecha", keep="last").reset_index(drop=True)
     if work.empty:
         return None
 
     fechas = work["fecha"].tolist()
-    vals = work["close"].to_numpy(dtype=float)
+    px_vals = work["close"].to_numpy(dtype=float)
+    ret_vals = work["ret_px"].to_numpy(dtype=float)
     last_d = fechas[-1]
-    last_px = float(vals[-1])
+    last_px = float(px_vals[-1])
+
+    if tr_df is not None and not tr_df.empty:
+        tr_map = tr_df.set_index("fecha")["total_return_index"].reindex(fechas).ffill()
+        tr_vals = tr_map.to_numpy(dtype=float)
+        has_tr = bool(np.isfinite(tr_vals[-1]))
+    else:
+        tr_vals = ret_vals
+        has_tr = False
 
     var_1d = None
-    if len(vals) >= 2 and vals[-2] > 0:
-        var_1d = round((last_px / float(vals[-2]) - 1.0) * 100.0, 2)
+    if len(ret_vals) >= 2 and ret_vals[-2] > 0:
+        var_1d = round((float(ret_vals[-1]) / float(ret_vals[-2]) - 1.0) * 100.0, 2)
 
-    var_7d = _pct_change_from_anchor(fechas, vals, last_d - timedelta(days=7))
-    var_1m = _pct_change_from_anchor(fechas, vals, last_d - timedelta(days=30))
-    var_ytd = _pct_change_from_anchor(fechas, vals, date(last_d.year - 1, 12, 31))
-    var_1a = _pct_change_from_anchor(fechas, vals, last_d - timedelta(days=365))
+    var_7d = _pct_change_from_anchor(fechas, tr_vals if has_tr else ret_vals, last_d - timedelta(days=7))
+    var_1m = _pct_change_from_anchor(fechas, tr_vals if has_tr else ret_vals, last_d - timedelta(days=30))
+    var_ytd = _pct_change_from_anchor(fechas, tr_vals if has_tr else ret_vals, date(last_d.year - 1, 12, 31))
+    var_1a = _pct_change_from_anchor(fechas, tr_vals if has_tr else ret_vals, last_d - timedelta(days=365))
+
+    # Columnas explícitas Price Return vs Total Return (5d, 21d, YTD, 1A)
+    var_px_5d = _pct_change_trading_days(px_vals, 5)
+    var_px_21d = _pct_change_trading_days(px_vals, 21)
+    var_px_ytd = _pct_change_from_anchor(fechas, px_vals, date(last_d.year - 1, 12, 31))
+    var_px_1a = _pct_change_from_anchor(fechas, px_vals, last_d - timedelta(days=365))
+
+    tr_5d = _pct_change_trading_days(tr_vals, 5)
+    tr_21d = _pct_change_trading_days(tr_vals, 21)
+    tr_ytd = _pct_change_from_anchor(fechas, tr_vals, date(last_d.year - 1, 12, 31))
+    tr_1a = _pct_change_from_anchor(fechas, tr_vals, last_d - timedelta(days=365))
 
     fuente = fuente_override or meta.default_fuente
     return {
@@ -144,6 +179,15 @@ def _compute_row_variations(
         "var_1m_pct": var_1m,
         "var_ytd_pct": var_ytd,
         "var_1a_pct": var_1a,
+        "var_precio_5d_pct": var_px_5d,
+        "var_precio_21d_pct": var_px_21d,
+        "var_precio_ytd_pct": var_px_ytd,
+        "var_precio_1a_pct": var_px_1a,
+        "total_return_5d_pct": tr_5d,
+        "total_return_21d_pct": tr_21d,
+        "total_return_ytd_pct": tr_ytd,
+        "total_return_1a_pct": tr_1a,
+        "usa_total_return_bono": has_tr,
         "ruedas_hist": int(len(work)),
         "fuente": fuente,
     }
@@ -189,7 +233,7 @@ def _load_raw_series(con: duckdb.DuckDBPyConnection, meta: AssetMeta) -> Tuple[p
     if meta.source_table == "market_equities_daily":
         df = con.execute(
             """
-            SELECT fecha, open, high, low, close, volume
+            SELECT fecha, open, high, low, close, COALESCE(adj_close, close) AS adj_close, volume
             FROM market_equities_daily
             WHERE symbol = ? AND close IS NOT NULL AND close > 0
             ORDER BY fecha
@@ -213,11 +257,26 @@ def _load_raw_series(con: duckdb.DuckDBPyConnection, meta: AssetMeta) -> Tuple[p
 
 
 def build_market_monitor_table(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """Construye la tabla maestra de precios de cierre, frescura y variaciones 1D/7D/1M/YTD/1A."""
+    """Construye la tabla maestra de precios de cierre, frescura, price return y total return."""
+    from src.models.bonds_curves import TOTAL_RETURN_BONDS, build_bond_total_return_series
+    from src.utils.calendar import get_ar_holidays
+
+    hols = get_ar_holidays(2021, date.today().year + 1)
+    df_cer = con.execute("SELECT fecha, cer FROM bcra_daily WHERE cer IS NOT NULL ORDER BY fecha").fetchdf()
+    cer_series = None
+    if not df_cer.empty:
+        df_cer["fecha"] = pd.to_datetime(df_cer["fecha"]).dt.date
+        cer_series = df_cer.set_index("fecha")["cer"].astype(float)
+
     rows: List[dict] = []
     for meta in ASSET_REGISTRY.values():
         df, fuente = _load_raw_series(con, meta)
-        row = _compute_row_variations(df, meta, fuente_override=fuente)
+        tr_df = None
+        if meta.source_table == "market_bonds_daily" and meta.source_key.upper() in TOTAL_RETURN_BONDS:
+            tr_df = build_bond_total_return_series(
+                con, meta.source_key, mode="reinvest", cer_series=cer_series, holidays=hols
+            )
+        row = _compute_row_variations(df, meta, fuente_override=fuente, tr_df=tr_df)
         if row is not None:
             rows.append(row)
     return pd.DataFrame(rows)

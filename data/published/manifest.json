@@ -1,7 +1,7 @@
 {
-  "exported_at_utc": "2026-12-29T12:23:49.978472+00:00",
-  "quality_status": "YELLOW",
-  "total_bytes": 1370394,
+  "exported_at_utc": "2026-12-29T16:18:14.256693+00:00",
+  "quality_status": "UNKNOWN",
+  "total_bytes": 1370433,
   "total_mb": 1.307,
   "tables": {
     "ar_business_calendar": {
@@ -61,12 +61,12 @@
     },
     "sectoral_monthly": {
       "rows": 120,
-      "bytes": 14139,
+      "bytes": 14164,
       "file": "sectoral_monthly.parquet"
     },
     "cammesa_demand_daily": {
       "rows": 32,
-      "bytes": 2723,
+      "bytes": 2737,
       "file": "cammesa_demand_daily.parquet"
     },
     "agent_extractions": {

@@ -1,0 +1,496 @@
+"""Generador determinístico del paquete financiero actualizado v7.1 (`outputs/report_pack/`).
+
+Consolida en `market_pack_2026_12.json` y `market_pack_2026_12.md`:
+- Ambos semáforos: Carry ARS (con pesos 20/25/20/20/15 + bandera sin cepo) y Riesgo USD/Global.
+- Bonos soberanos USD y CER en **Total Return** + **Price Return** (`5d`, `21d`, `YTD 2026`, `1A`).
+- Rankings de mejores/peores y desdoble del sector Energía (*Oil & Gas / Upstream* vs *Utilities / Reguladas*).
+- Señales v6.2 (ADRs con filtro SEC `20-F`, Arbitraje Soberanos USD, Rotación Pesos) con métricas Total Return.
+- Los 4 perfiles recalibrados v7.0.1 (`Pesos Conservador`, `Conservador`, `Moderado`, `Agresivo`).
+- Los 5 escenarios 2027 anclados estrictamente al spot real de DuckDB (`EMBI`, `A3500`, `MEP`, `ITCRM Dic-2015=100`).
+- Validación automática vía `src/ops/report_gatekeeper.py` antes de escribir la salida.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List
+
+import pandas as pd
+
+from src.models.bonds_curves import run_live_curves
+from src.models.market_monitor import build_market_monitor_table
+from src.models.portfolio_profiles import (
+    backtest_profiles_suite,
+    build_model_portfolio_ex_ante,
+)
+from src.models.scenario_lab import (
+    build_scenario_params_from_targets,
+    estimate_adr_betas,
+    get_latest_spot_anchor,
+    get_rem_avg_monthly_pct,
+    run_what_if_scenario,
+)
+from src.models.signals_engine import build_unified_signals
+from src.ops.report_gatekeeper import validate_report_packs
+from src.utils.db import ensure_db_ready, get_connection
+
+OUT_DIR = Path("outputs/report_pack")
+OIL_GAS_UPSTREAM = ("YPF", "VIST", "PAM", "TGS")
+UTILITIES_REGULADAS = ("CEPU", "EDN")
+PROFILES_ORDER = ("Pesos Conservador", "Conservador", "Moderado", "Agresivo")
+
+
+def _clean_num(val: Any, ndigits: int = 2) -> Any:
+    if val is None:
+        return None
+    if isinstance(val, (float, int)):
+        f = float(val)
+        if math.isnan(f) or math.isinf(f):
+            return None
+        return round(f, ndigits)
+    return val
+
+
+def _df_records_clean(df: pd.DataFrame) -> List[Dict[str, Any]]:
+    recs = []
+    for _, row in df.iterrows():
+        rec: Dict[str, Any] = {}
+        for k, v in row.items():
+            if isinstance(v, (date, datetime)):
+                rec[str(k)] = str(v)
+            elif pd.isna(v):
+                rec[str(k)] = None
+            elif isinstance(v, float):
+                rec[str(k)] = None if (math.isnan(v) or math.isinf(v)) else round(v, 4)
+            else:
+                rec[str(k)] = v
+        recs.append(rec)
+    return recs
+
+
+def _map_portfolio_for_scenario(
+    weights: Dict[str, float],
+    lecap_pick: str,
+    boncer_pick: str,
+    sov_pick: str,
+) -> Dict[str, float]:
+    """Mapea buckets genéricos (`CARRY_ARS`, `CER_LARGO`, `SOV_USD`) a instrumentos live concretos."""
+    out: Dict[str, float] = {}
+    for sym, w in weights.items():
+        if w <= 0:
+            continue
+        if sym == "CARRY_ARS":
+            target = lecap_pick
+        elif sym in ("CER_LARGO", "DICP_USD"):
+            target = boncer_pick
+        elif sym == "SOV_USD":
+            target = sov_pick
+        else:
+            target = sym
+        out[target] = round(out.get(target, 0.0) + float(w), 6)
+    return out
+
+
+def _render_markdown(pack: Dict[str, Any]) -> str:
+    spot = pack["spot_anchor"]
+    carry = pack["semaphores"]["carry_ars"]
+    usd_r = pack["semaphores"]["usd_risk_global"]
+    lines: List[str] = [
+        f"# Litoral Macro — Paquete Financiero {pack['period']} ({pack['version']})",
+        "",
+        f"- **Generado (UTC):** `{pack['generated_at_utc']}`",
+        f"- **Spot DuckDB:** `EMBI = {spot['spot_embi_pbs']} pb` (`{spot['spot_embi_date']}`) | "
+        f"`A3500 = {spot['spot_a3500']}` (`{spot['spot_a3500_date']}`) | "
+        f"`MEP limpio = {spot['spot_mep_clean']}` (`{spot['spot_mep_date']}`) | "
+        f"`ITCRM = {spot['spot_itcrm_base_2015']}` (`{spot['itcrm_base']}`, `{spot['spot_itcrm_date']}`)",
+        f"- **Gatekeeper pre-publicación:** **`{pack['gatekeeper']['status']}`** "
+        f"(bloqueos: `{len(pack['gatekeeper']['blockers'])}`, advertencias: `{len(pack['gatekeeper']['warnings'])}`)",
+        "",
+        "## 1. Semáforos Macro (Carry ARS + Riesgo USD/Global)",
+        "",
+        f"- **Carry ARS:** `{carry['semaforo']}` (score `{carry['risk_score']}`) | Brecha CCL: `{carry['brecha_ccl_pct']}%` | "
+        f"Sin cepo (<5% 20d): `{carry['regime_no_cepo_flag']}`",
+        f"  - Pesos sub-scores: `{carry['subscore_weights']}`",
+        f"  - Sub-scores: tasa_real=`{carry['score_real_rate']}`, itcrm=`{carry['score_itcrm']}`, "
+        f"brecha=`{carry['score_brecha']}`, rin=`{carry['score_rin']}`, fiscal=`{carry['score_fiscal']}`",
+        f"  - Nota: {carry['regime_diagnostic_note']}",
+        f"- **Riesgo USD / Global:** `{usd_r['usd_semaforo']}` (score `{usd_r['usd_risk_score']}`) | "
+        f"EMBI=`{usd_r['embi_pbs']} pb`, VIX=`{usd_r['vix']}`, US10Y=`{usd_r['us10y']}%`, DXY=`{usd_r['dxy']}`, WTI=`{usd_r['wti']}`",
+        "",
+        "## 2. Bonos Soberanos USD y CER — Price Return vs. Total Return",
+        "",
+        "| Bono | Último | Price 5d | TR 5d | Price 21d | TR 21d | Price YTD | TR YTD | TR 1A | TIR live | ModDur |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in pack["sovereigns_total_return"]["rows"]:
+        tir_txt = f"{r['tir_pct']:.2f}%" if r.get("tir_pct") is not None else "n/a"
+        md_txt = f"{r['mod_duration']:.2f}" if r.get("mod_duration") is not None else "n/a"
+        lines.append(
+            f"| {r['symbol']} | {r['ultimo_cierre']:.2f} | {r['var_precio_5d_pct']:+.2f}% | {r['total_return_5d_pct']:+.2f}% | "
+            f"{r['var_precio_21d_pct']:+.2f}% | {r['total_return_21d_pct']:+.2f}% | "
+            f"{r['var_precio_ytd_pct']:+.2f}% | **{r['total_return_ytd_pct']:+.2f}%** | {r['total_return_1a_pct']:+.2f}% | {tir_txt} | {md_txt} |"
+        )
+
+    lines += [
+        "",
+        "## 3. Desdoble Sector Energía (ADRs USD, Total Return / `adj_close`)",
+        "",
+        "| Sub-sector | Activos | 5d prom. | 21d prom. | YTD 2026 prom. | 1A prom. |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for sub in pack["energy_split"]:
+        lines.append(
+            f"| {sub['subsector']} | {', '.join(sub['symbols'])} | {sub['avg_5d_pct']:+.2f}% | "
+            f"{sub['avg_21d_pct']:+.2f}% | {sub['avg_ytd_pct']:+.2f}% | {sub['avg_1a_pct']:+.2f}% |"
+        )
+
+    lines += [
+        "",
+        "## 4. Perfiles Recalibrados v7.0.1 (Backtest Total Return)",
+        "",
+        "| Perfil | Asignación vigente (100%) | Full 21-26 | OOS 24-26 | YTD 2026 | Vol YTD | MaxDD YTD | Sharpe OOS |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for p in pack["profiles_v701"]:
+        alloc_txt = ", ".join(f"{k} {v:g}%" for k, v in p["asignacion_vigente"].items())
+        lines.append(
+            f"| **{p['perfil']}** | {alloc_txt} | {p['full_ret_pct']:+.2f}% | {p['oos_ret_pct']:+.2f}% | "
+            f"**{p['ytd_2026_ret_pct']:+.2f}%** | {p['ytd_2026_vol_pct']:.2f}% | {p['ytd_2026_max_dd_pct']:.2f}% | {p['oos_sharpe']:.2f} |"
+        )
+
+    lines += [
+        "",
+        "## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB)",
+        "",
+        "| Escenario | Horizonte | EMBI ini → fin | ΔEMBI (pb) | ΔFX (%) | Inf. m/m (%) | ΔTasa ARS (pb) | Shock SPY (%) | Haircut Créd. |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for sc in pack["scenarios_2027"]:
+        p = sc["params"]
+        lines.append(
+            f"| {sc['label']} | {p['horizonte_meses']}m | {sc['spot_anchor']['spot_embi_pbs']:.0f} → {p['target_embi_pbs']:.0f} | "
+            f"{p['delta_tir_usd_bps']:+.0f} | {p['delta_fx_pct']:+.1f}% | {p['inflacion_mensual_pct']:.2f}% | "
+            f"{p['delta_tasa_ars_bps']:+.0f} | {p['shock_spy_pct']:+.1f}% | {p['credit_stress_haircut_pct']:.0f}% |"
+        )
+
+    lines += [
+        "",
+        "### Impacto Proyectado en USD (%) sobre los 4 Perfiles y Activos Testigo",
+        "",
+        "| Escenario | Pesos Cons. | Conservador | Moderado | Agresivo | GD30D (USD) | Reval. TIR (Mod.) | Haircut 25% GD30D |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for sc in pack["scenarios_2027"]:
+        pr = sc["profile_returns_usd_pct"]
+        bm = sc["benchmark_returns_usd_pct"]
+        reval_mod = sc["profile_waterfalls"]["Moderado"]["reval_tir_usd"] * 100.0
+        hc_txt = f"{sc['tail_sensitivity_haircut_25_gd30d_usd_pct']:+.2f}%" if sc.get("tail_sensitivity_haircut_25_gd30d_usd_pct") is not None else "n/a"
+        lines.append(
+            f"| {sc['label']} | {pr['Pesos Conservador']:+.2f}% | {pr['Conservador']:+.2f}% | "
+            f"{pr['Moderado']:+.2f}% | {pr['Agresivo']:+.2f}% | {bm['GD30D']:+.2f}% | {reval_mod:+.2f} pp | {hc_txt} |"
+        )
+
+    lines += [
+        "",
+        "## 6. Frescura Sectorial INDEC",
+        "",
+        f"- `EMAE`: `{pack['sectoral_freshness']['max_emae']}` | `IPI`: `{pack['sectoral_freshness']['max_ipi']}` | "
+        f"`ISAC`: `{pack['sectoral_freshness']['max_isac']}` | `Supermercados`: `{pack['sectoral_freshness']['max_super']}` | "
+        f"`SIPA`: `{pack['sectoral_freshness']['max_sipa']}`",
+        "",
+        "## 7. Validación de Señales v6.2 (Total Return)",
+        "",
+        f"- **Arbitraje Soberanos AL30D/GD30D (semanal, neto 0.5%):** Full `{pack['signals_summary']['sov_arb_weekly_full_pct']:+.2f}%` "
+        f"(Sharpe `{pack['signals_summary']['sov_arb_weekly_full_sharpe']:.2f}`), OOS 24-26 `{pack['signals_summary']['sov_arb_weekly_oos_pct']:+.2f}%` "
+        f"(Sharpe `{pack['signals_summary']['sov_arb_weekly_oos_sharpe']:.2f}` vs GD30D B&H `{pack['signals_summary']['gd30d_bh_oos_sharpe']:.2f}`)",
+        f"- **Rotación Pesos DICP vs BADLAR→TAMAR (semanal, neto 0.5%):** Full real CER `{pack['signals_summary']['pesos_weekly_full_real_pct']:+.2f}%` "
+        f"(vs Always-In Tasa `{pack['signals_summary']['tasa_full_real_pct']:+.2f}%` y DICP `{pack['signals_summary']['dicp_full_real_pct']:+.2f}%`)",
+        f"- **ADRs SEC 20-F (`TRAMPA_VALOR`):** {', '.join(pack['signals_summary']['adr_value_traps']) or 'Ninguno'}",
+        "",
+        "### Señales Live ADRs v6.2 (Filtro SEC `20-F` y Stop `ATR(14)`)",
+        "",
+        "| Ticker | Sector | Acción Sem. | Acción Men. | Filtro SEC 20-F | Stop ATR (USD) |",
+        "|---|---|---|---|---|---:|",
+    ]
+    for a in pack.get("adr_signals_v62", []):
+        stop_v = a.get("trailing_stop_usd")
+        stop_s = f"{stop_v:.2f}" if stop_v is not None else "n/a"
+        lines.append(
+            f"| {a['symbol']} | {a['sector']} | {a['accion_semanal']} | {a['accion_mensual']} | "
+            f"{a['fundamental_flag']} | {stop_s} |"
+        )
+    lines += [
+        "",
+        f"*{pack['disclaimer']}*",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict[str, Any]:
+    con = get_connection(ensure_db_ready())
+    try:
+        spot = get_latest_spot_anchor(con)
+        as_of_dt = date.fromisoformat(str(spot["spot_date"]))
+        mm = build_market_monitor_table(con)
+        curves = run_live_curves(con, use_byma_fallback=False)
+        uni = build_unified_signals(con)
+        carry_sig = uni["carry"]["latest_signal"]
+        usd_sig = uni["usd_risk"]["latest_signal"]
+        bt_prof = backtest_profiles_suite(con)
+        betas_df = estimate_adr_betas(con)
+        rem_m = get_rem_avg_monthly_pct(con)
+
+        # Curvas live para lookup de TIR / ModDur y selección de instrumentos vigentes en escenarios
+        sov_curve_map = {
+            r["symbol"]: r for _, r in curves.get("sovereign_usd", pd.DataFrame()).iterrows()
+        }
+        lecap_df = curves.get("lecap_boncap", pd.DataFrame())
+        boncer_df = curves.get("boncer", pd.DataFrame())
+        lecap_pick = "S16A7" if "S16A7" in lecap_df["symbol"].values else str(lecap_df["symbol"].iloc[0])
+        boncer_pick = "TZXM7" if "TZXM7" in boncer_df["symbol"].values else str(boncer_df["symbol"].iloc[0])
+        sov_pick = "GD30D"
+
+        # Bonos soberanos USD + CER en Total Return
+        bond_syms = ["AL30D", "GD30D", "AL35D", "GD35D", "AE38D", "GD38D", "AL41D", "GD41D", "DICP", "PARP", "TX28"]
+        sov_rows: List[Dict[str, Any]] = []
+        for sym in bond_syms:
+            sub = mm[mm["activo"] == sym]
+            if sub.empty:
+                continue
+            r = sub.iloc[0]
+            cr = sov_curve_map.get(sym)
+            sov_rows.append(
+                {
+                    "symbol": sym,
+                    "clase": str(r["clase"]),
+                    "ultima_fecha": str(r["ultima_fecha"]),
+                    "ultimo_cierre": _clean_num(r["ultimo_cierre"], 2),
+                    "var_precio_5d_pct": _clean_num(r["var_precio_5d_pct"], 2),
+                    "total_return_5d_pct": _clean_num(r["total_return_5d_pct"], 2),
+                    "var_precio_21d_pct": _clean_num(r["var_precio_21d_pct"], 2),
+                    "total_return_21d_pct": _clean_num(r["total_return_21d_pct"], 2),
+                    "var_precio_ytd_pct": _clean_num(r["var_precio_ytd_pct"], 2),
+                    "total_return_ytd_pct": _clean_num(r["total_return_ytd_pct"], 2),
+                    "total_return_1a_pct": _clean_num(r["total_return_1a_pct"], 2),
+                    "usa_total_return_bono": bool(r["usa_total_return_bono"]),
+                    "tir_pct": _clean_num(float(cr["tir"]) * 100.0, 2) if cr is not None else None,
+                    "mod_duration": _clean_num(float(cr["mod_duration"]), 2) if cr is not None else None,
+                    "paridad_pct": _clean_num(float(cr["paridad"]) * 100.0, 2) if (cr is not None and "paridad" in cr) else None,
+                }
+            )
+
+        # Rankings (con Total Return para bonos y adj_close para ADRs)
+        rk_df = mm[mm["clase"].isin(["Bono Soberano USD", "Bono CER ARS", "ADR USD"])].copy()
+        rk_df["symbol"] = rk_df["activo"]
+
+        def _top_bot(col: str) -> Dict[str, List[Dict[str, Any]]]:
+            valid = rk_df.dropna(subset=[col]).sort_values(col, ascending=False)
+            cols = ["symbol", "clase", "var_precio_ytd_pct", "total_return_5d_pct", "total_return_21d_pct", "total_return_ytd_pct", "total_return_1a_pct"]
+            return {
+                f"top_{col}": _df_records_clean(valid[cols].head(5)),
+                f"bottom_{col}": _df_records_clean(valid[cols].tail(5).iloc[::-1]),
+            }
+
+        rankings: Dict[str, List[Dict[str, Any]]] = {}
+        for col in ("total_return_5d_pct", "total_return_21d_pct", "total_return_ytd_pct"):
+            rankings.update(_top_bot(col))
+
+        # Desdoble Energía
+        energy_split: List[Dict[str, Any]] = []
+        for label, syms in [("Oil & Gas / Upstream", OIL_GAS_UPSTREAM), ("Utilities / Reguladas", UTILITIES_REGULADAS)]:
+            sub = mm[mm["activo"].isin(syms)]
+            energy_split.append(
+                {
+                    "subsector": label,
+                    "symbols": list(syms),
+                    "avg_5d_pct": _clean_num(sub["total_return_5d_pct"].mean(), 2),
+                    "avg_21d_pct": _clean_num(sub["total_return_21d_pct"].mean(), 2),
+                    "avg_ytd_pct": _clean_num(sub["total_return_ytd_pct"].mean(), 2),
+                    "avg_1a_pct": _clean_num(sub["total_return_1a_pct"].mean(), 2),
+                }
+            )
+
+        # 4 perfiles recalibrados v7.0.1
+        profiles_list: List[Dict[str, Any]] = []
+        profile_portfolios_scen: Dict[str, Dict[str, float]] = {}
+        for pname in PROFILES_ORDER:
+            ex = build_model_portfolio_ex_ante(con, as_of_dt, perfil=pname, estilo="Balanceado")
+            sm = bt_prof["summaries"][pname]
+            alloc_pct = {k: round(float(v) * 100.0, 2) for k, v in ex["weights"].items() if v > 0}
+            profiles_list.append(
+                {
+                    "perfil": pname,
+                    "estilo": "Balanceado",
+                    "asignacion_vigente": alloc_pct,
+                    "full_ret_pct": _clean_num(sm["full"]["retorno_acum"] * 100.0, 2),
+                    "full_sharpe": _clean_num(sm["full"]["sharpe"], 2),
+                    "full_max_dd_pct": _clean_num(sm["full"]["max_drawdown"] * 100.0, 2),
+                    "oos_ret_pct": _clean_num(sm["oos_2024_2026"]["retorno_acum"] * 100.0, 2),
+                    "oos_sharpe": _clean_num(sm["oos_2024_2026"]["sharpe"], 2),
+                    "ytd_2026_ret_pct": _clean_num(sm["ytd_2026"]["retorno_acum"] * 100.0, 2),
+                    "ytd_2026_vol_pct": _clean_num(sm["ytd_2026"]["vol_anual"] * 100.0, 2),
+                    "ytd_2026_max_dd_pct": _clean_num(sm["ytd_2026"]["max_drawdown"] * 100.0, 2),
+                    "ytd_2026_sharpe": _clean_num(sm["ytd_2026"]["sharpe"], 2),
+                }
+            )
+            profile_portfolios_scen[pname] = _map_portfolio_for_scenario(ex["weights"], lecap_pick, boncer_pick, sov_pick)
+
+        # 5 escenarios 2027 anclados al spot real de DuckDB
+        spot_fx = float(spot["spot_mep_clean"] or 1.0)
+        scen_defs = [
+            ("1_base_rem", "1. Base / Consenso REM", 650.0, spot_fx * 1.20, rem_m, -300.0, -100.0, 5.0),
+            ("2_compresion", "2. Compresión Riesgo País", 450.0, spot_fx * 1.10, 1.2, -800.0, -250.0, 8.0),
+            ("3_tasa_alta", "3. Desaceleración / Tasa Alta", 950.0, spot_fx * 1.28, 2.4, 600.0, 200.0, 0.0),
+            ("4B_estres_cambiario", "4B. Estrés Cambiario", 1450.0, spot_fx * 1.60, 4.0, 1500.0, 400.0, 0.0),
+            ("5B_risk_off_global", "5B. Risk-Off Global + Estrés Local", 1650.0, spot_fx * 1.65, 3.8, 1680.0, 450.0, -18.0),
+        ]
+        scenarios_out: List[Dict[str, Any]] = []
+        for sid, label, t_embi, t_fx, inf_m, dt_ars, dt_real, s_spy in scen_defs:
+            params = build_scenario_params_from_targets(
+                con,
+                horizonte_meses=12,
+                target_embi_pbs=t_embi,
+                target_fx=round(t_fx, 2),
+                inflacion_mensual_pct=inf_m,
+                delta_tasa_ars_bps=dt_ars,
+                delta_tir_real_bps=dt_real,
+                shock_spy_pct=s_spy,
+                fx_ref="mep",
+                credit_stress_haircut_pct=0.0,
+            )
+            prof_rets: Dict[str, float] = {}
+            prof_wfs: Dict[str, Dict[str, float]] = {}
+            for pname in PROFILES_ORDER:
+                sc_res = run_what_if_scenario(con, profile_portfolios_scen[pname], params, curves=curves, betas_df=betas_df)
+                prof_rets[pname] = round(sc_res["summary"]["total_ret_usd"] * 100.0, 2)
+                prof_wfs[pname] = sc_res["waterfall"]
+
+            bm_rets: Dict[str, float] = {}
+            for b_sym in ("GD30D", "AL30D", lecap_pick, boncer_pick):
+                br = run_what_if_scenario(con, {b_sym: 1.0}, params, curves=curves, betas_df=betas_df)
+                bm_rets[b_sym] = round(br["summary"]["total_ret_usd"] * 100.0, 2)
+
+            # Sensibilidad explícita a estrés de crédito (haircut 25%) si EMBI proyectado > 1200 pb
+            tail_hc_gd30 = None
+            if t_embi > 1200.0:
+                params_hc = dict(params)
+                params_hc["credit_stress_haircut_pct"] = 25.0
+                br_hc = run_what_if_scenario(con, {"GD30D": 1.0}, params_hc, curves=curves, betas_df=betas_df)
+                tail_hc_gd30 = round(br_hc["summary"]["total_ret_usd"] * 100.0, 2)
+
+            sc_mod_ref = run_what_if_scenario(con, profile_portfolios_scen["Moderado"], params, curves=curves, betas_df=betas_df)
+            scenarios_out.append(
+                {
+                    "id": sid,
+                    "label": label,
+                    "params": params,
+                    "spot_anchor": sc_mod_ref["summary"]["spot_anchor"],
+                    "waterfall": sc_mod_ref["waterfall"],
+                    "profile_returns_usd_pct": prof_rets,
+                    "profile_waterfalls": prof_wfs,
+                    "benchmark_returns_usd_pct": bm_rets,
+                    "tail_sensitivity_haircut_25_gd30d_usd_pct": tail_hc_gd30,
+                    "methodology_notes": sc_mod_ref["methodology_notes"],
+                }
+            )
+
+        # Frescura sectorial INDEC
+        frow = con.execute(
+            """
+            SELECT
+                MAX(CASE WHEN emae_desestac IS NOT NULL THEN fecha_ym END) AS max_emae,
+                MAX(CASE WHEN ipi_manufacturero IS NOT NULL THEN fecha_ym END) AS max_ipi,
+                MAX(CASE WHEN construccion_isac_desestac IS NOT NULL THEN fecha_ym END) AS max_isac,
+                MAX(CASE WHEN consumo_supermercados_desestac IS NOT NULL THEN fecha_ym END) AS max_super,
+                MAX(CASE WHEN empleo_asalariado_privado IS NOT NULL THEN fecha_ym END) AS max_sipa
+            FROM sectoral_monthly
+            """
+        ).fetchone()
+        sectoral_freshness = {
+            "max_emae": frow[0],
+            "max_ipi": frow[1],
+            "max_isac": frow[2],
+            "max_super": frow[3],
+            "max_sipa": frow[4],
+        }
+
+        # Resumen señales v6.2
+        sov_w = uni["sovereign_arb"]["summary_weekly_05"]
+        pes_df = uni["pesos_bt"]["comparison_df"]
+        p_w_full = pes_df[(pes_df["horizonte"] == "semanal_tactico") & (pes_df["periodo"] == "full")]
+        adr_live = uni["adrs"]["latest_signals"]
+        traps = sorted(set(adr_live[adr_live["fundamental_flag"] == "TRAMPA_VALOR"]["symbol"].tolist())) if "fundamental_flag" in adr_live.columns else []
+        adr_signals_v62: List[Dict[str, Any]] = []
+        if not adr_live.empty:
+            for sym, grp in adr_live.groupby("symbol"):
+                w_row = grp[grp["horizonte"] == "semanal_tactico"]
+                m_row = grp[grp["horizonte"] == "mensual_posicional"]
+                ref = w_row.iloc[0] if not w_row.empty else grp.iloc[0]
+                adr_signals_v62.append(
+                    {
+                        "symbol": str(sym),
+                        "sector": str(ref.get("sector", "ADR")),
+                        "accion_semanal": str(w_row.iloc[0]["accion"]) if not w_row.empty else "n/a",
+                        "accion_mensual": str(m_row.iloc[0]["accion"]) if not m_row.empty else "n/a",
+                        "fundamental_flag": str(ref.get("fundamental_flag", "SIN_DATO")),
+                        "trailing_stop_usd": _clean_num(ref.get("trailing_stop_usd"), 2),
+                        "atr_14": _clean_num(ref.get("atr_14"), 2),
+                    }
+                )
+
+        pack: Dict[str, Any] = {
+            "version": "v7.1",
+            "period": period,
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "itcrm_base": "Dic-2015=100",
+            "spot_anchor": spot,
+            "semaphores": {
+                "carry_ars": carry_sig,
+                "usd_risk_global": usd_sig,
+            },
+            "sovereigns_total_return": {
+                "convention": "BYMA ex-cupón T-1 (>=2024-05-28) / T-2 (<2024-05-28), reinversión de cupones y amortizaciones.",
+                "rows": sov_rows,
+            },
+            "rankings": rankings,
+            "energy_split": energy_split,
+            "profiles_v701": profiles_list,
+            "scenarios_2027": scenarios_out,
+            "sectoral_freshness": sectoral_freshness,
+            "adr_signals_v62": adr_signals_v62,
+            "signals_summary": {
+                "sov_arb_weekly_full_pct": _clean_num(sov_w["arb_net"]["full"]["retorno_acum"] * 100.0, 2),
+                "sov_arb_weekly_full_sharpe": _clean_num(sov_w["arb_net"]["full"]["sharpe"], 2),
+                "sov_arb_weekly_oos_pct": _clean_num(sov_w["arb_net"]["out_of_sample_2024_2026"]["retorno_acum"] * 100.0, 2),
+                "sov_arb_weekly_oos_sharpe": _clean_num(sov_w["arb_net"]["out_of_sample_2024_2026"]["sharpe"], 2),
+                "gd30d_bh_oos_sharpe": _clean_num(sov_w["bh_gd"]["out_of_sample_2024_2026"]["sharpe"], 2),
+                "pesos_weekly_full_real_pct": _clean_num(p_w_full[p_w_full["estrategia"].str.contains("Rotación")]["ret_real_cer_pct"].iloc[0], 2),
+                "tasa_full_real_pct": _clean_num(p_w_full[p_w_full["estrategia"].str.contains("Tasa")]["ret_real_cer_pct"].iloc[0], 2),
+                "dicp_full_real_pct": _clean_num(p_w_full[p_w_full["estrategia"].str.contains("DICP")]["ret_real_cer_pct"].iloc[0], 2),
+                "adr_value_traps": traps,
+            },
+            "disclaimer": "Informe técnico determinístico (0 tokens) con fines informativos; no constituye recomendación de inversión.",
+        }
+
+        gk = validate_report_packs(con, pack)
+        pack["gatekeeper"] = gk
+
+        if write_files:
+            OUT_DIR.mkdir(parents=True, exist_ok=True)
+            tag = period.replace("-", "_")
+            json_path = OUT_DIR / f"market_pack_{tag}.json"
+            md_path = OUT_DIR / f"market_pack_{tag}.md"
+            json_path.write_text(json.dumps(pack, indent=2, ensure_ascii=False), encoding="utf-8")
+            md_path.write_text(_render_markdown(pack), encoding="utf-8")
+        return pack
+    finally:
+        con.close()
+
+
+if __name__ == "__main__":
+    p = build_market_pack("2026-12", write_files=True)
+    print("GATEKEEPER:", p["gatekeeper"]["status"], "| blockers:", p["gatekeeper"]["blockers"], "| warnings:", p["gatekeeper"]["warnings"])
+    raise SystemExit(0 if p["gatekeeper"]["status"] == "PASS" else 1)

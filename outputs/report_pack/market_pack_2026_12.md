@@ -1,0 +1,94 @@
+# Litoral Macro — Paquete Financiero 2026-12 (v7.1)
+
+- **Generado (UTC):** `2026-12-29T16:18:12+00:00`
+- **Spot DuckDB:** `EMBI = 794.0 pb` (`2026-12-28`) | `A3500 = 1629.996` (`2026-12-28`) | `MEP limpio = 1652.57` (`2026-12-29`) | `ITCRM = 81.79` (`Dic-2015=100`, `2026-12-23`)
+- **Gatekeeper pre-publicación:** **`PASS`** (bloqueos: `0`, advertencias: `0`)
+
+## 1. Semáforos Macro (Carry ARS + Riesgo USD/Global)
+
+- **Carry ARS:** `VERDE` (score `35.86`) | Brecha CCL: `6.97%` | Sin cepo (<5% 20d): `False`
+  - Pesos sub-scores: `{'tasa_real': 0.2, 'itcrm': 0.25, 'brecha': 0.2, 'rin': 0.2, 'fiscal': 0.15}`
+  - Sub-scores: tasa_real=`36.58`, itcrm=`87.13`, brecha=`0.0`, rin=`23.97`, fiscal=`13.13`
+  - Nota: Régimen con brecha cambiaria activa (6.97% actual): complementar con el Semáforo de Riesgo USD (`usd_risk_engine.py`) para riesgo soberano y global.
+- **Riesgo USD / Global:** `VERDE` (score `14.03`) | EMBI=`794.0 pb`, VIX=`16.04`, US10Y=`5.04%`, DXY=`106.32`, WTI=`79.97`
+
+## 2. Bonos Soberanos USD y CER — Price Return vs. Total Return
+
+| Bono | Último | Price 5d | TR 5d | Price 21d | TR 21d | Price YTD | TR YTD | TR 1A | TIR live | ModDur |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| AL30D | 53.19 | +0.47% | +0.47% | +7.67% | +7.67% | -21.20% | **+3.27%** | +3.92% | 13.14% | 1.50 |
+| GD30D | 55.10 | +0.42% | +0.42% | +8.04% | +8.04% | -21.73% | **+1.67%** | +1.88% | 10.83% | 1.55 |
+| AL35D | 69.00 | +0.00% | +0.00% | +9.87% | +9.87% | -10.53% | **-5.66%** | -6.00% | 12.73% | 4.71 |
+| GD35D | 72.64 | +0.33% | +0.33% | +9.02% | +9.02% | -7.56% | **-2.69%** | -2.58% | 11.64% | 4.78 |
+| AE38D | 71.94 | +0.06% | +0.06% | +10.00% | +10.00% | -9.48% | **-3.69%** | -4.10% | 13.37% | 3.78 |
+| GD38D | 77.77 | +0.28% | +0.28% | +9.21% | +9.21% | -6.20% | **-0.47%** | +0.43% | 11.36% | 3.98 |
+| AL41D | 65.80 | +0.61% | +0.61% | +12.61% | +12.61% | -10.11% | **-5.77%** | -5.44% | 12.12% | 5.01 |
+| GD41D | 68.49 | +0.43% | +0.43% | +8.63% | +8.63% | -5.86% | **-1.34%** | -1.66% | 11.33% | 5.12 |
+| DICP | 49890.00 | +0.23% | +0.23% | +4.53% | +4.53% | +15.79% | **+29.26%** | +29.97% | n/a | n/a |
+| PARP | 32205.00 | +0.02% | +0.02% | +0.64% | +0.64% | +8.43% | **+11.59%** | +12.57% | n/a | n/a |
+| TX28 | 1460.00 | +1.60% | +1.60% | +2.64% | +2.64% | -11.19% | **+38.99%** | +38.91% | n/a | n/a |
+
+## 3. Desdoble Sector Energía (ADRs USD, Total Return / `adj_close`)
+
+| Sub-sector | Activos | 5d prom. | 21d prom. | YTD 2026 prom. | 1A prom. |
+|---|---|---:|---:|---:|---:|
+| Oil & Gas / Upstream | YPF, VIST, PAM, TGS | +3.13% | +14.55% | -7.81% | -7.14% |
+| Utilities / Reguladas | CEPU, EDN | +0.19% | +20.19% | -40.38% | -41.70% |
+
+## 4. Perfiles Recalibrados v7.0.1 (Backtest Total Return)
+
+| Perfil | Asignación vigente (100%) | Full 21-26 | OOS 24-26 | YTD 2026 | Vol YTD | MaxDD YTD | Sharpe OOS |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Pesos Conservador** | CARRY_ARS 100% | +56.60% | +71.23% | **+16.43%** | 9.27% | -7.76% | 1.10 |
+| **Conservador** | CASH_USD 55%, CARRY_ARS 45% | +18.72% | +29.35% | **+7.23%** | 4.17% | -3.51% | 1.11 |
+| **Moderado** | CASH_USD 30%, CARRY_ARS 30%, GD30D 20%, YPF 5%, CRESY 5%, VIST 5%, SUPV 5% | +78.67% | +50.20% | **-1.32%** | 8.11% | -11.02% | 1.11 |
+| **Agresivo** | CASH_USD 5%, CARRY_ARS 20%, GD30D 25%, YPF 12.5%, CRESY 12.5%, VIST 12.5%, SUPV 12.5% | +125.10% | +50.44% | **-11.07%** | 14.55% | -19.35% | 0.78 |
+
+## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB)
+
+| Escenario | Horizonte | EMBI ini → fin | ΔEMBI (pb) | ΔFX (%) | Inf. m/m (%) | ΔTasa ARS (pb) | Shock SPY (%) | Haircut Créd. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1. Base / Consenso REM | 12m | 794 → 650 | -144 | +20.0% | 1.76% | -300 | +5.0% | 0% |
+| 2. Compresión Riesgo País | 12m | 794 → 450 | -344 | +10.0% | 1.20% | -800 | +8.0% | 0% |
+| 3. Desaceleración / Tasa Alta | 12m | 794 → 950 | +156 | +28.0% | 2.40% | +600 | +0.0% | 0% |
+| 4B. Estrés Cambiario | 12m | 794 → 1450 | +656 | +60.0% | 4.00% | +1500 | +0.0% | 0% |
+| 5B. Risk-Off Global + Estrés Local | 12m | 794 → 1650 | +856 | +65.0% | 3.80% | +1680 | -18.0% | 0% |
+
+### Impacto Proyectado en USD (%) sobre los 4 Perfiles y Activos Testigo
+
+| Escenario | Pesos Cons. | Conservador | Moderado | Agresivo | GD30D (USD) | Reval. TIR (Mod.) | Haircut 25% GD30D |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1. Base / Consenso REM | +6.44% | +2.90% | +5.51% | +7.72% | +10.04% | +0.26 pp | n/a |
+| 2. Compresión Riesgo País | +12.86% | +5.79% | +9.33% | +13.27% | +11.92% | +0.64 pp | n/a |
+| 3. Desaceleración / Tasa Alta | +4.74% | +2.13% | +2.11% | +0.81% | +7.38% | -0.27 pp | n/a |
+| 4B. Estrés Cambiario | -12.32% | -5.54% | -6.36% | -9.95% | +3.30% | -1.09 pp | -15.06% |
+| 5B. Risk-Off Global + Estrés Local | -14.23% | -6.40% | -11.27% | -20.80% | +1.78% | -1.39 pp | -16.20% |
+
+## 6. Frescura Sectorial INDEC
+
+- `EMAE`: `2026-10` | `IPI`: `2026-10` | `ISAC`: `2026-10` | `Supermercados`: `2026-10` | `SIPA`: `2026-09`
+
+## 7. Validación de Señales v6.2 (Total Return)
+
+- **Arbitraje Soberanos AL30D/GD30D (semanal, neto 0.5%):** Full `+220.86%` (Sharpe `0.77`), OOS 24-26 `+171.90%` (Sharpe `1.43` vs GD30D B&H `1.34`)
+- **Rotación Pesos DICP vs BADLAR→TAMAR (semanal, neto 0.5%):** Full real CER `+237.37%` (vs Always-In Tasa `-43.10%` y DICP `+44.47%`)
+- **ADRs SEC 20-F (`TRAMPA_VALOR`):** EDN
+
+### Señales Live ADRs v6.2 (Filtro SEC `20-F` y Stop `ATR(14)`)
+
+| Ticker | Sector | Acción Sem. | Acción Men. | Filtro SEC 20-F | Stop ATR (USD) |
+|---|---|---|---|---|---:|
+| BBAR | Bancos | MANTENER | MANTENER | SOLIDA | 8.82 |
+| BMA | Bancos | VENTA | VENTA | SOLIDA | 53.60 |
+| CEPU | Energía | VENTA | VENTA | SOLIDA | 11.21 |
+| CRESY | Agro | COMPRA | COMPRA | NEUTRAL | 7.60 |
+| EDN | Energía | VENTA | VENTA | TRAMPA_VALOR | 12.39 |
+| GGAL | Bancos | MANTENER | MANTENER | SOLIDA | 28.59 |
+| LOMA | Materiales | VENTA | VENTA | SOLIDA | 8.84 |
+| PAM | Energía | VENTA | VENTA | SOLIDA | 65.10 |
+| SUPV | Bancos | COMPRA | COMPRA | SOLIDA | 4.73 |
+| TGS | Energía | VENTA | VENTA | SOLIDA | 21.91 |
+| VIST | Energía | COMPRA | COMPRA | SOLIDA | 47.64 |
+| YPF | Energía | COMPRA | COMPRA | NEUTRAL | 34.43 |
+
+*Informe técnico determinístico (0 tokens) con fines informativos; no constituye recomendación de inversión.*

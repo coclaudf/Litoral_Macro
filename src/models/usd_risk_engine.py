@@ -270,12 +270,11 @@ def run_usd_risk_monitor(
 
     score_s = scored.set_index("fecha")["usd_risk_score"]
 
-    # Overlay 1: Soberano GD30D (100% / 25%)
-    df_gd = con.execute(
-        "SELECT fecha, close FROM market_bonds_daily WHERE symbol = 'GD30D' AND close > 0 ORDER BY fecha"
-    ).fetchdf()
-    df_gd["fecha"] = pd.to_datetime(df_gd["fecha"]).dt.date
-    gd_ret = df_gd.drop_duplicates("fecha", keep="last").set_index("fecha")["close"].pct_change().fillna(0.0).clip(-0.4, 0.4)
+    # Overlay 1: Soberano GD30D Total Return USD (100% / 25%)
+    from src.models.bonds_curves import build_bond_total_return_series
+
+    df_gd = build_bond_total_return_series(con, "GD30D", mode="reinvest")
+    gd_ret = df_gd.set_index("fecha")["total_return_index"].pct_change().fillna(0.0).clip(-0.4, 0.4)
     sov_splits = [
         ("full", gd_ret.index.min(), gd_ret.index.max()),
         ("in_sample_2021_2023", date(2021, 1, 1), date(2023, 12, 31)),

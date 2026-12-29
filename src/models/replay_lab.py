@@ -348,22 +348,13 @@ def _load_universe_usd_returns(
     if panel.empty:
         return pd.DataFrame()
 
-    # Bonds (Sovereigns USD + DICP)
+    # Bonds (Sovereigns USD + DICP) usando Índice de Retorno Total (reinvest)
+    from src.models.bonds_curves import build_bonds_total_return_panel
+
     bond_syms = SOVEREIGN_SYMBOLS + ["DICP"]
-    placeholders = ", ".join(["?"] * len(bond_syms))
-    df_b = con.execute(
-        f"""
-        SELECT fecha, symbol, close
-        FROM market_bonds_daily
-        WHERE symbol IN ({placeholders}) AND close > 0
-          AND fecha >= ? AND fecha <= ?
-        ORDER BY symbol, fecha
-        """,
-        bond_syms + [start_date, end_date],
-    ).fetchdf()
-    if not df_b.empty:
-        df_b["fecha"] = pd.to_datetime(df_b["fecha"]).dt.date
-        piv_b = df_b.pivot(index="fecha", columns="symbol", values="close").reindex(panel["fecha"]).ffill()
+    piv_b = build_bonds_total_return_panel(con, bond_syms, start_date=start_date, end_date=end_date, mode="reinvest")
+    if not piv_b.empty:
+        piv_b = piv_b.reindex(panel["fecha"]).ffill()
         for sym in SOVEREIGN_SYMBOLS:
             if sym in piv_b.columns:
                 panel[sym] = piv_b[sym].pct_change().fillna(0.0).clip(-0.4, 0.4).values

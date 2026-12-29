@@ -1,0 +1,253 @@
+"""Validador pre-publicación determinístico (0 tokens) para `market_pack` + `dsge_pack`.
+
+Ejecuta los 6 controles bloqueantes exigidos en Checkpoint 7.1 antes de publicar
+cualquier informe macro-financiero de Litoral_Macro:
+1. Ningún bono amortizable puede reportar solo *price return* sin `total_return_pct`.
+2. Consistencia de signo en `scenario_lab.py` (suba simultánea de tasas/TIR no puede
+   generar `Reval. TIR > 0`).
+3. Base de escenarios alineada contra el último `EMBI` y `FX` observados en DuckDB
+   (tolerancia `< 5 bps` y `< 0.5%`).
+4. Misma base de `ITCRM` (`Dic-2015=100`) en ambos paquetes.
+5. Cero `NaN` o textos placeholder en las tablas de los 4 perfiles (`Pesos Conservador`,
+   `Conservador`, `Moderado`, `Agresivo`) y suma exacta de ponderaciones `= 100%`.
+6. Alerta / bloqueo si `ISAC` tiene mayor rezago que `IPI Manufacturero`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import duckdb
+
+from src.models.bonds_curves import TOTAL_RETURN_BONDS
+from src.models.scenario_lab import get_latest_spot_anchor
+from src.utils.db import ensure_db_ready, get_connection
+
+EXPECTED_PROFILES = ("Pesos Conservador", "Conservador", "Moderado", "Agresivo")
+PLACEHOLDER_TOKENS = ("todo", "tbd", "placeholder", "lorem ipsum", "fixme")
+
+
+def _norm_base(val: Any) -> str:
+    return str(val or "").strip().lower().replace(" ", "").replace("–", "-")
+
+
+def _contains_bad_value(obj: Any, path: str = "") -> List[str]:
+    issues: List[str] = []
+    if isinstance(obj, float):
+        if math.isnan(obj) or math.isinf(obj):
+            issues.append(f"{path}: valor NaN/Inf")
+    elif isinstance(obj, str):
+        low = obj.strip().lower()
+        if low in ("nan", "inf", "-inf", "none", "null"):
+            issues.append(f"{path}: string inválido '{obj}'")
+        for tok in PLACEHOLDER_TOKENS:
+            if tok in low:
+                issues.append(f"{path}: texto placeholder '{obj}'")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            issues.extend(_contains_bad_value(v, f"{path}.{k}" if path else str(k)))
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            issues.extend(_contains_bad_value(item, f"{path}[{idx}]"))
+    return issues
+
+
+def validate_report_packs(
+    con: duckdb.DuckDBPyConnection,
+    market_pack: Dict[str, Any],
+    dsge_pack: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Ejecuta las 6 auditorías determinísticas y devuelve `{status, checks, blockers, warnings}`."""
+    checks: List[Dict[str, Any]] = []
+    blockers: List[str] = []
+    warnings: List[str] = []
+
+    def _record(code: str, title: str, ok: bool, detail: str, severity: str = "blocker") -> None:
+        checks.append({"code": code, "title": title, "status": "PASS" if ok else ("WARN" if severity == "warning" else "FAIL"), "detail": detail})
+        if not ok:
+            if severity == "warning":
+                warnings.append(f"[{code}] {detail}")
+            else:
+                blockers.append(f"[{code}] {detail}")
+
+    # 1. Total Return obligatorio en todos los bonos amortizables reportados
+    missing_tr: List[str] = []
+    checked_bonds = 0
+    for section_key in ("sovereigns_total_return", "rankings"):
+        sec = market_pack.get(section_key)
+        if not isinstance(sec, dict):
+            continue
+        rows = sec.get("rows", []) if section_key == "sovereigns_total_return" else []
+        if section_key == "rankings":
+            for rk_list in sec.values():
+                if isinstance(rk_list, list):
+                    rows = rows + rk_list
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            sym = str(row.get("symbol", ""))
+            if sym in TOTAL_RETURN_BONDS:
+                checked_bonds += 1
+                tr_val = row.get("total_return_ytd_pct", row.get("total_return_pct"))
+                if tr_val is None or (isinstance(tr_val, float) and math.isnan(tr_val)):
+                    missing_tr.append(f"{section_key}:{sym}")
+    ok1 = checked_bonds > 0 and len(missing_tr) == 0
+    _record(
+        "C1_BOND_TOTAL_RETURN",
+        "Total Return obligatorio en bonos amortizables",
+        ok1,
+        f"Verificados {checked_bonds} registros de bonos amortizables; faltantes={missing_tr}"
+        if checked_bonds > 0
+        else "No se encontraron registros de bonos amortizables en market_pack.",
+    )
+
+    # 2. Consistencia de signo en Reval. TIR de escenarios
+    scenarios = market_pack.get("scenarios_2027", [])
+    bad_reval: List[str] = []
+    for sc in scenarios:
+        params = sc.get("params", {}) if isinstance(sc, dict) else {}
+        wf = sc.get("waterfall", {}) if isinstance(sc, dict) else {}
+        dtir_u = float(params.get("delta_tir_usd_bps", 0.0) or 0.0)
+        dtir_a = float(params.get("delta_tasa_ars_bps", 0.0) or 0.0)
+        dtir_r = params.get("delta_tir_real_bps")
+        dtir_r_f = 0.5 * dtir_a if dtir_r is None else float(dtir_r)
+        reval_u = float(wf.get("reval_tir_usd", 0.0) or 0.0)
+        if dtir_u >= 0 and dtir_a >= 0 and dtir_r_f >= 0 and reval_u > 1e-6:
+            bad_reval.append(f"{sc.get('id', '?')}: reval_tir_usd={reval_u:+.6f} con ΔTIR >= 0")
+    ok2 = len(scenarios) > 0 and len(bad_reval) == 0
+    _record(
+        "C2_SCENARIO_REVAL_SIGN",
+        "Signo consistente en Reval. TIR",
+        ok2,
+        f"Escenarios evaluados={len(scenarios)}; violaciones={bad_reval}"
+        if scenarios
+        else "market_pack no contiene scenarios_2027.",
+    )
+
+    # 3. Anclaje de EMBI y FX contra último dato observado en DuckDB
+    spot = get_latest_spot_anchor(con)
+    spot_embi = spot.get("spot_embi_pbs")
+    spot_mep = spot.get("spot_mep_clean")
+    spot_a3500 = spot.get("spot_a3500")
+    anchor_issues: List[str] = []
+    for sc in scenarios:
+        s_anchor = sc.get("spot_anchor", {}) if isinstance(sc, dict) else {}
+        sc_id = sc.get("id", "?")
+        sc_embi = s_anchor.get("spot_embi_pbs")
+        sc_mep = s_anchor.get("spot_mep_clean")
+        sc_a3500 = s_anchor.get("spot_a3500")
+        if spot_embi is not None and (sc_embi is None or abs(float(sc_embi) - float(spot_embi)) >= 5.0):
+            anchor_issues.append(f"{sc_id}: EMBI base {sc_embi} vs DuckDB {spot_embi}")
+        if spot_mep is not None and sc_mep is not None:
+            rel = abs(float(sc_mep) - float(spot_mep)) / float(spot_mep)
+            if rel >= 0.005:
+                anchor_issues.append(f"{sc_id}: MEP base {sc_mep} vs DuckDB {spot_mep} ({rel*100:.2f}%)")
+        if spot_a3500 is not None and sc_a3500 is not None:
+            rel = abs(float(sc_a3500) - float(spot_a3500)) / float(spot_a3500)
+            if rel >= 0.005:
+                anchor_issues.append(f"{sc_id}: A3500 base {sc_a3500} vs DuckDB {spot_a3500} ({rel*100:.2f}%)")
+    ok3 = len(scenarios) > 0 and len(anchor_issues) == 0
+    _record(
+        "C3_SPOT_ANCHOR_ALIGNMENT",
+        "Base de escenarios alineada con DuckDB (<5 bps / <0.5%)",
+        ok3,
+        f"Spot DuckDB EMBI={spot_embi}, MEP={spot_mep}, A3500={spot_a3500}; desvíos={anchor_issues}",
+    )
+
+    # 4. Misma base de ITCRM (Dic-2015=100)
+    mp_itcrm_base = _norm_base(market_pack.get("itcrm_base"))
+    expected_base = _norm_base("Dic-2015=100")
+    itcrm_issues: List[str] = []
+    if mp_itcrm_base != expected_base:
+        itcrm_issues.append(f"market_pack.itcrm_base='{market_pack.get('itcrm_base')}' != 'Dic-2015=100'")
+    if dsge_pack is not None:
+        dp_base = _norm_base(dsge_pack.get("itcrm_base"))
+        if dp_base != expected_base:
+            itcrm_issues.append(f"dsge_pack.itcrm_base='{dsge_pack.get('itcrm_base')}' != 'Dic-2015=100'")
+    _record(
+        "C4_ITCRM_BASE_MATCH",
+        "Base homogénea de ITCRM (Dic-2015=100)",
+        len(itcrm_issues) == 0,
+        f"market_pack='{market_pack.get('itcrm_base')}', dsge_pack='{(dsge_pack or {}).get('itcrm_base', 'N/P')}'; desvíos={itcrm_issues}",
+    )
+
+    # 5. Integridad de los 4 perfiles: cero NaN/placeholders y suma = 100%
+    profiles = market_pack.get("profiles_v701", [])
+    prof_issues: List[str] = []
+    found_names = set()
+    for p in profiles:
+        if not isinstance(p, dict):
+            continue
+        pname = str(p.get("perfil", ""))
+        found_names.add(pname)
+        prof_issues.extend(_contains_bad_value(p, f"profiles.{pname}"))
+        alloc = p.get("asignacion_vigente", {})
+        if not isinstance(alloc, dict) or not alloc:
+            prof_issues.append(f"{pname}: asignacion_vigente vacía")
+        else:
+            wsum = sum(float(v) for v in alloc.values())
+            if abs(wsum - 100.0) > 0.15:
+                prof_issues.append(f"{pname}: suma ponderaciones={wsum:.2f}% != 100%")
+    missing_profiles = [n for n in EXPECTED_PROFILES if n not in found_names]
+    if missing_profiles:
+        prof_issues.append(f"Perfiles faltantes: {missing_profiles}")
+    _record(
+        "C5_PROFILES_INTEGRITY",
+        "Perfiles sin NaN/placeholders y pesos = 100%",
+        len(prof_issues) == 0,
+        f"Perfiles encontrados={sorted(found_names)}; problemas={prof_issues}",
+    )
+
+    # 6. Alerta si ISAC tiene mayor rezago que IPI Manufacturero
+    row = con.execute(
+        """
+        SELECT
+            MAX(CASE WHEN ipi_manufacturero IS NOT NULL THEN fecha_ym END) AS max_ipi,
+            MAX(CASE WHEN construccion_isac_desestac IS NOT NULL THEN fecha_ym END) AS max_isac,
+            MAX(CASE WHEN consumo_supermercados_desestac IS NOT NULL THEN fecha_ym END) AS max_super
+        FROM sectoral_monthly
+        """
+    ).fetchone()
+    max_ipi, max_isac, max_super = row if row else (None, None, None)
+    isac_lag = bool(max_ipi and max_isac and str(max_isac) < str(max_ipi))
+    _record(
+        "C6_ISAC_IPI_LAG",
+        "ISAC sin rezago respecto a IPI Manufacturero",
+        not isac_lag,
+        f"max_ipi={max_ipi}, max_isac={max_isac}, max_super={max_super}",
+        severity="warning",
+    )
+
+    status = "PASS" if not blockers else "FAIL"
+    return {
+        "status": status,
+        "checks": checks,
+        "blockers": blockers,
+        "warnings": warnings,
+        "spot_anchor": spot,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Gatekeeper pre-publicación de market_pack / dsge_pack")
+    parser.add_argument("--market-pack", type=Path, default=Path("outputs/report_pack/market_pack_2026_12.json"))
+    parser.add_argument("--dsge-pack", type=Path, default=None)
+    args = parser.parse_args()
+
+    market_pack = json.loads(args.market_pack.read_text(encoding="utf-8"))
+    dsge_pack = json.loads(args.dsge_pack.read_text(encoding="utf-8")) if args.dsge_pack and args.dsge_pack.exists() else None
+    con = get_connection(ensure_db_ready())
+    try:
+        res = validate_report_packs(con, market_pack, dsge_pack=dsge_pack)
+    finally:
+        con.close()
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

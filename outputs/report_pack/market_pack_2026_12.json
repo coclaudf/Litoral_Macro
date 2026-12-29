@@ -1,0 +1,1274 @@
+{
+  "version": "v7.1",
+  "period": "2026-12",
+  "generated_at_utc": "2026-12-29T16:18:12+00:00",
+  "itcrm_base": "Dic-2015=100",
+  "spot_anchor": {
+    "spot_date": "2026-12-29",
+    "spot_embi_pbs": 794.0,
+    "spot_embi_date": "2026-12-28",
+    "spot_a3500": 1629.996,
+    "spot_a3500_date": "2026-12-28",
+    "spot_mep_clean": 1652.57,
+    "spot_mep_date": "2026-12-29",
+    "spot_itcrm_base_2015": 81.79,
+    "spot_itcrm_date": "2026-12-23",
+    "itcrm_base": "Dic-2015=100"
+  },
+  "semaphores": {
+    "carry_ars": {
+      "fecha": "2026-12-29",
+      "benchmark_rate_fecha": "2026-12-24",
+      "benchmark_rate_source": "TAMAR",
+      "benchmark_tna_pct": 24.5,
+      "risk_score": 35.86,
+      "semaforo": "VERDE",
+      "score_real_rate": 36.58,
+      "score_itcrm": 87.13,
+      "score_brecha": 0.0,
+      "score_rin": 23.97,
+      "score_fiscal": 13.13,
+      "subscore_weights": {
+        "tasa_real": 0.2,
+        "itcrm": 0.25,
+        "brecha": 0.2,
+        "rin": 0.2,
+        "fiscal": 0.15
+      },
+      "brecha_ccl_pct": 6.97,
+      "regime_no_cepo_flag": false,
+      "regime_diagnostic_note": "Régimen con brecha cambiaria activa (6.97% actual): complementar con el Semáforo de Riesgo USD (`usd_risk_engine.py`) para riesgo soberano y global."
+    },
+    "usd_risk_global": {
+      "fecha": "2026-12-29",
+      "usd_semaforo": "VERDE",
+      "usd_risk_score": 14.03,
+      "score_embi": 9.2,
+      "score_vix": 2.6,
+      "score_fin": 15.3,
+      "score_wti": 42.4,
+      "vix": 16.04,
+      "us10y": 5.04,
+      "dxy": 106.32,
+      "wti": 79.97,
+      "embi_pbs": 794.0,
+      "sov_target_exposure": 1.0,
+      "adr_target_exposure": 1.0,
+      "regime_note": "Riesgo global/EMBI bajo: exposición plena a Soberanos USD y ADRs."
+    }
+  },
+  "sovereigns_total_return": {
+    "convention": "BYMA ex-cupón T-1 (>=2024-05-28) / T-2 (<2024-05-28), reinversión de cupones y amortizaciones.",
+    "rows": [
+      {
+        "symbol": "AL30D",
+        "clase": "Soberano USD",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 53.19,
+        "var_precio_5d_pct": 0.47,
+        "total_return_5d_pct": 0.47,
+        "var_precio_21d_pct": 7.67,
+        "total_return_21d_pct": 7.67,
+        "var_precio_ytd_pct": -21.2,
+        "total_return_ytd_pct": 3.27,
+        "total_return_1a_pct": 3.92,
+        "usa_total_return_bono": true,
+        "tir_pct": 13.14,
+        "mod_duration": 1.5,
+        "paridad_pct": 82.81
+      },
+      {
+        "symbol": "GD30D",
+        "clase": "Soberano USD",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 55.1,
+        "var_precio_5d_pct": 0.42,
+        "total_return_5d_pct": 0.42,
+        "var_precio_21d_pct": 8.04,
+        "total_return_21d_pct": 8.04,
+        "var_precio_ytd_pct": -21.73,
+        "total_return_ytd_pct": 1.67,
+        "total_return_1a_pct": 1.88,
+        "usa_total_return_bono": true,
+        "tir_pct": 10.83,
+        "mod_duration": 1.55,
+        "paridad_pct": 85.79
+      },
+      {
+        "symbol": "AL35D",
+        "clase": "Soberano USD",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 69.0,
+        "var_precio_5d_pct": 0.0,
+        "total_return_5d_pct": 0.0,
+        "var_precio_21d_pct": 9.87,
+        "total_return_21d_pct": 9.87,
+        "var_precio_ytd_pct": -10.53,
+        "total_return_ytd_pct": -5.66,
+        "total_return_1a_pct": -6.0,
+        "usa_total_return_bono": true,
+        "tir_pct": 12.73,
+        "mod_duration": 4.71,
+        "paridad_pct": 67.67
+      },
+      {
+        "symbol": "GD35D",
+        "clase": "Soberano USD",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 72.64,
+        "var_precio_5d_pct": 0.33,
+        "total_return_5d_pct": 0.33,
+        "var_precio_21d_pct": 9.02,
+        "total_return_21d_pct": 9.02,
+        "var_precio_ytd_pct": -7.56,
+        "total_return_ytd_pct": -2.69,
+        "total_return_1a_pct": -2.58,
+        "usa_total_return_bono": true,
+        "tir_pct": 11.64,
+        "mod_duration": 4.78,
+        "paridad_pct": 71.24
+      },
+      {
+        "symbol": "AE38D",
+        "clase": "Soberano USD",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 71.94,
+        "var_precio_5d_pct": 0.06,
+        "total_return_5d_pct": 0.06,
+        "var_precio_21d_pct": 10.0,
+        "total_return_21d_pct": 10.0,
+        "var_precio_ytd_pct": -9.48,
+        "total_return_ytd_pct": -3.69,
+        "total_return_1a_pct": -4.1,
+        "usa_total_return_bono": true,
+        "tir_pct": 13.37,
+        "mod_duration": 3.78,
+        "paridad_pct": 70.27
+      },
+      {
+        "symbol": "GD38D",
+        "clase": "Soberano USD",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 77.77,
+        "var_precio_5d_pct": 0.28,
+        "total_return_5d_pct": 0.28,
+        "var_precio_21d_pct": 9.21,
+        "total_return_21d_pct": 9.21,
+        "var_precio_ytd_pct": -6.2,
+        "total_return_ytd_pct": -0.47,
+        "total_return_1a_pct": 0.43,
+        "usa_total_return_bono": true,
+        "tir_pct": 11.36,
+        "mod_duration": 3.98,
+        "paridad_pct": 75.97
+      },
+      {
+        "symbol": "AL41D",
+        "clase": "Soberano USD",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 65.8,
+        "var_precio_5d_pct": 0.61,
+        "total_return_5d_pct": 0.61,
+        "var_precio_21d_pct": 12.61,
+        "total_return_21d_pct": 12.61,
+        "var_precio_ytd_pct": -10.11,
+        "total_return_ytd_pct": -5.77,
+        "total_return_1a_pct": -5.44,
+        "usa_total_return_bono": true,
+        "tir_pct": 12.12,
+        "mod_duration": 5.01,
+        "paridad_pct": 64.72
+      },
+      {
+        "symbol": "GD41D",
+        "clase": "Soberano USD",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 68.49,
+        "var_precio_5d_pct": 0.43,
+        "total_return_5d_pct": 0.43,
+        "var_precio_21d_pct": 8.63,
+        "total_return_21d_pct": 8.63,
+        "var_precio_ytd_pct": -5.86,
+        "total_return_ytd_pct": -1.34,
+        "total_return_1a_pct": -1.66,
+        "usa_total_return_bono": true,
+        "tir_pct": 11.33,
+        "mod_duration": 5.12,
+        "paridad_pct": 67.37
+      },
+      {
+        "symbol": "DICP",
+        "clase": "BONCER",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 49890.0,
+        "var_precio_5d_pct": 0.23,
+        "total_return_5d_pct": 0.23,
+        "var_precio_21d_pct": 4.53,
+        "total_return_21d_pct": 4.53,
+        "var_precio_ytd_pct": 15.79,
+        "total_return_ytd_pct": 29.26,
+        "total_return_1a_pct": 29.97,
+        "usa_total_return_bono": true,
+        "tir_pct": null,
+        "mod_duration": null,
+        "paridad_pct": null
+      },
+      {
+        "symbol": "PARP",
+        "clase": "BONCER",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 32205.0,
+        "var_precio_5d_pct": 0.02,
+        "total_return_5d_pct": 0.02,
+        "var_precio_21d_pct": 0.64,
+        "total_return_21d_pct": 0.64,
+        "var_precio_ytd_pct": 8.43,
+        "total_return_ytd_pct": 11.59,
+        "total_return_1a_pct": 12.57,
+        "usa_total_return_bono": true,
+        "tir_pct": null,
+        "mod_duration": null,
+        "paridad_pct": null
+      },
+      {
+        "symbol": "TX28",
+        "clase": "BONCER",
+        "ultima_fecha": "2026-12-29",
+        "ultimo_cierre": 1460.0,
+        "var_precio_5d_pct": 1.6,
+        "total_return_5d_pct": 1.6,
+        "var_precio_21d_pct": 2.64,
+        "total_return_21d_pct": 2.64,
+        "var_precio_ytd_pct": -11.19,
+        "total_return_ytd_pct": 38.99,
+        "total_return_1a_pct": 38.91,
+        "usa_total_return_bono": true,
+        "tir_pct": null,
+        "mod_duration": null,
+        "paridad_pct": null
+      }
+    ]
+  },
+  "rankings": {
+    "top_total_return_5d_pct": [
+      {
+        "symbol": "CEPU",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -29.31,
+        "total_return_5d_pct": 5.64,
+        "total_return_21d_pct": 18.71,
+        "total_return_ytd_pct": -29.31,
+        "total_return_1a_pct": -29.44
+      },
+      {
+        "symbol": "YPF",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": 4.37,
+        "total_return_5d_pct": 4.49,
+        "total_return_21d_pct": 20.0,
+        "total_return_ytd_pct": 4.37,
+        "total_return_1a_pct": 4.95
+      },
+      {
+        "symbol": "VIST",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": 7.27,
+        "total_return_5d_pct": 3.61,
+        "total_return_21d_pct": 4.07,
+        "total_return_ytd_pct": 7.27,
+        "total_return_1a_pct": 9.99
+      },
+      {
+        "symbol": "TGS",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -23.13,
+        "total_return_5d_pct": 2.84,
+        "total_return_21d_pct": 20.16,
+        "total_return_ytd_pct": -23.13,
+        "total_return_1a_pct": -23.1
+      },
+      {
+        "symbol": "PAM",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -19.75,
+        "total_return_5d_pct": 1.57,
+        "total_return_21d_pct": 13.98,
+        "total_return_ytd_pct": -19.75,
+        "total_return_1a_pct": -20.4
+      }
+    ],
+    "bottom_total_return_5d_pct": [
+      {
+        "symbol": "EDN",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -51.44,
+        "total_return_5d_pct": -5.27,
+        "total_return_21d_pct": 21.66,
+        "total_return_ytd_pct": -51.44,
+        "total_return_1a_pct": -53.96
+      },
+      {
+        "symbol": "BMA",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -34.13,
+        "total_return_5d_pct": -1.85,
+        "total_return_21d_pct": 17.95,
+        "total_return_ytd_pct": -31.55,
+        "total_return_1a_pct": -32.47
+      },
+      {
+        "symbol": "CRESY",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -33.81,
+        "total_return_5d_pct": -1.53,
+        "total_return_21d_pct": 1.83,
+        "total_return_ytd_pct": -28.86,
+        "total_return_1a_pct": -24.05
+      },
+      {
+        "symbol": "GGAL",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -40.88,
+        "total_return_5d_pct": -0.34,
+        "total_return_21d_pct": 19.62,
+        "total_return_ytd_pct": -38.94,
+        "total_return_1a_pct": -40.6
+      },
+      {
+        "symbol": "SUPV",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -53.47,
+        "total_return_5d_pct": -0.18,
+        "total_return_21d_pct": 15.06,
+        "total_return_ytd_pct": -53.47,
+        "total_return_1a_pct": -54.73
+      }
+    ],
+    "top_total_return_21d_pct": [
+      {
+        "symbol": "EDN",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -51.44,
+        "total_return_5d_pct": -5.27,
+        "total_return_21d_pct": 21.66,
+        "total_return_ytd_pct": -51.44,
+        "total_return_1a_pct": -53.96
+      },
+      {
+        "symbol": "TGS",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -23.13,
+        "total_return_5d_pct": 2.84,
+        "total_return_21d_pct": 20.16,
+        "total_return_ytd_pct": -23.13,
+        "total_return_1a_pct": -23.1
+      },
+      {
+        "symbol": "YPF",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": 4.37,
+        "total_return_5d_pct": 4.49,
+        "total_return_21d_pct": 20.0,
+        "total_return_ytd_pct": 4.37,
+        "total_return_1a_pct": 4.95
+      },
+      {
+        "symbol": "GGAL",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -40.88,
+        "total_return_5d_pct": -0.34,
+        "total_return_21d_pct": 19.62,
+        "total_return_ytd_pct": -38.94,
+        "total_return_1a_pct": -40.6
+      },
+      {
+        "symbol": "CEPU",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -29.31,
+        "total_return_5d_pct": 5.64,
+        "total_return_21d_pct": 18.71,
+        "total_return_ytd_pct": -29.31,
+        "total_return_1a_pct": -29.44
+      }
+    ],
+    "bottom_total_return_21d_pct": [
+      {
+        "symbol": "CRESY",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -33.81,
+        "total_return_5d_pct": -1.53,
+        "total_return_21d_pct": 1.83,
+        "total_return_ytd_pct": -28.86,
+        "total_return_1a_pct": -24.05
+      },
+      {
+        "symbol": "VIST",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": 7.27,
+        "total_return_5d_pct": 3.61,
+        "total_return_21d_pct": 4.07,
+        "total_return_ytd_pct": 7.27,
+        "total_return_1a_pct": 9.99
+      },
+      {
+        "symbol": "BBAR",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -44.88,
+        "total_return_5d_pct": 1.43,
+        "total_return_21d_pct": 11.04,
+        "total_return_ytd_pct": -43.88,
+        "total_return_1a_pct": -45.04
+      },
+      {
+        "symbol": "PAM",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -19.75,
+        "total_return_5d_pct": 1.57,
+        "total_return_21d_pct": 13.98,
+        "total_return_ytd_pct": -19.75,
+        "total_return_1a_pct": -20.4
+      },
+      {
+        "symbol": "LOMA",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -24.63,
+        "total_return_5d_pct": 0.41,
+        "total_return_21d_pct": 14.15,
+        "total_return_ytd_pct": -24.63,
+        "total_return_1a_pct": -24.57
+      }
+    ],
+    "top_total_return_ytd_pct": [
+      {
+        "symbol": "VIST",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": 7.27,
+        "total_return_5d_pct": 3.61,
+        "total_return_21d_pct": 4.07,
+        "total_return_ytd_pct": 7.27,
+        "total_return_1a_pct": 9.99
+      },
+      {
+        "symbol": "YPF",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": 4.37,
+        "total_return_5d_pct": 4.49,
+        "total_return_21d_pct": 20.0,
+        "total_return_ytd_pct": 4.37,
+        "total_return_1a_pct": 4.95
+      },
+      {
+        "symbol": "PAM",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -19.75,
+        "total_return_5d_pct": 1.57,
+        "total_return_21d_pct": 13.98,
+        "total_return_ytd_pct": -19.75,
+        "total_return_1a_pct": -20.4
+      },
+      {
+        "symbol": "TGS",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -23.13,
+        "total_return_5d_pct": 2.84,
+        "total_return_21d_pct": 20.16,
+        "total_return_ytd_pct": -23.13,
+        "total_return_1a_pct": -23.1
+      },
+      {
+        "symbol": "LOMA",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -24.63,
+        "total_return_5d_pct": 0.41,
+        "total_return_21d_pct": 14.15,
+        "total_return_ytd_pct": -24.63,
+        "total_return_1a_pct": -24.57
+      }
+    ],
+    "bottom_total_return_ytd_pct": [
+      {
+        "symbol": "SUPV",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -53.47,
+        "total_return_5d_pct": -0.18,
+        "total_return_21d_pct": 15.06,
+        "total_return_ytd_pct": -53.47,
+        "total_return_1a_pct": -54.73
+      },
+      {
+        "symbol": "EDN",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -51.44,
+        "total_return_5d_pct": -5.27,
+        "total_return_21d_pct": 21.66,
+        "total_return_ytd_pct": -51.44,
+        "total_return_1a_pct": -53.96
+      },
+      {
+        "symbol": "BBAR",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -44.88,
+        "total_return_5d_pct": 1.43,
+        "total_return_21d_pct": 11.04,
+        "total_return_ytd_pct": -43.88,
+        "total_return_1a_pct": -45.04
+      },
+      {
+        "symbol": "GGAL",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -40.88,
+        "total_return_5d_pct": -0.34,
+        "total_return_21d_pct": 19.62,
+        "total_return_ytd_pct": -38.94,
+        "total_return_1a_pct": -40.6
+      },
+      {
+        "symbol": "BMA",
+        "clase": "ADR USD",
+        "var_precio_ytd_pct": -34.13,
+        "total_return_5d_pct": -1.85,
+        "total_return_21d_pct": 17.95,
+        "total_return_ytd_pct": -31.55,
+        "total_return_1a_pct": -32.47
+      }
+    ]
+  },
+  "energy_split": [
+    {
+      "subsector": "Oil & Gas / Upstream",
+      "symbols": [
+        "YPF",
+        "VIST",
+        "PAM",
+        "TGS"
+      ],
+      "avg_5d_pct": 3.13,
+      "avg_21d_pct": 14.55,
+      "avg_ytd_pct": -7.81,
+      "avg_1a_pct": -7.14
+    },
+    {
+      "subsector": "Utilities / Reguladas",
+      "symbols": [
+        "CEPU",
+        "EDN"
+      ],
+      "avg_5d_pct": 0.19,
+      "avg_21d_pct": 20.19,
+      "avg_ytd_pct": -40.38,
+      "avg_1a_pct": -41.7
+    }
+  ],
+  "profiles_v701": [
+    {
+      "perfil": "Pesos Conservador",
+      "estilo": "Balanceado",
+      "asignacion_vigente": {
+        "CARRY_ARS": 100.0
+      },
+      "full_ret_pct": 56.6,
+      "full_sharpe": 0.55,
+      "full_max_dd_pct": -25.91,
+      "oos_ret_pct": 71.23,
+      "oos_sharpe": 1.1,
+      "ytd_2026_ret_pct": 16.43,
+      "ytd_2026_vol_pct": 9.27,
+      "ytd_2026_max_dd_pct": -7.76,
+      "ytd_2026_sharpe": 1.78
+    },
+    {
+      "perfil": "Conservador",
+      "estilo": "Balanceado",
+      "asignacion_vigente": {
+        "CASH_USD": 55.0,
+        "CARRY_ARS": 45.0
+      },
+      "full_ret_pct": 18.72,
+      "full_sharpe": 0.51,
+      "full_max_dd_pct": -13.41,
+      "oos_ret_pct": 29.35,
+      "oos_sharpe": 1.11,
+      "ytd_2026_ret_pct": 7.23,
+      "ytd_2026_vol_pct": 4.17,
+      "ytd_2026_max_dd_pct": -3.51,
+      "ytd_2026_sharpe": 1.79
+    },
+    {
+      "perfil": "Moderado",
+      "estilo": "Balanceado",
+      "asignacion_vigente": {
+        "CASH_USD": 30.0,
+        "CARRY_ARS": 30.0,
+        "GD30D": 20.0,
+        "YPF": 5.0,
+        "CRESY": 5.0,
+        "VIST": 5.0,
+        "SUPV": 5.0
+      },
+      "full_ret_pct": 78.67,
+      "full_sharpe": 0.83,
+      "full_max_dd_pct": -21.29,
+      "oos_ret_pct": 50.2,
+      "oos_sharpe": 1.11,
+      "ytd_2026_ret_pct": -1.32,
+      "ytd_2026_vol_pct": 8.11,
+      "ytd_2026_max_dd_pct": -11.02,
+      "ytd_2026_sharpe": -0.13
+    },
+    {
+      "perfil": "Agresivo",
+      "estilo": "Balanceado",
+      "asignacion_vigente": {
+        "CASH_USD": 5.0,
+        "CARRY_ARS": 20.0,
+        "GD30D": 25.0,
+        "YPF": 12.5,
+        "CRESY": 12.5,
+        "VIST": 12.5,
+        "SUPV": 12.5
+      },
+      "full_ret_pct": 125.1,
+      "full_sharpe": 0.81,
+      "full_max_dd_pct": -31.47,
+      "oos_ret_pct": 50.44,
+      "oos_sharpe": 0.78,
+      "ytd_2026_ret_pct": -11.07,
+      "ytd_2026_vol_pct": 14.55,
+      "ytd_2026_max_dd_pct": -19.35,
+      "ytd_2026_sharpe": -0.78
+    }
+  ],
+  "scenarios_2027": [
+    {
+      "id": "1_base_rem",
+      "label": "1. Base / Consenso REM",
+      "params": {
+        "horizonte_meses": 12,
+        "delta_fx_pct": 20.0,
+        "inflacion_mensual_pct": 1.76,
+        "delta_tasa_ars_bps": -300.0,
+        "delta_tir_usd_bps": -144.0,
+        "delta_tir_real_bps": -100.0,
+        "shock_spy_pct": 5.0,
+        "shock_adrs_pct": 0.0,
+        "credit_stress_haircut_pct": 0.0,
+        "use_empirical_betas": true,
+        "target_embi_pbs": 650.0,
+        "target_fx": 1983.08,
+        "fx_ref": "mep",
+        "spot_embi_pbs": 794.0,
+        "spot_fx": 1652.57
+      },
+      "spot_anchor": {
+        "spot_date": "2026-12-29",
+        "spot_embi_pbs": 794.0,
+        "spot_embi_date": "2026-12-28",
+        "spot_a3500": 1629.996,
+        "spot_a3500_date": "2026-12-28",
+        "spot_mep_clean": 1652.57,
+        "spot_mep_date": "2026-12-29",
+        "spot_itcrm_base_2015": 81.79,
+        "spot_itcrm_date": "2026-12-23",
+        "itcrm_base": "Dic-2015=100"
+      },
+      "waterfall": {
+        "carry_cupon_usd": 0.100667,
+        "reval_tir_usd": 0.002602,
+        "efecto_fx_usd": -0.063865,
+        "riesgo_equity_usd": 0.015688,
+        "total_ret_usd": 0.055093
+      },
+      "profile_returns_usd_pct": {
+        "Pesos Conservador": 6.44,
+        "Conservador": 2.9,
+        "Moderado": 5.51,
+        "Agresivo": 7.72
+      },
+      "profile_waterfalls": {
+        "Pesos Conservador": {
+          "carry_cupon_usd": 0.277292,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.212882,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": 0.06441
+        },
+        "Conservador": {
+          "carry_cupon_usd": 0.124781,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.095797,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": 0.028985
+        },
+        "Moderado": {
+          "carry_cupon_usd": 0.100667,
+          "reval_tir_usd": 0.002602,
+          "efecto_fx_usd": -0.063865,
+          "riesgo_equity_usd": 0.015688,
+          "total_ret_usd": 0.055093
+        },
+        "Agresivo": {
+          "carry_cupon_usd": 0.077308,
+          "reval_tir_usd": 0.003253,
+          "efecto_fx_usd": -0.042576,
+          "riesgo_equity_usd": 0.039221,
+          "total_ret_usd": 0.077205
+        }
+      },
+      "benchmark_returns_usd_pct": {
+        "GD30D": 10.04,
+        "AL30D": 11.85,
+        "S16A7": 6.44,
+        "TZXM7": 10.28
+      },
+      "tail_sensitivity_haircut_25_gd30d_usd_pct": null,
+      "methodology_notes": {
+        "sovereign_payment_assumption": "Pago contractual pleno sin evento de crédito ni reestructuración (credit_stress_haircut_pct=0.0%). En bonos cortos amortizables como GD30D, los cupones y amortizaciones cobrados durante el horizonte pueden compensar parcialmente una ampliación de TIR bajo este supuesto de cumplimiento pleno.",
+        "reinvestment_classification": "Cuando el vencimiento del instrumento (ej. S16A7, TZXM7) es menor o igual al horizonte de simulación, la reinversión del flujo cobrado se imputa exclusivamente a Carry/Cupón y Reval. TIR refleja solo efecto duration sobre flujos remanentes posteriores al horizonte.",
+        "adr_beta_limitation": "Los betas OLS de 5 ruedas de los ADRs capturan únicamente ΔEMBI (100 bps) y retorno de SPY (no incorporan sensibilidad explícita a ΔFX real ni a actividad doméstica). Por lo tanto, dos escenarios con igual ΔEMBI y shock_spy_pct arrojarán idéntica proyección para ADRs.",
+        "tail_risk_no_haircut_warning": false
+      }
+    },
+    {
+      "id": "2_compresion",
+      "label": "2. Compresión Riesgo País",
+      "params": {
+        "horizonte_meses": 12,
+        "delta_fx_pct": 10.0,
+        "inflacion_mensual_pct": 1.2,
+        "delta_tasa_ars_bps": -800.0,
+        "delta_tir_usd_bps": -344.0,
+        "delta_tir_real_bps": -250.0,
+        "shock_spy_pct": 8.0,
+        "shock_adrs_pct": 0.0,
+        "credit_stress_haircut_pct": 0.0,
+        "use_empirical_betas": true,
+        "target_embi_pbs": 450.0,
+        "target_fx": 1817.83,
+        "fx_ref": "mep",
+        "spot_embi_pbs": 794.0,
+        "spot_fx": 1652.57
+      },
+      "spot_anchor": {
+        "spot_date": "2026-12-29",
+        "spot_embi_pbs": 794.0,
+        "spot_embi_date": "2026-12-28",
+        "spot_a3500": 1629.996,
+        "spot_a3500_date": "2026-12-28",
+        "spot_mep_clean": 1652.57,
+        "spot_mep_date": "2026-12-29",
+        "spot_itcrm_base_2015": 81.79,
+        "spot_itcrm_date": "2026-12-23",
+        "itcrm_base": "Dic-2015=100"
+      },
+      "waterfall": {
+        "carry_cupon_usd": 0.089929,
+        "reval_tir_usd": 0.006356,
+        "efecto_fx_usd": -0.033859,
+        "riesgo_equity_usd": 0.030861,
+        "total_ret_usd": 0.093286
+      },
+      "profile_returns_usd_pct": {
+        "Pesos Conservador": 12.86,
+        "Conservador": 5.79,
+        "Moderado": 9.33,
+        "Agresivo": 13.27
+      },
+      "profile_waterfalls": {
+        "Pesos Conservador": {
+          "carry_cupon_usd": 0.241498,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.112863,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": 0.128634
+        },
+        "Conservador": {
+          "carry_cupon_usd": 0.108674,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.050789,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": 0.057885
+        },
+        "Moderado": {
+          "carry_cupon_usd": 0.089929,
+          "reval_tir_usd": 0.006356,
+          "efecto_fx_usd": -0.033859,
+          "riesgo_equity_usd": 0.030861,
+          "total_ret_usd": 0.093286
+        },
+        "Agresivo": {
+          "carry_cupon_usd": 0.070149,
+          "reval_tir_usd": 0.007945,
+          "efecto_fx_usd": -0.022573,
+          "riesgo_equity_usd": 0.077152,
+          "total_ret_usd": 0.132673
+        }
+      },
+      "benchmark_returns_usd_pct": {
+        "GD30D": 11.92,
+        "AL30D": 13.7,
+        "S16A7": 12.86,
+        "TZXM7": 11.41
+      },
+      "tail_sensitivity_haircut_25_gd30d_usd_pct": null,
+      "methodology_notes": {
+        "sovereign_payment_assumption": "Pago contractual pleno sin evento de crédito ni reestructuración (credit_stress_haircut_pct=0.0%). En bonos cortos amortizables como GD30D, los cupones y amortizaciones cobrados durante el horizonte pueden compensar parcialmente una ampliación de TIR bajo este supuesto de cumplimiento pleno.",
+        "reinvestment_classification": "Cuando el vencimiento del instrumento (ej. S16A7, TZXM7) es menor o igual al horizonte de simulación, la reinversión del flujo cobrado se imputa exclusivamente a Carry/Cupón y Reval. TIR refleja solo efecto duration sobre flujos remanentes posteriores al horizonte.",
+        "adr_beta_limitation": "Los betas OLS de 5 ruedas de los ADRs capturan únicamente ΔEMBI (100 bps) y retorno de SPY (no incorporan sensibilidad explícita a ΔFX real ni a actividad doméstica). Por lo tanto, dos escenarios con igual ΔEMBI y shock_spy_pct arrojarán idéntica proyección para ADRs.",
+        "tail_risk_no_haircut_warning": false
+      }
+    },
+    {
+      "id": "3_tasa_alta",
+      "label": "3. Desaceleración / Tasa Alta",
+      "params": {
+        "horizonte_meses": 12,
+        "delta_fx_pct": 28.0,
+        "inflacion_mensual_pct": 2.4,
+        "delta_tasa_ars_bps": 600.0,
+        "delta_tir_usd_bps": 156.0,
+        "delta_tir_real_bps": 200.0,
+        "shock_spy_pct": 0.0,
+        "shock_adrs_pct": 0.0,
+        "credit_stress_haircut_pct": 0.0,
+        "use_empirical_betas": true,
+        "target_embi_pbs": 950.0,
+        "target_fx": 2115.29,
+        "fx_ref": "mep",
+        "spot_embi_pbs": 794.0,
+        "spot_fx": 1652.57
+      },
+      "spot_anchor": {
+        "spot_date": "2026-12-29",
+        "spot_embi_pbs": 794.0,
+        "spot_embi_date": "2026-12-28",
+        "spot_a3500": 1629.996,
+        "spot_a3500_date": "2026-12-28",
+        "spot_mep_clean": 1652.57,
+        "spot_mep_date": "2026-12-29",
+        "spot_itcrm_base_2015": 81.79,
+        "spot_itcrm_date": "2026-12-23",
+        "itcrm_base": "Dic-2015=100"
+      },
+      "waterfall": {
+        "carry_cupon_usd": 0.119689,
+        "reval_tir_usd": -0.002728,
+        "efecto_fx_usd": -0.087983,
+        "riesgo_equity_usd": -0.007909,
+        "total_ret_usd": 0.021068
+      },
+      "profile_returns_usd_pct": {
+        "Pesos Conservador": 4.74,
+        "Conservador": 2.13,
+        "Moderado": 2.11,
+        "Agresivo": 0.81
+      },
+      "profile_waterfalls": {
+        "Pesos Conservador": {
+          "carry_cupon_usd": 0.340699,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.293278,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": 0.047421
+        },
+        "Conservador": {
+          "carry_cupon_usd": 0.153315,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.131975,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": 0.02134
+        },
+        "Moderado": {
+          "carry_cupon_usd": 0.119689,
+          "reval_tir_usd": -0.002728,
+          "efecto_fx_usd": -0.087983,
+          "riesgo_equity_usd": -0.007909,
+          "total_ret_usd": 0.021068
+        },
+        "Agresivo": {
+          "carry_cupon_usd": 0.089989,
+          "reval_tir_usd": -0.003411,
+          "efecto_fx_usd": -0.058656,
+          "riesgo_equity_usd": -0.019773,
+          "total_ret_usd": 0.00815
+        }
+      },
+      "benchmark_returns_usd_pct": {
+        "GD30D": 7.38,
+        "AL30D": 9.22,
+        "S16A7": 4.74,
+        "TZXM7": 13.8
+      },
+      "tail_sensitivity_haircut_25_gd30d_usd_pct": null,
+      "methodology_notes": {
+        "sovereign_payment_assumption": "Pago contractual pleno sin evento de crédito ni reestructuración (credit_stress_haircut_pct=0.0%). En bonos cortos amortizables como GD30D, los cupones y amortizaciones cobrados durante el horizonte pueden compensar parcialmente una ampliación de TIR bajo este supuesto de cumplimiento pleno.",
+        "reinvestment_classification": "Cuando el vencimiento del instrumento (ej. S16A7, TZXM7) es menor o igual al horizonte de simulación, la reinversión del flujo cobrado se imputa exclusivamente a Carry/Cupón y Reval. TIR refleja solo efecto duration sobre flujos remanentes posteriores al horizonte.",
+        "adr_beta_limitation": "Los betas OLS de 5 ruedas de los ADRs capturan únicamente ΔEMBI (100 bps) y retorno de SPY (no incorporan sensibilidad explícita a ΔFX real ni a actividad doméstica). Por lo tanto, dos escenarios con igual ΔEMBI y shock_spy_pct arrojarán idéntica proyección para ADRs.",
+        "tail_risk_no_haircut_warning": false
+      }
+    },
+    {
+      "id": "4B_estres_cambiario",
+      "label": "4B. Estrés Cambiario",
+      "params": {
+        "horizonte_meses": 12,
+        "delta_fx_pct": 60.0,
+        "inflacion_mensual_pct": 4.0,
+        "delta_tasa_ars_bps": 1500.0,
+        "delta_tir_usd_bps": 656.0,
+        "delta_tir_real_bps": 400.0,
+        "shock_spy_pct": 0.0,
+        "shock_adrs_pct": 0.0,
+        "credit_stress_haircut_pct": 0.0,
+        "use_empirical_betas": true,
+        "target_embi_pbs": 1450.0,
+        "target_fx": 2644.11,
+        "fx_ref": "mep",
+        "spot_embi_pbs": 794.0,
+        "spot_fx": 1652.57
+      },
+      "spot_anchor": {
+        "spot_date": "2026-12-29",
+        "spot_embi_pbs": 794.0,
+        "spot_embi_date": "2026-12-28",
+        "spot_a3500": 1629.996,
+        "spot_a3500_date": "2026-12-28",
+        "spot_mep_clean": 1652.57,
+        "spot_mep_date": "2026-12-29",
+        "spot_itcrm_base_2015": 81.79,
+        "spot_itcrm_date": "2026-12-23",
+        "itcrm_base": "Dic-2015=100"
+      },
+      "waterfall": {
+        "carry_cupon_usd": 0.138345,
+        "reval_tir_usd": -0.010884,
+        "efecto_fx_usd": -0.157825,
+        "riesgo_equity_usd": -0.033259,
+        "total_ret_usd": -0.063622
+      },
+      "profile_returns_usd_pct": {
+        "Pesos Conservador": -12.32,
+        "Conservador": -5.54,
+        "Moderado": -6.36,
+        "Agresivo": -9.95
+      },
+      "profile_waterfalls": {
+        "Pesos Conservador": {
+          "carry_cupon_usd": 0.402886,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.526082,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": -0.123196
+        },
+        "Conservador": {
+          "carry_cupon_usd": 0.181299,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.236737,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": -0.055438
+        },
+        "Moderado": {
+          "carry_cupon_usd": 0.138345,
+          "reval_tir_usd": -0.010884,
+          "efecto_fx_usd": -0.157825,
+          "riesgo_equity_usd": -0.033259,
+          "total_ret_usd": -0.063622
+        },
+        "Agresivo": {
+          "carry_cupon_usd": 0.102426,
+          "reval_tir_usd": -0.013604,
+          "efecto_fx_usd": -0.105216,
+          "riesgo_equity_usd": -0.083148,
+          "total_ret_usd": -0.099543
+        }
+      },
+      "benchmark_returns_usd_pct": {
+        "GD30D": 3.3,
+        "AL30D": 5.2,
+        "S16A7": -12.32,
+        "TZXM7": 11.15
+      },
+      "tail_sensitivity_haircut_25_gd30d_usd_pct": -15.06,
+      "methodology_notes": {
+        "sovereign_payment_assumption": "Pago contractual pleno sin evento de crédito ni reestructuración (credit_stress_haircut_pct=0.0%). En bonos cortos amortizables como GD30D, los cupones y amortizaciones cobrados durante el horizonte pueden compensar parcialmente una ampliación de TIR bajo este supuesto de cumplimiento pleno.",
+        "reinvestment_classification": "Cuando el vencimiento del instrumento (ej. S16A7, TZXM7) es menor o igual al horizonte de simulación, la reinversión del flujo cobrado se imputa exclusivamente a Carry/Cupón y Reval. TIR refleja solo efecto duration sobre flujos remanentes posteriores al horizonte.",
+        "adr_beta_limitation": "Los betas OLS de 5 ruedas de los ADRs capturan únicamente ΔEMBI (100 bps) y retorno de SPY (no incorporan sensibilidad explícita a ΔFX real ni a actividad doméstica). Por lo tanto, dos escenarios con igual ΔEMBI y shock_spy_pct arrojarán idéntica proyección para ADRs.",
+        "tail_risk_no_haircut_warning": true
+      }
+    },
+    {
+      "id": "5B_risk_off_global",
+      "label": "5B. Risk-Off Global + Estrés Local",
+      "params": {
+        "horizonte_meses": 12,
+        "delta_fx_pct": 65.0,
+        "inflacion_mensual_pct": 3.8,
+        "delta_tasa_ars_bps": 1680.0,
+        "delta_tir_usd_bps": 856.0,
+        "delta_tir_real_bps": 450.0,
+        "shock_spy_pct": -18.0,
+        "shock_adrs_pct": 0.0,
+        "credit_stress_haircut_pct": 0.0,
+        "use_empirical_betas": true,
+        "target_embi_pbs": 1650.0,
+        "target_fx": 2726.74,
+        "fx_ref": "mep",
+        "spot_embi_pbs": 794.0,
+        "spot_fx": 1652.57
+      },
+      "spot_anchor": {
+        "spot_date": "2026-12-29",
+        "spot_embi_pbs": 794.0,
+        "spot_embi_date": "2026-12-28",
+        "spot_a3500": 1629.996,
+        "spot_a3500_date": "2026-12-28",
+        "spot_mep_clean": 1652.57,
+        "spot_mep_date": "2026-12-29",
+        "spot_itcrm_base_2015": 81.79,
+        "spot_itcrm_date": "2026-12-23",
+        "itcrm_base": "Dic-2015=100"
+      },
+      "waterfall": {
+        "carry_cupon_usd": 0.142035,
+        "reval_tir_usd": -0.013913,
+        "efecto_fx_usd": -0.167249,
+        "riesgo_equity_usd": -0.073594,
+        "total_ret_usd": -0.112721
+      },
+      "profile_returns_usd_pct": {
+        "Pesos Conservador": -14.23,
+        "Conservador": -6.4,
+        "Moderado": -11.27,
+        "Agresivo": -20.8
+      },
+      "profile_waterfalls": {
+        "Pesos Conservador": {
+          "carry_cupon_usd": 0.415186,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.557498,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": -0.142312
+        },
+        "Conservador": {
+          "carry_cupon_usd": 0.186834,
+          "reval_tir_usd": 0.0,
+          "efecto_fx_usd": -0.250874,
+          "riesgo_equity_usd": 0.0,
+          "total_ret_usd": -0.06404
+        },
+        "Moderado": {
+          "carry_cupon_usd": 0.142035,
+          "reval_tir_usd": -0.013913,
+          "efecto_fx_usd": -0.167249,
+          "riesgo_equity_usd": -0.073594,
+          "total_ret_usd": -0.112721
+        },
+        "Agresivo": {
+          "carry_cupon_usd": 0.104886,
+          "reval_tir_usd": -0.017391,
+          "efecto_fx_usd": -0.1115,
+          "riesgo_equity_usd": -0.183986,
+          "total_ret_usd": -0.20799
+        }
+      },
+      "benchmark_returns_usd_pct": {
+        "GD30D": 1.78,
+        "AL30D": 3.7,
+        "S16A7": -14.23,
+        "TZXM7": 5.67
+      },
+      "tail_sensitivity_haircut_25_gd30d_usd_pct": -16.2,
+      "methodology_notes": {
+        "sovereign_payment_assumption": "Pago contractual pleno sin evento de crédito ni reestructuración (credit_stress_haircut_pct=0.0%). En bonos cortos amortizables como GD30D, los cupones y amortizaciones cobrados durante el horizonte pueden compensar parcialmente una ampliación de TIR bajo este supuesto de cumplimiento pleno.",
+        "reinvestment_classification": "Cuando el vencimiento del instrumento (ej. S16A7, TZXM7) es menor o igual al horizonte de simulación, la reinversión del flujo cobrado se imputa exclusivamente a Carry/Cupón y Reval. TIR refleja solo efecto duration sobre flujos remanentes posteriores al horizonte.",
+        "adr_beta_limitation": "Los betas OLS de 5 ruedas de los ADRs capturan únicamente ΔEMBI (100 bps) y retorno de SPY (no incorporan sensibilidad explícita a ΔFX real ni a actividad doméstica). Por lo tanto, dos escenarios con igual ΔEMBI y shock_spy_pct arrojarán idéntica proyección para ADRs.",
+        "tail_risk_no_haircut_warning": true
+      }
+    }
+  ],
+  "sectoral_freshness": {
+    "max_emae": "2026-10",
+    "max_ipi": "2026-10",
+    "max_isac": "2026-10",
+    "max_super": "2026-10",
+    "max_sipa": "2026-09"
+  },
+  "adr_signals_v62": [
+    {
+      "symbol": "BBAR",
+      "sector": "Bancos",
+      "accion_semanal": "MANTENER",
+      "accion_mensual": "MANTENER",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 8.82,
+      "atr_14": 0.45
+    },
+    {
+      "symbol": "BMA",
+      "sector": "Bancos",
+      "accion_semanal": "VENTA",
+      "accion_mensual": "VENTA",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 53.6,
+      "atr_14": 2.32
+    },
+    {
+      "symbol": "CEPU",
+      "sector": "Energía",
+      "accion_semanal": "VENTA",
+      "accion_mensual": "VENTA",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 11.21,
+      "atr_14": 0.46
+    },
+    {
+      "symbol": "CRESY",
+      "sector": "Agro",
+      "accion_semanal": "COMPRA",
+      "accion_mensual": "COMPRA",
+      "fundamental_flag": "NEUTRAL",
+      "trailing_stop_usd": 7.6,
+      "atr_14": 0.31
+    },
+    {
+      "symbol": "EDN",
+      "sector": "Energía",
+      "accion_semanal": "VENTA",
+      "accion_mensual": "VENTA",
+      "fundamental_flag": "TRAMPA_VALOR",
+      "trailing_stop_usd": 12.39,
+      "atr_14": 0.86
+    },
+    {
+      "symbol": "GGAL",
+      "sector": "Bancos",
+      "accion_semanal": "MANTENER",
+      "accion_mensual": "MANTENER",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 28.59,
+      "atr_14": 1.32
+    },
+    {
+      "symbol": "LOMA",
+      "sector": "Materiales",
+      "accion_semanal": "VENTA",
+      "accion_mensual": "VENTA",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 8.84,
+      "atr_14": 0.37
+    },
+    {
+      "symbol": "PAM",
+      "sector": "Energía",
+      "accion_semanal": "VENTA",
+      "accion_mensual": "VENTA",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 65.1,
+      "atr_14": 2.37
+    },
+    {
+      "symbol": "SUPV",
+      "sector": "Bancos",
+      "accion_semanal": "COMPRA",
+      "accion_mensual": "COMPRA",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 4.73,
+      "atr_14": 0.31
+    },
+    {
+      "symbol": "TGS",
+      "sector": "Energía",
+      "accion_semanal": "VENTA",
+      "accion_mensual": "VENTA",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 21.91,
+      "atr_14": 0.79
+    },
+    {
+      "symbol": "VIST",
+      "sector": "Energía",
+      "accion_semanal": "COMPRA",
+      "accion_mensual": "COMPRA",
+      "fundamental_flag": "SOLIDA",
+      "trailing_stop_usd": 47.64,
+      "atr_14": 1.82
+    },
+    {
+      "symbol": "YPF",
+      "sector": "Energía",
+      "accion_semanal": "COMPRA",
+      "accion_mensual": "COMPRA",
+      "fundamental_flag": "NEUTRAL",
+      "trailing_stop_usd": 34.43,
+      "atr_14": 1.32
+    }
+  ],
+  "signals_summary": {
+    "sov_arb_weekly_full_pct": 220.86,
+    "sov_arb_weekly_full_sharpe": 0.77,
+    "sov_arb_weekly_oos_pct": 171.9,
+    "sov_arb_weekly_oos_sharpe": 1.43,
+    "gd30d_bh_oos_sharpe": 1.34,
+    "pesos_weekly_full_real_pct": 237.37,
+    "tasa_full_real_pct": -43.1,
+    "dicp_full_real_pct": 44.47,
+    "adr_value_traps": [
+      "EDN"
+    ]
+  },
+  "disclaimer": "Informe técnico determinístico (0 tokens) con fines informativos; no constituye recomendación de inversión.",
+  "gatekeeper": {
+    "status": "PASS",
+    "checks": [
+      {
+        "code": "C1_BOND_TOTAL_RETURN",
+        "title": "Total Return obligatorio en bonos amortizables",
+        "status": "PASS",
+        "detail": "Verificados 11 registros de bonos amortizables; faltantes=[]"
+      },
+      {
+        "code": "C2_SCENARIO_REVAL_SIGN",
+        "title": "Signo consistente en Reval. TIR",
+        "status": "PASS",
+        "detail": "Escenarios evaluados=5; violaciones=[]"
+      },
+      {
+        "code": "C3_SPOT_ANCHOR_ALIGNMENT",
+        "title": "Base de escenarios alineada con DuckDB (<5 bps / <0.5%)",
+        "status": "PASS",
+        "detail": "Spot DuckDB EMBI=794.0, MEP=1652.57, A3500=1629.996; desvíos=[]"
+      },
+      {
+        "code": "C4_ITCRM_BASE_MATCH",
+        "title": "Base homogénea de ITCRM (Dic-2015=100)",
+        "status": "PASS",
+        "detail": "market_pack='Dic-2015=100', dsge_pack='N/P'; desvíos=[]"
+      },
+      {
+        "code": "C5_PROFILES_INTEGRITY",
+        "title": "Perfiles sin NaN/placeholders y pesos = 100%",
+        "status": "PASS",
+        "detail": "Perfiles encontrados=['Agresivo', 'Conservador', 'Moderado', 'Pesos Conservador']; problemas=[]"
+      },
+      {
+        "code": "C6_ISAC_IPI_LAG",
+        "title": "ISAC sin rezago respecto a IPI Manufacturero",
+        "status": "PASS",
+        "detail": "max_ipi=2026-10, max_isac=2026-10, max_super=2026-10"
+      }
+    ],
+    "blockers": [],
+    "warnings": [],
+    "spot_anchor": {
+      "spot_date": "2026-12-29",
+      "spot_embi_pbs": 794.0,
+      "spot_embi_date": "2026-12-28",
+      "spot_a3500": 1629.996,
+      "spot_a3500_date": "2026-12-28",
+      "spot_mep_clean": 1652.57,
+      "spot_mep_date": "2026-12-29",
+      "spot_itcrm_base_2015": 81.79,
+      "spot_itcrm_date": "2026-12-23",
+      "itcrm_base": "Dic-2015=100"
+    }
+  }
+}

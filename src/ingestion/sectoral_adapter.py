@@ -78,6 +78,104 @@ def _fetch_datos_gob_series(series_id: str, start_date: str = "2017-01-01", time
     return df[["fecha_ym", "value"]].dropna().drop_duplicates(subset=["fecha_ym"], keep="last")
 
 
+URL_INDEC_ISAC_TEMPLATE = "https://www.indec.gob.ar/ftp/cuadros/economia/sh_isac_{year}.xls"
+URL_INDEC_SUPERMERCADOS = "https://www.indec.gob.ar/ftp/cuadros/economia/serie_supermercados.xlsx"
+
+_MESES_ES: Dict[str, int] = {
+    "enero": 1,
+    "febrero": 2,
+    "marzo": 3,
+    "abril": 4,
+    "mayo": 5,
+    "junio": 6,
+    "julio": 7,
+    "agosto": 8,
+    "septiembre": 9,
+    "setiembre": 9,
+    "octubre": 10,
+    "noviembre": 11,
+    "diciembre": 12,
+}
+
+
+def fetch_indec_supermercados_excel(start_ym: str = "2017-01", timeout: int = 25) -> pd.DataFrame:
+    """Descarga y parsea `serie_supermercados.xlsx` (hoja `Cuadro 1`, serie desestacionalizada col 5)."""
+    import io
+
+    r = requests.get(URL_INDEC_SUPERMERCADOS, headers={"User-Agent": HTTP_HEADERS["User-Agent"]}, verify=False, timeout=timeout)
+    r.raise_for_status()
+    raw = pd.read_excel(io.BytesIO(r.content), sheet_name="Cuadro 1", header=None)
+    rows: List[dict] = []
+    for _, row in raw.iterrows():
+        dt_val = row.iloc[0] if len(row) > 0 else None
+        if not hasattr(dt_val, "strftime"):
+            continue
+        ym = dt_val.strftime("%Y-%m")
+        if ym < start_ym:
+            continue
+        val_des = pd.to_numeric(row.iloc[5], errors="coerce") if len(row) > 5 else np.nan
+        if pd.isna(val_des):
+            continue
+        rows.append({"fecha_ym": ym, "value": float(val_des)})
+    if not rows:
+        raise RuntimeError("serie_supermercados.xlsx sin filas válidas en Cuadro 1.")
+    return pd.DataFrame(rows).sort_values("fecha_ym").drop_duplicates(subset=["fecha_ym"], keep="last").reset_index(drop=True)
+
+
+def fetch_indec_isac_excel(start_ym: str = "2017-01", timeout: int = 25) -> Tuple[pd.DataFrame, str]:
+    """Descarga y parsea `sh_isac_{year}.xls` (hoja `Cuadro 1`, serie desestacionalizada col 6)."""
+    import io
+    import re
+
+    today_y = date.today().year
+    content: Optional[bytes] = None
+    used_url = ""
+    last_exc: Optional[Exception] = None
+    for y in (today_y, today_y - 1):
+        url = URL_INDEC_ISAC_TEMPLATE.format(year=y)
+        try:
+            r = requests.get(url, headers={"User-Agent": HTTP_HEADERS["User-Agent"]}, verify=False, timeout=timeout)
+            r.raise_for_status()
+            content = r.content
+            used_url = url
+            break
+        except Exception as exc:
+            last_exc = exc
+    if content is None:
+        raise RuntimeError(f"No se pudo descargar ISAC Excel oficial: {last_exc}")
+
+    raw = pd.read_excel(io.BytesIO(content), sheet_name="Cuadro 1", header=None)
+    cur_year: Optional[int] = None
+    rows: List[dict] = []
+    for _, row in raw.iterrows():
+        c0 = row.iloc[0] if len(row) > 0 else None
+        c1 = row.iloc[1] if len(row) > 1 else None
+        if pd.notna(c0):
+            s0 = str(c0).strip()
+            m = re.match(r"^(20\d{2})\b", s0)
+            if m:
+                cur_year = int(m.group(1))
+        if cur_year is None or pd.isna(c1):
+            continue
+        mes_txt = str(c1).strip().lower().replace("*", "")
+        # Limpiar posibles sufijos de notas al pie tipo "octubre (1)"
+        mes_key = re.split(r"[\s(\[]+", mes_txt)[0]
+        mo = _MESES_ES.get(mes_key)
+        if mo is None:
+            continue
+        ym = f"{cur_year:04d}-{mo:02d}"
+        if ym < start_ym:
+            continue
+        val_des = pd.to_numeric(row.iloc[6], errors="coerce") if len(row) > 6 else np.nan
+        if pd.isna(val_des):
+            continue
+        rows.append({"fecha_ym": ym, "value": float(val_des)})
+    if not rows:
+        raise RuntimeError(f"{used_url} sin filas válidas en Cuadro 1.")
+    df = pd.DataFrame(rows).sort_values("fecha_ym").drop_duplicates(subset=["fecha_ym"], keep="last").reset_index(drop=True)
+    return df, used_url
+
+
 def _discover_latest_isac_series() -> Optional[Tuple[str, str]]:
     """Busca en `apis.datos.gob.ar` una serie oficial de Construcción / ISAC actualizada."""
     for q in ("ISAC nivel general", "indicador sintetico actividad construccion"):
@@ -239,36 +337,56 @@ def build_sectoral_monthly(ym_from: str = "2017-01") -> Tuple[pd.DataFrame, Dict
 
     merged = df_emae.merge(df_cred, on="fecha_ym", how="outer").merge(df_sipa, on="fecha_ym", how="outer")
 
-    # 4. Consumo: Ventas Supermercados desestacionalizada (apis.datos.gob.ar)
+    # 4. Consumo: Ventas Supermercados desestacionalizada (Excel oficial INDEC + fallback apis.datos.gob.ar)
     try:
-        df_sup = _fetch_datos_gob_series(SERIES_SUPERMERCADOS_DESEST, start_date=f"{ym_from}-01")
+        df_sup = fetch_indec_supermercados_excel(start_ym=ym_from)
+        sup_src = "INDEC Excel oficial (serie_supermercados.xlsx, Cuadro 1 desestac.)"
+    except Exception as exc_xl:
+        logger.warning("Supermercados Excel INDEC falló (%s); probando apis.datos.gob.ar.", exc_xl)
+        try:
+            df_sup = _fetch_datos_gob_series(SERIES_SUPERMERCADOS_DESEST, start_date=f"{ym_from}-01")
+            sup_src = f"{SERIES_SUPERMERCADOS_DESEST} (fallback datos.gob.ar)"
+        except Exception as exc_api:
+            df_sup = pd.DataFrame(columns=["fecha_ym", "value"])
+            sup_src = f"ERROR: {exc_xl} / {exc_api}"
+
+    if not df_sup.empty:
         df_sup = df_sup.rename(columns={"value": "consumo_supermercados_desestac"})
         df_sup["fecha_disponible_consumo"] = [_avail_date(ym, 2, 25) for ym in df_sup["fecha_ym"]]
         merged = merged.merge(df_sup, on="fecha_ym", how="outer")
         meta["sources"]["supermercados_indec"] = (
-            f"{SERIES_SUPERMERCADOS_DESEST}: {len(df_sup)} filas ({df_sup['fecha_ym'].min()}..{df_sup['fecha_ym'].max()})"
+            f"{sup_src}: {len(df_sup)} filas ({df_sup['fecha_ym'].min()}..{df_sup['fecha_ym'].max()})"
         )
-    except Exception as exc:
-        logger.warning("Fallo supermercados datos.gob.ar: %s", exc)
+    else:
         merged["consumo_supermercados_desestac"] = np.nan
         merged["fecha_disponible_consumo"] = None
-        meta["sources"]["supermercados_indec"] = f"ERROR: {exc}"
+        meta["sources"]["supermercados_indec"] = sup_src
 
-    # 5. Construcción: ISAC Nivel General (ID oficial verificado en apis.datos.gob.ar)
+    # 5. Construcción: ISAC Nivel General desestacionalizada (Excel oficial INDEC + fallback apis.datos.gob.ar)
     isac_id = "33.2_ISAC_NIVELRAL_0_M_18_63"
     try:
-        df_isac = _fetch_datos_gob_series(isac_id, start_date=f"{ym_from}-01")
+        df_isac, isac_url = fetch_indec_isac_excel(start_ym=ym_from)
+        isac_src = f"INDEC Excel oficial ({isac_url.rsplit('/', 1)[-1]}, Cuadro 1 desestac.)"
+    except Exception as exc_xl:
+        logger.warning("ISAC Excel INDEC falló (%s); probando apis.datos.gob.ar.", exc_xl)
+        try:
+            df_isac = _fetch_datos_gob_series(isac_id, start_date=f"{ym_from}-01")
+            isac_src = f"{isac_id} (fallback datos.gob.ar, original)"
+        except Exception as exc_api:
+            df_isac = pd.DataFrame(columns=["fecha_ym", "value"])
+            isac_src = f"ERROR: {exc_xl} / {exc_api}"
+
+    if not df_isac.empty:
         df_isac = df_isac.rename(columns={"value": "construccion_isac_desestac"})
         df_isac["fecha_disponible_construccion"] = [_avail_date(ym, 2, 10) for ym in df_isac["fecha_ym"]]
         merged = merged.merge(df_isac, on="fecha_ym", how="outer")
         meta["sources"]["isac_construccion"] = (
-            f"{isac_id} (ISAC Nivel General, serie original base 2004=100; "
-            f"sin desestacionalizada en API): {len(df_isac)} filas ({df_isac['fecha_ym'].min()}..{df_isac['fecha_ym'].max()})"
+            f"{isac_src}: {len(df_isac)} filas ({df_isac['fecha_ym'].min()}..{df_isac['fecha_ym'].max()})"
         )
-    except Exception as exc:
+    else:
         merged["construccion_isac_desestac"] = np.nan
         merged["fecha_disponible_construccion"] = None
-        meta["sources"]["isac_construccion"] = f"ERROR {isac_id}: {exc}"
+        meta["sources"]["isac_construccion"] = isac_src
 
     merged = (
         merged[merged["fecha_ym"] >= ym_from]

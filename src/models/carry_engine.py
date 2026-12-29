@@ -331,6 +331,15 @@ def run_carry_backtest(
     return bt, summary
 
 
+SUBSCORE_WEIGHTS: Dict[str, float] = {
+    "tasa_real": 0.20,
+    "itcrm": 0.25,
+    "brecha": 0.20,
+    "rin": 0.20,
+    "fiscal": 0.15,
+}
+
+
 def run_carry_monitor(con: duckdb.DuckDBPyConnection, round_trip_cost: float = 0.005) -> Dict[str, object]:
     """Ejecuta el pipeline completo del monitor de carry y backtesting 2019–2026."""
     df_panel = load_business_day_panel(con)
@@ -348,6 +357,27 @@ def run_carry_monitor(con: duckdb.DuckDBPyConnection, round_trip_cost: float = 0
     last_row = df_scored.iloc[-1].to_dict()
     valid_rate = df_scored.dropna(subset=["benchmark_tna_pct"])
     last_rate_row = valid_rate.iloc[-1] if not valid_rate.empty else last_row
+
+    # Detección objetiva de régimen sin cepo (brecha CCL < 5% sostenida en últimas 20 obs válidas)
+    brecha_valid = df_scored["brecha_ccl"].dropna().astype(float)
+    brecha_tail = brecha_valid.tail(20)
+    brecha_last_pct = None if brecha_valid.empty else round(float(brecha_valid.iloc[-1] * 100.0), 2)
+    regime_no_cepo = bool(len(brecha_tail) >= 20 and (brecha_tail.abs() < 0.05).all())
+    if regime_no_cepo:
+        regime_note = (
+            f"Régimen sin cepo / brecha comprimida ({brecha_last_pct:.2f}% actual, <5% en las últimas 20 ruedas): "
+            "el sub-score de brecha (peso 20%) pierde poder discriminatorio frente a shocks externos. "
+            "Leer SIEMPRE en paralelo con el Semáforo de Riesgo USD (`usd_risk_engine.py`), que sí captura "
+            "EMBI, VIX, US10Y/DXY y WTI."
+        )
+    else:
+        regime_note = (
+            f"Régimen con brecha cambiaria activa ({brecha_last_pct:.2f}% actual): "
+            "complementar con el Semáforo de Riesgo USD (`usd_risk_engine.py`) para riesgo soberano y global."
+            if brecha_last_pct is not None
+            else "Sin dato reciente de brecha CCL."
+        )
+
     return {
         "scored_panel": df_scored,
         "realized_always_in": realized,
@@ -355,6 +385,9 @@ def run_carry_monitor(con: duckdb.DuckDBPyConnection, round_trip_cost: float = 0
         "summary_mep": sum_mep,
         "backtest_ccl": bt_ccl,
         "summary_ccl": sum_ccl,
+        "subscore_weights": dict(SUBSCORE_WEIGHTS),
+        "regime_no_cepo_flag": regime_no_cepo,
+        "regime_diagnostic_note": regime_note,
         "latest_signal": {
             "fecha": str(last_row["fecha"]),
             "benchmark_rate_fecha": str(last_rate_row["fecha"]),
@@ -369,5 +402,9 @@ def run_carry_monitor(con: duckdb.DuckDBPyConnection, round_trip_cost: float = 0
             "score_brecha": None if pd.isna(last_row["score_brecha"]) else round(float(last_row["score_brecha"]), 2),
             "score_rin": None if pd.isna(last_row["score_rin"]) else round(float(last_row["score_rin"]), 2),
             "score_fiscal": None if pd.isna(last_row["score_fiscal"]) else round(float(last_row["score_fiscal"]), 2),
+            "subscore_weights": dict(SUBSCORE_WEIGHTS),
+            "brecha_ccl_pct": brecha_last_pct,
+            "regime_no_cepo_flag": regime_no_cepo,
+            "regime_diagnostic_note": regime_note,
         },
     }

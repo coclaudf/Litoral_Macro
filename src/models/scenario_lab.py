@@ -117,6 +117,74 @@ def get_scenario_presets_with_rem(con: duckdb.DuckDBPyConnection) -> Dict[str, d
     return presets
 
 
+def get_latest_spot_anchor(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
+    """Obtiene el último dato real observado en DuckDB para cada variable clave de anclaje."""
+    def _last(col: str) -> Tuple[Optional[str], Optional[float]]:
+        row = con.execute(
+            f"SELECT fecha, {col} FROM v_macro_business_days WHERE {col} IS NOT NULL ORDER BY fecha DESC LIMIT 1"
+        ).fetchone()
+        if not row:
+            return None, None
+        return str(pd.to_datetime(row[0]).date()), float(row[1])
+
+    embi_dt, embi_val = _last("embi_pbs")
+    a3500_dt, a3500_val = _last("tc_oficial_a3500")
+    mep_dt, mep_val = _last("tc_mep_clean")
+    itcrm_dt, itcrm_val = _last("itcrm_base_2015")
+
+    return {
+        "spot_date": max([d for d in (embi_dt, a3500_dt, mep_dt, itcrm_dt) if d], default=None),
+        "spot_embi_pbs": None if embi_val is None else round(embi_val, 2),
+        "spot_embi_date": embi_dt,
+        "spot_a3500": None if a3500_val is None else round(a3500_val, 4),
+        "spot_a3500_date": a3500_dt,
+        "spot_mep_clean": None if mep_val is None else round(mep_val, 2),
+        "spot_mep_date": mep_dt,
+        "spot_itcrm_base_2015": None if itcrm_val is None else round(itcrm_val, 2),
+        "spot_itcrm_date": itcrm_dt,
+        "itcrm_base": "Dic-2015=100",
+    }
+
+
+def build_scenario_params_from_targets(
+    con: duckdb.DuckDBPyConnection,
+    horizonte_meses: int,
+    target_embi_pbs: float,
+    target_fx: float,
+    inflacion_mensual_pct: float,
+    delta_tasa_ars_bps: float,
+    delta_tir_real_bps: Optional[float] = None,
+    shock_spy_pct: float = 0.0,
+    shock_adrs_pct: float = 0.0,
+    fx_ref: str = "mep",
+    credit_stress_haircut_pct: float = 0.0,
+    use_empirical_betas: bool = True,
+) -> dict:
+    """Construye parámetros de escenario anclando ΔEMBI y ΔFX estrictamente al spot real de DuckDB."""
+    spot = get_latest_spot_anchor(con)
+    spot_embi = float(spot["spot_embi_pbs"] or 0.0)
+    spot_fx = float(spot["spot_a3500"] if fx_ref == "a3500" else (spot["spot_mep_clean"] or 1.0))
+    delta_embi_bps = round(float(target_embi_pbs) - spot_embi, 2)
+    delta_fx_pct = round(((float(target_fx) / spot_fx) - 1.0) * 100.0, 2) if spot_fx > 0 else 0.0
+    return {
+        "horizonte_meses": int(horizonte_meses),
+        "delta_fx_pct": delta_fx_pct,
+        "inflacion_mensual_pct": float(inflacion_mensual_pct),
+        "delta_tasa_ars_bps": float(delta_tasa_ars_bps),
+        "delta_tir_usd_bps": delta_embi_bps,
+        "delta_tir_real_bps": delta_tir_real_bps,
+        "shock_spy_pct": float(shock_spy_pct),
+        "shock_adrs_pct": float(shock_adrs_pct),
+        "credit_stress_haircut_pct": float(credit_stress_haircut_pct),
+        "use_empirical_betas": bool(use_empirical_betas),
+        "target_embi_pbs": round(float(target_embi_pbs), 2),
+        "target_fx": round(float(target_fx), 2),
+        "fx_ref": fx_ref,
+        "spot_embi_pbs": spot["spot_embi_pbs"],
+        "spot_fx": round(spot_fx, 2),
+    }
+
+
 def estimate_adr_betas(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """Estima betas OLS de cada ADR usando retornos de 5 ruedas hábiles vs ΔEMBI (100 bps) y SPY."""
     adr_ph = ", ".join(["?"] * len(ADR_SYMBOLS))
@@ -330,12 +398,15 @@ def run_what_if_scenario(
     shock_spy_pct = float(params.get("shock_spy_pct", 0.0))
     shock_adrs_pct = float(params.get("shock_adrs_pct", 0.0))
     use_betas = bool(params.get("use_empirical_betas", True))
+    credit_stress_haircut_pct = max(0.0, min(90.0, float(params.get("credit_stress_haircut_pct", 0.0))))
+    credit_stress_factor = 1.0 - credit_stress_haircut_pct / 100.0
 
     settlement_str = curves["settlement_date"]
     settlement = date.fromisoformat(str(settlement_str))
     horizon_days = int(round(horizonte_meses * 30.4375))
     horizon_date = settlement + timedelta(days=horizon_days)
 
+    spot_anchor = get_latest_spot_anchor(con)
     fx_row = con.execute(
         "SELECT tc_mep_clean FROM v_macro_business_days WHERE tc_mep_clean IS NOT NULL ORDER BY fecha DESC LIMIT 1"
     ).fetchone()
@@ -386,8 +457,10 @@ def run_what_if_scenario(
             p_roll, p_new, cf_col = _sovereign_roll_and_reprice(
                 sym, p0, ytm0, settlement, horizon_date, delta_tir_usd_bps
             )
+            # Estrés opcional de crédito / reestructuración para escenarios de cola (EMBI > 1200 pb)
+            p_new_stressed = p_new * credit_stress_factor
             carry_u = (p_roll + cf_col) / p0 - 1.0
-            reval_u = (p_new - p_roll) / p0
+            reval_u = (p_new_stressed - p_roll) / p0
             ret_usd = carry_u + reval_u
             ret_ars_nom = (1.0 + ret_usd) * fx_factor - 1.0
 
@@ -402,13 +475,17 @@ def run_what_if_scenario(
                 t_rem = (mat - horizon_date).days / 365.0
                 v_roll = payoff / ((1.0 + tea0) ** t_rem)
                 v_new = payoff / ((1.0 + tea1) ** t_rem)
+                r_ars_carry = v_roll / p0 - 1.0
+                r_ars_reval = (v_new - v_roll) / p0
             else:
+                # Si el instrumento vence <= horizon_date, la reinversión del capital al vencimiento
+                # es devengamiento/carry (no revaluación de precio por duration): evita signo positivo
+                # espurio en Reval. TIR cuando sube la tasa de reinversión.
                 t_reinv = (horizon_date - mat).days / 365.0
-                v_roll = payoff * ((1.0 + tea0) ** t_reinv)
                 v_new = payoff * ((1.0 + tea1) ** t_reinv)
+                r_ars_carry = v_new / p0 - 1.0
+                r_ars_reval = 0.0
 
-            r_ars_carry = v_roll / p0 - 1.0
-            r_ars_reval = (v_new - v_roll) / p0
             ret_ars_nom = r_ars_carry + r_ars_reval
             ret_usd = (1.0 + ret_ars_nom) / fx_factor - 1.0
             # Descomposición exacta aditiva en USD: carry + reval + efecto_fx == ret_usd
@@ -423,19 +500,17 @@ def run_what_if_scenario(
             cer_ratio0 = float(r["cer_ratio"])
             tir_r0 = float(r["tir_real"])
             tir_r1 = max(-0.05, tir_r0 + delta_tir_real_bps / 10_000.0)
-            real_p0 = p0 / cer_ratio0
 
             interim, remaining = _boncer_real_cashflows_split(sym, settlement, horizon_date)
-            # Flujos intermedios o vencimientos <= horizon_date reinvertidos a la tasa real proyectada
-            reinv_roll = sum(cf * ((1.0 + tir_r0) ** t_r) for t_r, cf in interim)
+            # Flujos intermedios o vencimientos <= horizon_date reinvertidos se imputan a Carry/Cupón
             reinv_new = sum(cf * ((1.0 + tir_r1) ** t_r) for t_r, cf in interim)
-            pv_roll = sum(cf / ((1.0 + tir_r0) ** t_m) for t_m, cf in remaining) + reinv_roll
-            pv_new = sum(cf / ((1.0 + tir_r1) ** t_m) for t_m, cf in remaining) + reinv_new
+            pv_rem_roll = sum(cf / ((1.0 + tir_r0) ** t_m) for t_m, cf in remaining)
+            pv_rem_new = sum(cf / ((1.0 + tir_r1) ** t_m) for t_m, cf in remaining)
 
-            v_roll_ars = pv_roll * cer_ratio0 * cpi_factor
-            v_new_ars = pv_new * cer_ratio0 * cpi_factor
-            r_ars_carry = v_roll_ars / p0 - 1.0
-            r_ars_reval = (v_new_ars - v_roll_ars) / p0
+            v_carry_ars = (pv_rem_roll + reinv_new) * cer_ratio0 * cpi_factor
+            v_reval_ars = (pv_rem_new - pv_rem_roll) * cer_ratio0 * cpi_factor
+            r_ars_carry = v_carry_ars / p0 - 1.0
+            r_ars_reval = v_reval_ars / p0
             ret_ars_nom = r_ars_carry + r_ars_reval
             ret_usd = (1.0 + ret_ars_nom) / fx_factor - 1.0
             carry_u = r_ars_carry
@@ -487,6 +562,35 @@ def run_what_if_scenario(
         "total_ret_usd": round(tot_usd, 6),
     }
 
+    projected_embi_pbs = (
+        round(float(spot_anchor["spot_embi_pbs"]) + delta_tir_usd_bps, 2)
+        if spot_anchor["spot_embi_pbs"] is not None
+        else None
+    )
+    tail_risk_warning = (
+        projected_embi_pbs is not None and projected_embi_pbs > 1200.0 and credit_stress_haircut_pct == 0.0
+    )
+
+    methodology_notes = {
+        "sovereign_payment_assumption": (
+            "Pago contractual pleno sin evento de crédito ni reestructuración "
+            f"(credit_stress_haircut_pct={credit_stress_haircut_pct:.1f}%). "
+            "En bonos cortos amortizables como GD30D, los cupones y amortizaciones cobrados durante el horizonte "
+            "pueden compensar parcialmente una ampliación de TIR bajo este supuesto de cumplimiento pleno."
+        ),
+        "reinvestment_classification": (
+            "Cuando el vencimiento del instrumento (ej. S16A7, TZXM7) es menor o igual al horizonte de simulación, "
+            "la reinversión del flujo cobrado se imputa exclusivamente a Carry/Cupón y Reval. TIR refleja solo "
+            "efecto duration sobre flujos remanentes posteriores al horizonte."
+        ),
+        "adr_beta_limitation": (
+            "Los betas OLS de 5 ruedas de los ADRs capturan únicamente ΔEMBI (100 bps) y retorno de SPY "
+            "(no incorporan sensibilidad explícita a ΔFX real ni a actividad doméstica). Por lo tanto, dos "
+            "escenarios con igual ΔEMBI y shock_spy_pct arrojarán idéntica proyección para ADRs."
+        ),
+        "tail_risk_no_haircut_warning": tail_risk_warning,
+    }
+
     return {
         "summary": {
             "settlement_date": str(settlement),
@@ -497,9 +601,14 @@ def run_what_if_scenario(
             "fx_start": round(fx0, 2),
             "fx_end": round(fx1, 2),
             "cpi_cum_pct": round((cpi_factor - 1.0) * 100.0, 2),
+            "credit_stress_haircut_pct": credit_stress_haircut_pct,
+            "projected_embi_pbs": projected_embi_pbs,
+            "spot_anchor": spot_anchor,
+            "itcrm_base": "Dic-2015=100",
         },
         "asset_table": pd.DataFrame(rows),
         "waterfall": waterfall,
         "betas": betas_df,
+        "methodology_notes": methodology_notes,
         "disclaimer": SCENARIO_DISCLAIMER,
     }

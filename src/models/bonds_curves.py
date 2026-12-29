@@ -625,3 +625,269 @@ def run_live_curves(
         "breakeven_inflation": df_breakeven,
         "missing_symbols": [s for s in all_target if s not in px_map],
     }
+
+
+# ---------------------------------------------------------------------------
+# Índice de Retorno Total (Total Return) para Bonos Amortizables y con Cupón
+# ---------------------------------------------------------------------------
+
+def _semi_annual_dates(start: date, end: date, months: Tuple[int, int]) -> List[date]:
+    """Genera fechas de pago semestrales `(fin de mes para 3/6/9/12 o día 9 para 1/5/7/11)`."""
+    import calendar as _cal
+
+    dates: List[date] = []
+    yr = start.year
+    while yr <= end.year:
+        for mo in months:
+            if mo in (3, 6, 9, 12):
+                day = _cal.monthrange(yr, mo)[1]
+            else:
+                day = 9
+            d = date(yr, mo, day)
+            if start < d <= end:
+                dates.append(d)
+        yr += 1
+    return sorted(dates)
+
+
+def _lookup_cer_lagged(cer_series: pd.Series, ref_date: date, holidays: set, lag_bdays: int = 10) -> float:
+    target_d = add_ar_business_days(ref_date, -lag_bdays, holidays=holidays)
+    eligible = cer_series[cer_series.index <= target_d]
+    if not eligible.empty:
+        return float(eligible.iloc[-1])
+    return float(cer_series.iloc[0])
+
+
+def get_bond_cashflow_events(
+    symbol: str,
+    cer_series: Optional[pd.Series] = None,
+    holidays: Optional[set] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+) -> List[Tuple[date, float]]:
+    """Devuelve lista contractual `(fecha_pago, flujo_por_100_vn_originales)` en moneda de cotización.
+
+    Soporta:
+    - Soberanos USD (`AL30D/GD30D/AL35D/GD35D/AE38D/GD38D/AL41D/GD41D` y sus espejos ARS no incluidos).
+    - `TX28` (Boncer 2028, 2.25% anual, 10 amortizaciones de 10% may/nov 2024–2028).
+    - `DICP` (Discount ARS 2033, VN cap 140.206, 5.83% anual, 20 amortizaciones de 7.0103 jun/dic 2024–2033, CER base 1.4545).
+    - `PARP` (Par ARS 2038, 1.77% hasta mar-2029 / 2.48% sep-2029–dic-2038, 20 amortizaciones mar/sep desde sep-2029, CER base 1.4545).
+    """
+    sym = symbol.upper()
+    events: List[Tuple[date, float]] = []
+
+    if sym in SOVEREIGN_USD_SPECS:
+        spec = SOVEREIGN_USD_SPECS[sym]
+        issue = date(2020, 9, 4)
+        vn_res = 100.0
+        for pdt in _coupon_dates_jan_jul(issue, spec.maturity):
+            cpn_rate = _sovereign_step_up_coupon(spec.pair_key, pdt)
+            amort = _sovereign_amort(spec.pair_key, pdt)
+            cf = vn_res * (cpn_rate / 2.0) + amort
+            events.append((pdt, float(cf)))
+            vn_res -= amort
+
+    elif sym in ("TX28", "DICP", "PARP"):
+        if cer_series is None or cer_series.empty:
+            raise ValueError(f"Se requiere `cer_series` para calcular flujos indexados de {sym}.")
+        hols = holidays if holidays is not None else get_ar_holidays(2003, date.today().year + 2)
+
+        if sym == "TX28":
+            spec = BONCER_SPECS["TX28"]
+            cer_base = _lookup_cer_lagged(cer_series, spec.emission, hols, 10)
+            amort_map = dict(spec.amort_schedule)
+            vn_res = 100.0
+            for pdt in _semi_annual_dates(spec.emission, spec.maturity, (5, 11)):
+                amort = amort_map.get(pdt, 0.0)
+                cf_real = vn_res * (spec.coupon_rate_annual / 2.0) + amort
+                cer_pay = _lookup_cer_lagged(cer_series, pdt, hols, 10)
+                events.append((pdt, float(cf_real * (cer_pay / cer_base))))
+                vn_res -= amort
+
+        elif sym == "DICP":
+            cer_base = 1.4545
+            vn_res = 140.206
+            amort_amt = 140.206 / 20.0  # 7.0103 desde 2024-06-30 a 2033-12-31
+            for pdt in _semi_annual_dates(date(2003, 12, 31), date(2033, 12, 31), (6, 12)):
+                amort = amort_amt if pdt >= date(2024, 6, 30) else 0.0
+                cf_real = vn_res * (0.0583 / 2.0) + amort
+                cer_pay = _lookup_cer_lagged(cer_series, pdt, hols, 10)
+                events.append((pdt, float(cf_real * (cer_pay / cer_base))))
+                vn_res -= amort
+
+        elif sym == "PARP":
+            cer_base = 1.4545
+            vn_res = 100.0
+            amort_amt = 100.0 / 20.0
+            for pdt in _semi_annual_dates(date(2003, 12, 31), date(2038, 12, 31), (3, 9)):
+                cpn_rate = 0.0177 if pdt <= date(2029, 3, 31) else 0.0248
+                amort = amort_amt if pdt >= date(2029, 9, 30) else 0.0
+                cf_real = vn_res * (cpn_rate / 2.0) + amort
+                cer_pay = _lookup_cer_lagged(cer_series, pdt, hols, 10)
+                events.append((pdt, float(cf_real * (cer_pay / cer_base))))
+                vn_res -= amort
+
+    if start_date is not None:
+        events = [(d, cf) for d, cf in events if d >= start_date]
+    if end_date is not None:
+        events = [(d, cf) for d, cf in events if d <= end_date]
+    return events
+
+
+def compute_total_return_from_prices(
+    df_px: pd.DataFrame,
+    cashflow_events: List[Tuple[date, float]],
+    holidays: set,
+    mode: str = "reinvest",
+) -> pd.DataFrame:
+    """Calcula `total_return_index` diario causal a partir de precios y flujos contractuales.
+
+    Convención ex-cupón real BYMA:
+    - Desde `2024-05-28` (`T+1`): fecha ex-cupón = `T-1` hábil respecto al pago (o siguiente hábil si cae feriado/finde).
+    - Antes de `2024-05-28` (`T+2`): fecha ex-cupón = `T-2` hábiles respecto al pago.
+    - `mode='reinvest'` (default, estándar IAMC/EMBI): `total_ret_1d[t] = (close[t] + cf[t]) / close[t-1] - 1`.
+    - `mode='cash'`: acumula cupones/amortizaciones en efectivo sin reinversión (`wealth[t] = close[t] + cumsum(cf)[t]`).
+    """
+    if df_px is None or df_px.empty:
+        return pd.DataFrame(columns=["fecha", "close", "cf_paid", "price_ret_1d", "total_ret_1d", "total_return_index", "mode"])
+
+    work = df_px.copy()
+    work["fecha"] = pd.to_datetime(work["fecha"]).dt.date
+    work["close"] = pd.to_numeric(work["close"], errors="coerce")
+    work = work[work["close"] > 0].sort_values("fecha").drop_duplicates("fecha", keep="last").reset_index(drop=True)
+    if work.empty:
+        return pd.DataFrame(columns=["fecha", "close", "cf_paid", "price_ret_1d", "total_ret_1d", "total_return_index", "mode"])
+
+    fechas = work["fecha"].tolist()
+    min_d, max_d = fechas[0], fechas[-1]
+    cf_by_idx: Dict[int, float] = {}
+
+    for pay_d, cf_amt in cashflow_events:
+        if cf_amt <= 0:
+            continue
+        # Ajustar fecha de pago si cae fin de semana/feriado (siguiente hábil)
+        eff_pay = pay_d
+        while eff_pay.weekday() >= 5 or eff_pay in holidays:
+            eff_pay = date.fromordinal(eff_pay.toordinal() + 1)
+        lag = -1 if eff_pay >= date(2024, 5, 28) else -2
+        ex_d = add_ar_business_days(eff_pay, lag, holidays=holidays)
+        if ex_d <= min_d or ex_d > max_d:
+            continue
+        # Primera rueda observada >= ex_d
+        idx = None
+        for i, fd in enumerate(fechas):
+            if fd >= ex_d:
+                idx = i
+                break
+        if idx is None or idx <= 0:
+            continue
+        # Ajuste ante feriados bursátiles/bancarios no listados (ej. Día del Bancario):
+        # si en `idx` no ocurrió el corte (|drop| < 35% de cf) y en una rueda vecina [-2, +1]
+        # sí hubo un salto negativo cercano al flujo contractual, asignar el flujo a esa rueda.
+        closes_tmp = work["close"].to_numpy(dtype=float)
+        if abs((closes_tmp[idx] - closes_tmp[idx - 1]) + cf_amt) > 0.65 * cf_amt:
+            best_i = idx
+            best_err = abs((closes_tmp[idx] - closes_tmp[idx - 1]) + cf_amt)
+            for cand in range(max(1, idx - 2), min(len(work), idx + 2)):
+                drop = closes_tmp[cand] - closes_tmp[cand - 1]
+                err = abs(drop + cf_amt)
+                if drop < -0.35 * cf_amt and err < best_err:
+                    best_err = err
+                    best_i = cand
+            idx = best_i
+        cf_by_idx[idx] = cf_by_idx.get(idx, 0.0) + float(cf_amt)
+
+    closes = work["close"].to_numpy(dtype=float)
+    cf_arr = np.array([cf_by_idx.get(i, 0.0) for i in range(len(work))], dtype=float)
+    price_ret = np.zeros(len(work), dtype=float)
+    total_ret = np.zeros(len(work), dtype=float)
+
+    if mode == "cash":
+        cum_cf = np.cumsum(cf_arr)
+        wealth = closes + cum_cf
+        for i in range(1, len(work)):
+            price_ret[i] = closes[i] / closes[i - 1] - 1.0
+            total_ret[i] = wealth[i] / wealth[i - 1] - 1.0
+        tri = 100.0 * wealth / wealth[0]
+    else:
+        for i in range(1, len(work)):
+            price_ret[i] = closes[i] / closes[i - 1] - 1.0
+            total_ret[i] = (closes[i] + cf_arr[i]) / closes[i - 1] - 1.0
+        tri = 100.0 * np.cumprod(1.0 + total_ret)
+
+    work["cf_paid"] = cf_arr
+    work["price_ret_1d"] = price_ret
+    work["total_ret_1d"] = total_ret
+    work["total_return_index"] = tri
+    work["mode"] = mode
+    return work[["fecha", "close", "cf_paid", "price_ret_1d", "total_ret_1d", "total_return_index", "mode"]]
+
+
+TOTAL_RETURN_BONDS = set(SOVEREIGN_USD_SPECS.keys()) | {"DICP", "PARP", "TX28"}
+
+
+def build_bond_total_return_series(
+    con: duckdb.DuckDBPyConnection,
+    symbol: str,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    mode: str = "reinvest",
+    cer_series: Optional[pd.Series] = None,
+    holidays: Optional[set] = None,
+) -> pd.DataFrame:
+    """Construye la serie diaria de `total_return_index` para un bono desde DuckDB."""
+    sym = symbol.upper()
+    clauses = ["symbol = ?", "close IS NOT NULL", "close > 0"]
+    params: List[object] = [sym]
+    if start_date is not None:
+        clauses.append("fecha >= ?")
+        params.append(start_date)
+    if end_date is not None:
+        clauses.append("fecha <= ?")
+        params.append(end_date)
+
+    df_px = con.execute(
+        f"SELECT fecha, close FROM market_bonds_daily WHERE {' AND '.join(clauses)} ORDER BY fecha",
+        params,
+    ).fetchdf()
+    if df_px.empty:
+        return pd.DataFrame(columns=["fecha", "close", "cf_paid", "price_ret_1d", "total_ret_1d", "total_return_index", "mode"])
+
+    hols = holidays if holidays is not None else get_ar_holidays(2021, date.today().year + 1)
+    if sym in ("TX28", "DICP", "PARP") and cer_series is None:
+        df_cer = con.execute("SELECT fecha, cer FROM bcra_daily WHERE cer IS NOT NULL ORDER BY fecha").fetchdf()
+        df_cer["fecha"] = pd.to_datetime(df_cer["fecha"]).dt.date
+        cer_series = df_cer.set_index("fecha")["cer"].astype(float)
+
+    events = get_bond_cashflow_events(sym, cer_series=cer_series, holidays=hols) if sym in TOTAL_RETURN_BONDS else []
+    return compute_total_return_from_prices(df_px, events, holidays=hols, mode=mode)
+
+
+def build_bonds_total_return_panel(
+    con: duckdb.DuckDBPyConnection,
+    symbols: List[str],
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    mode: str = "reinvest",
+) -> pd.DataFrame:
+    """Construye matriz pivot `fecha × symbol` de `total_return_index` en una sola pasada."""
+    if not symbols:
+        return pd.DataFrame()
+    hols = get_ar_holidays(2021, date.today().year + 1)
+    cer_series = None
+    if any(s.upper() in ("TX28", "DICP", "PARP") for s in symbols):
+        df_cer = con.execute("SELECT fecha, cer FROM bcra_daily WHERE cer IS NOT NULL ORDER BY fecha").fetchdf()
+        df_cer["fecha"] = pd.to_datetime(df_cer["fecha"]).dt.date
+        cer_series = df_cer.set_index("fecha")["cer"].astype(float)
+
+    series_map: Dict[str, pd.Series] = {}
+    for s in symbols:
+        df_tr = build_bond_total_return_series(
+            con, s, start_date=start_date, end_date=end_date, mode=mode, cer_series=cer_series, holidays=hols
+        )
+        if not df_tr.empty:
+            series_map[s.upper()] = df_tr.set_index("fecha")["total_return_index"]
+    if not series_map:
+        return pd.DataFrame()
+    return pd.DataFrame(series_map).sort_index()
+

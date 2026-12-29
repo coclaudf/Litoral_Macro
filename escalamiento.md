@@ -170,6 +170,14 @@ Litoral_Macro/
 - [ ] **Extracción documental incremental en `daily_update.yml`:** monitorear automáticamente nuevas Comunicaciones "A" del BCRA y filings `6-K`/`20-F` en SEC EDGAR (`YPF`, `GGAL`, `BMA`, `PAM`, `VIST`, `TGS`), manteniendo verificación estricta de citas textuales.
 - [ ] **API REST ligera (FastAPI opcional)** sobre los mismos Parquet/DuckDB para consumir precios, curvas y señales desde Excel/Power BI/Sheets.
 
+### Completado — Checkpoint 7.1 (`2026-12-29`, Auditoría Profunda y Corrección Estructural)
+- [x] **Total Return Index para bonos amortizables y con cupón (`src/models/bonds_curves.py`):** calendarios reales de Soberanos USD (`AL/GD30/35/38/41`), `TX28`, `DICP` y `PARP`, convención BYMA ex-cupón `T-1` (`>= 2024-05-28`) / `T-2` previa con ajuste automático `[-2, +1]` para feriados bancarios (ej. Día del Bancario `2026-11-06`). Integrado en `market_monitor.py` (`var_precio_*` + `total_return_*`), `replay_lab.py`, `signals_engine.py`, `usd_risk_engine.py` y `portfolio_profiles.py`.
+- [x] **Corrección de `src/models/scenario_lab.py`:** cuando `vencimiento <= horizonte` (`S16A7`, `TZXM7`), la reinversión al vencimiento se imputa exclusivamente a `carry_cupon_usd` (eliminando signo positivo espurio en `reval_tir_usd` ante suba de tasas). Anclaje estricto al último spot real de DuckDB (`get_latest_spot_anchor()`, `build_scenario_params_from_targets()`), parámetro opcional `credit_stress_haircut_pct` (sensibilidad 25% para `EMBI > 1200 pb`) y `methodology_notes` explícitas (pago pleno sin default + limitación de betas OLS 5d de ADRs).
+- [x] **Datos de mercado e INDEC:** conectores Excel oficiales directos en `src/ingestion/sectoral_adapter.py` (`sh_isac_2026.xls` y `serie_supermercados.xlsx`, ambos **`2026-10` desestacionalizados**) con fallback a `apis.datos.gob.ar`; auditoría `AE38D/GD38D` confirmada líquida y correcta; `ATR(14)` de ADRs escalado por `adj_close/close` antes del cálculo; `carry_engine.py` exporta `subscore_weights` (`20/25/20/20/15`), `brecha_ccl_pct`, `regime_no_cepo_flag` y `regime_diagnostic_note`.
+- [x] **Validador pre-publicación 0 tokens (`src/ops/report_gatekeeper.py`):** 6 checks bloqueantes (`PASS` con 0 bloqueos y 0 advertencias) sobre `outputs/report_pack/market_pack_2026_12.{json,md}` generado por `src/ops/build_report_pack.py`.
+- [x] **Snapshots `data/published/*.parquet`:** `1.309 MB` (14 tablas, `< 3 MB`).
+- *(Pendiente de conexión de plugin `gdrive`: sincronizar este `escalamiento.md` a Google Drive.)*
+
 ---
 
 ## 6. Checklist y Comandos de Verificación para Futuros Agentes

@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 7.0.1 completado (Recalibración de perfiles al estándar de mercado + `Pesos Conservador` + Seguimiento con Memoria `saved_portfolios`). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 7.1 completado (Total Return Index para bonos amortizables, correcciones `scenario_lab`, Excels directos INDEC, pesos y nota sin cepo en `carry_engine`, `report_gatekeeper` `PASS` y `market_pack_2026_12` v7.1). Listo para auditoría externa.
 > **Fecha:** 2026-12-29
 
 ---
@@ -1677,3 +1677,161 @@ tests/test_usd_risk_engine.py::test_usd_risk_monitor_summaries_and_monitor_integ
 | Equal-Weight ADRs | 0,0% | +404,37% (`Sh +0,906`) | +184,27% | +81,27% (`Sh +0,653`) | -26,54% (`Sh -0,675`) | 37,72% | -44,81% |
 
 - **Verificación `.venv/bin/pytest -v` (v7.0.1):** **`80 passed in 196.20s (0:03:16)`**.
+
+---
+
+## 16. Checkpoint 7.1 — Auditoría Profunda y Corrección Estructural (`2026-12-29`)
+
+### 16.1. Índice de Retorno Total (`Total Return`) para Bonos Amortizables y con Cupón
+Se implementó el motor central reutilizable en `src/models/bonds_curves.py` (`get_bond_cashflow_events()`, `compute_total_return_from_prices()`, `build_bond_total_return_series()`, `build_bonds_total_return_panel()`), incorporando calendarios contractuales reales de **Soberanos USD (`AL/GD30/35/38/41`)**, **`TX28`**, **`DICP`** y **`PARP`**.
+- **Convención adoptada:** ex-cupón BYMA `T-1` desde `2024-05-28` (`T-2` previo), con snap automático `[-2, +1]` ruedas hábiles para feriados bancarios no listados en API (verificado en *Día del Bancario* `2026-11-06` para `TX28`: ex-date ajustada a `2026-11-05`, `tr_1d = +0.22%`). Reinversión de flujos cobrados (`mode="reinvest"`).
+- **Integrado en:** `market_monitor.py` (expone explícitamente `var_precio_*` y `total_return_*` en `5d/21d/YTD/1A`), `replay_lab.py`, `signals_engine.py` (Arbitraje Soberanos USD y Rotación Pesos `DICP`), `usd_risk_engine.py` (`GD30D`) y `portfolio_profiles.py`.
+
+#### Impacto en Bonos (`2025-12-30 → 2026-12-29`, YTD 2026)
+| Bono | Último | Price YTD | **Total Return YTD** | TR 1A | TIR live | ModDur |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `AL30D` | 53.19 | -21.20% | **+3.27%** | +3.92% | 13.14% | 1.50 |
+| `GD30D` | 55.10 | -21.73% | **+1.67%** | +1.88% | 10.83% | 1.55 |
+| `AL35D` | 69.00 | -10.53% | **-5.66%** | -6.00% | 12.73% | 4.71 |
+| `GD35D` | 72.64 | -7.56% | **-2.69%** | -2.58% | 11.64% | 4.78 |
+| `AE38D` | 71.94 | -9.48% | **-3.69%** | -4.10% | 13.37% | 3.78 |
+| `GD38D` | 77.77 | -6.20% | **-0.47%** | +0.43% | 11.36% | 3.98 |
+| `AL41D` | 65.80 | -10.11% | **-5.77%** | -5.44% | 12.12% | 5.01 |
+| `GD41D` | 68.49 | -5.86% | **-1.34%** | -1.66% | 11.33% | 5.12 |
+| `DICP` | 49890.00 | +15.79% | **+29.26%** | +29.97% | n/a | n/a |
+| `PARP` | 32205.00 | +8.43% | **+11.59%** | +12.57% | n/a | n/a |
+| `TX28` | 1460.00 | -11.19% | **+38.99%** | +38.91% | n/a | n/a |
+
+#### Recálculo de Backtests con Total Return (honesto, sin sobre-optimizar)
+- **Arbitraje Soberanos `AL30D/GD30D` (`semanal_tactico`, neto `0.5%` i/v):**
+  - Full `2021–2026`: **`+220.86%`** (`Sharpe 0.77`, `MaxDD -48.66%`) vs `GD30D B&H +167.22%` (`Sh 0.68`) y `AL30D B&H +172.68%` (`Sh 0.73`).
+  - OOS `2024–2026`: **`+171.90%`** (`Sharpe 1.43`, `MaxDD -26.29%`) vs `GD30D B&H +147.43%` (`Sh 1.34`) y `AL30D B&H +154.67%` (`Sh 1.34`).
+  - Mensual OOS `2024–2026`: `+152.58%` (`Sharpe 1.33`).
+- **Rotación Pesos `DICP` vs `BADLAR→TAMAR` (`semanal_tactico`, neto `0.5%` i/v):**
+  - Full: Real CER **`+237.37%`** (`Sh 0.59`), USD MEP **`+459.43%`** vs Always-In Tasa `-43.10%` real (`-5.64%` USD) y Always-In `DICP` `+44.47%` real (`+139.57%` USD).
+  - OOS `2023–2026`: Real CER `+43.71%` (`Sh 0.42`) vs Always-In `DICP` `+46.50%` (`Sh 0.43`); en USD MEP `+247.88%` (`Sh 0.91`) vs `DICP` `+254.63%` (`Sh 0.89`).
+- **Overlay `usd_risk_engine.py` sobre `GD30D`:** Full `+194.10%` (`Sh 0.74`, `MaxDD -46.58%`) vs B&H `+167.22%` (`Sh 0.68`, `MaxDD -50.89%`). OOS `+134.91%` (`Sh 1.28`) vs B&H `+147.43%` (`Sh 1.34`).
+- **4 Perfiles Recalibrados v7.0.1 (`2021-10-01 → 2026-12-29`, impacto real vs pre-TR):**
+  | Perfil | Full (TR) | OOS 24–26 (TR) | YTD 2026 pre-TR | **YTD 2026 (TR)** | Vol 2026 | MaxDD 2026 | Sharpe OOS |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | `Pesos Conservador` | +56.60% | +71.23% | +16.43% | **+16.43%** | 9.27% | -7.76% | 1.10 |
+  | `Conservador` | +18.72% | +29.35% | +7.23% | **+7.23%** | 4.17% | -3.51% | 1.11 |
+  | `Moderado` | +78.67% | +50.20% | -9.27% | **-1.32%** | 8.11% | -11.02% | 1.11 |
+  | `Agresivo` | +125.10% | +50.44% | -18.39% | **-11.07%** | 14.55% | -19.35% | 0.78 |
+  | `Equal-Weight ADRs` | +404.37% | +81.27% | -26.54% | -26.54% | 37.72% | -44.81% | 0.65 |
+
+### 16.2. Auditoría y Corrección de `src/models/scenario_lab.py`
+- **Bug de signo en `Reval. TIR` corregido:** cuando el vencimiento es `<= horizonte` (`S16A7`, `TZXM7`), la reinversión al vencimiento ahora se imputa exclusivamente a `carry_cupon_usd`, dejando `reval_tir_usd = 0` (LECAPs) o solo efecto *duration* sobre flujos remanentes `> horizonte` (BONCER). Subas de tasa arrojan estrictamente `Reval. TIR <= 0` (`-0.27 pp`, `-1.09 pp`, `-1.39 pp` en escenarios `3`, `4B`, `5B`).
+- **Anclaje estricto a Spot real de DuckDB:** agregados `get_latest_spot_anchor()` y `build_scenario_params_from_targets()`. Todos los escenarios 2027 parten de `EMBI = 794.0 pb` (`2026-12-28`), `A3500 = 1629.996` (`2026-12-28`), `MEP limpio = 1652.57` (`2026-12-29`) e `ITCRM = 81.79` (`Dic-2015=100`, `2026-12-23`).
+- **Riesgo de cola y notas metodológicas:** agregado parámetro opcional `credit_stress_haircut_pct` (sensibilidad 25% para `EMBI > 1200 pb`: `GD30D` pasa de `+3.30%` a `-15.06%` en `4B` y de `+1.78%` a `-16.20%` en `5B` bajo haircut de crédito), más `methodology_notes` documentando el supuesto de pago pleno y la limitación de betas OLS 5d de ADRs (`ΔEMBI` y `SPY`).
+
+### 16.3. Auditoría de Datos de Mercado e INDEC
+- **INDEC Excel directo (`src/ingestion/sectoral_adapter.py`):** agregados `fetch_indec_isac_excel()` (`sh_isac_2026.xls`, `Cuadro 1` **desestacionalizada**) y `fetch_indec_supermercados_excel()` (`serie_supermercados.xlsx`, `Cuadro 1` **desestacionalizada**) con fallback automático a `apis.datos.gob.ar`. Frescura actual en `sectoral_monthly`: `EMAE=2026-10`, `IPI=2026-10`, **`ISAC=2026-10`**, **`Supermercados=2026-10`**, `SIPA=2026-09`.
+- **`AE38D / GD38D`:** verificado cierre `2026-12-28` líquido y sin anomalía (`AE38D close=71.94`, vol `2.60M`; `GD38D close=77.77`, vol `680k`); flujos *step-up* y 22 amortizaciones desde ene-2027 verificados en `bonds_curves.py`.
+- **`adj_close` y `ATR(14)` de ADRs:** `prepare_adr_features()` escala `high`/`low` por `adj_close/close` antes de `compute_atr(14)` para eliminar saltos por dividendos/splits.
+- **`carry_engine.py`:** exporta explícitamente `subscore_weights = {'tasa_real': 0.20, 'itcrm': 0.25, 'brecha': 0.20, 'rin': 0.20, 'fiscal': 0.15}`, `brecha_ccl_pct = 6.97%`, `regime_no_cepo_flag = False` y `regime_diagnostic_note` emparejado con `usd_risk_engine.py` (`VERDE`, `14.03`).
+
+### 16.4. Gatekeeper Pre-Publicación (`src/ops/report_gatekeeper.py`) y `market_pack_2026_12` v7.1
+- Generados `outputs/report_pack/market_pack_2026_12.json` y `outputs/report_pack/market_pack_2026_12.md` vía `src/ops/build_report_pack.py`.
+- Salida de `report_gatekeeper.py`: **`status = "PASS"`**, `blockers = []`, `warnings = []` (6/6 checks `PASS`: `C1_BOND_TOTAL_RETURN`, `C2_SCENARIO_REVAL_SIGN`, `C3_SPOT_ANCHOR_ALIGNMENT`, `C4_ITCRM_BASE_MATCH`, `C5_PROFILES_INTEGRITY`, `C6_ISAC_IPI_LAG`).
+- `quality_audit.py`: `status=YELLOW critical=0 warnings=1` (única advertencia esperada: 1 outlier FX MEP protegido en `tc_mep_clean`).
+- `data/published/*.parquet`: **`1.309 MB`** (14 tablas, `< 3 MB`).
+
+### 16.5. Salida Real de `.venv/bin/pytest -v` (Checkpoint 7.1)
+```text
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 86 items
+
+tests/test_audit_v71.py::test_synthetic_bond_8pct_amort_constant_parity_total_return_zero PASSED [  1%]
+tests/test_audit_v71.py::test_real_gd30d_2026_total_return_positive_vs_price_drop PASSED [  2%]
+tests/test_audit_v71.py::test_scenario_lab_reval_sign_spot_anchor_and_haircut PASSED [  3%]
+tests/test_audit_v71.py::test_sectoral_isac_and_supermercados_freshness PASSED [  4%]
+tests/test_audit_v71.py::test_carry_engine_exports_weights_and_regime_flags PASSED [  5%]
+tests/test_audit_v71.py::test_report_gatekeeper_pass_and_deliberate_failures PASSED [  6%]
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  8%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  9%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [ 10%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [ 11%]
+tests/test_bonds_curves.py::test_short_cer_curve_consistency_tzxm7_tzx27 PASSED [ 12%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [ 13%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [ 15%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 16%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 17%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 18%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 19%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 20%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 22%]
+tests/test_carry_engine.py::test_fiscal_score_normalized_by_base_monetaria PASSED [ 23%]
+tests/test_carry_engine.py::test_fiscal_ma3_causal_smoothing PASSED      [ 24%]
+tests/test_cloud_snapshots.py::test_published_parquet_artifacts_exist_and_compact PASSED [ 25%]
+tests/test_cloud_snapshots.py::test_duckdb_parquet_roundtrip_hydration_offline PASSED [ 26%]
+tests/test_cloud_snapshots.py::test_streamlit_v5_signals_loader_and_cloud_flag PASSED [ 27%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 29%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 30%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 31%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 32%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 33%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 34%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 36%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 37%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 38%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 39%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 40%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 41%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 43%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 44%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 45%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 46%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 47%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 48%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 50%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 51%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 52%]
+tests/test_labs.py::test_replay_snapshot_strict_zero_lookahead PASSED    [ 53%]
+tests/test_labs.py::test_replay_experiment_accounting_costs_and_chaining PASSED [ 54%]
+tests/test_labs.py::test_scenario_lab_monotonicity_betas_and_waterfall_sum PASSED [ 55%]
+tests/test_labs.py::test_streamlit_tabs_6_and_7_helpers_smoke PASSED     [ 56%]
+tests/test_market_monitor.py::test_build_market_monitor_table_coverage_and_variations PASSED [ 58%]
+tests/test_market_monitor.py::test_get_asset_history_timeframes_ohlc_and_usd_conversion PASSED [ 59%]
+tests/test_market_monitor.py::test_compare_assets_base100_and_correlation PASSED [ 60%]
+tests/test_market_monitor.py::test_streamlit_market_monitor_smoke PASSED [ 61%]
+tests/test_ops_and_app.py::test_quality_audit_generates_json_and_md PASSED [ 62%]
+tests/test_ops_and_app.py::test_anomaly_cleaner_skips_without_alerts_and_diagnoses_with_alerts PASSED [ 63%]
+tests/test_ops_and_app.py::test_update_all_cli_parser PASSED             [ 65%]
+tests/test_ops_and_app.py::test_streamlit_app_smoke_import_and_data_loaders PASSED [ 66%]
+tests/test_portfolio_profiles_and_tracker.py::test_saved_portfolios_is_private_not_in_base_tables PASSED [ 67%]
+tests/test_portfolio_profiles_and_tracker.py::test_profile_bounds_and_sum_one_all_combinations PASSED [ 68%]
+tests/test_portfolio_profiles_and_tracker.py::test_bearish_trend_regime_cuts_adr_exposure_on_2026_09_25 PASSED [ 69%]
+tests/test_portfolio_profiles_and_tracker.py::test_zero_lookahead_trend_and_ex_ante_future_perturbation PASSED [ 70%]
+tests/test_portfolio_profiles_and_tracker.py::test_hysteresis_retains_held_adr_rank_5 PASSED [ 72%]
+tests/test_portfolio_profiles_and_tracker.py::test_tracker_crud_json_backup_and_memory_rebalance PASSED [ 73%]
+tests/test_portfolio_profiles_and_tracker.py::test_backtest_profiles_suite_and_streamlit_tab8_smoke PASSED [ 74%]
+tests/test_sec_fundamentals.py::test_sec_fundamentals_coverage_and_integrity PASSED [ 75%]
+tests/test_sec_fundamentals.py::test_anti_trap_scoring_rules PASSED      [ 76%]
+tests/test_sec_fundamentals.py::test_zero_lookahead_sec_future_perturbation PASSED [ 77%]
+tests/test_sec_fundamentals.py::test_chained_experiment_no_double_fee_on_model_benchmark PASSED [ 79%]
+tests/test_sec_fundamentals.py::test_signals_suite_v62_exposes_ytd_2026_and_nofilter_comparison PASSED [ 80%]
+tests/test_sec_fundamentals.py::test_dashboard_app_imports_and_sec_helper PASSED [ 81%]
+tests/test_sectoral_and_agents.py::test_sectoral_tables_non_empty_and_unique PASSED [ 82%]
+tests/test_sectoral_and_agents.py::test_sectoral_series_coverage_and_lags PASSED [ 83%]
+tests/test_sectoral_and_agents.py::test_cammesa_demand_sanity PASSED     [ 84%]
+tests/test_sectoral_and_agents.py::test_agent_extractions_citations_verified PASSED [ 86%]
+tests/test_sectoral_and_agents.py::test_verify_citations_rejects_hallucinated_quote PASSED [ 87%]
+tests/test_signals_engine.py::test_market_equities_daily_coverage PASSED [ 88%]
+tests/test_signals_engine.py::test_sovereign_arb_no_lookahead_and_costs PASSED [ 89%]
+tests/test_signals_engine.py::test_adr_v60_mean_reversion_sector_cap_and_no_lookahead PASSED [ 90%]
+tests/test_signals_engine.py::test_pesos_homogeneous_benchmarks_and_no_lookahead PASSED [ 91%]
+tests/test_signals_engine.py::test_build_unified_signals_schema_and_validation_badges PASSED [ 93%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 94%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 95%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [ 96%]
+tests/test_usd_risk_engine.py::test_global_factors_present_and_clean PASSED [ 97%]
+tests/test_usd_risk_engine.py::test_usd_risk_score_zero_lookahead_and_bounds PASSED [ 98%]
+tests/test_usd_risk_engine.py::test_usd_risk_monitor_summaries_and_monitor_integration PASSED [100%]
+
+======================== 86 passed in 176.44s (0:02:56) ========================
+```
