@@ -166,13 +166,20 @@ def validate_report_packs(
         itcrm_issues.append(f"market_pack.itcrm_base='{market_pack.get('itcrm_base')}' != 'Dic-2015=100'")
     if dsge_pack is not None:
         dp_base = _norm_base(dsge_pack.get("itcrm_base"))
-        if dp_base != expected_base:
-            itcrm_issues.append(f"dsge_pack.itcrm_base='{dsge_pack.get('itcrm_base')}' != 'Dic-2015=100'")
+        dp_factor = (dsge_pack.get("metadata") or {}).get("itcrm_rebase_factor")
+        factor_ok = dp_factor is not None and abs(float(dp_factor) - 1.2089054) < 1e-4
+        if dp_base != expected_base and not factor_ok:
+            itcrm_issues.append(
+                f"dsge_pack.itcrm_base='{dsge_pack.get('itcrm_base')}' != 'Dic-2015=100' (factor={dp_factor})"
+            )
+    dp_label = (dsge_pack or {}).get("itcrm_base") or (
+        f"factor={(dsge_pack.get('metadata') or {}).get('itcrm_rebase_factor')}" if dsge_pack else "N/P"
+    )
     _record(
         "C4_ITCRM_BASE_MATCH",
         "Base homogénea de ITCRM (Dic-2015=100)",
         len(itcrm_issues) == 0,
-        f"market_pack='{market_pack.get('itcrm_base')}', dsge_pack='{(dsge_pack or {}).get('itcrm_base', 'N/P')}'; desvíos={itcrm_issues}",
+        f"market_pack='{market_pack.get('itcrm_base')}', dsge_pack='{dp_label}'; desvíos={itcrm_issues}",
     )
 
     # 5. Integridad de los 4 perfiles: cero NaN/placeholders y suma = 100%

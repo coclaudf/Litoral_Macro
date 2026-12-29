@@ -1,6 +1,6 @@
 # Litoral Macro — Paquete Financiero 2026-12 (v7.5)
 
-- **Generado (UTC):** `2026-12-29T23:32:10+00:00`
+- **Generado (UTC):** `2026-12-29T23:49:57+00:00`
 - **Spot DuckDB:** `EMBI = 794.0 pb` (`2026-12-28`) | `A3500 = 1629.996` (`2026-12-28`) | `MEP limpio = 1652.57` (`2026-12-29`) | `ITCRM = 81.79` (`Dic-2015=100`, `2026-12-23`)
 - **Gatekeeper pre-publicación:** **`PASS`** (bloqueos: `0`, advertencias: `0`)
 
@@ -69,46 +69,46 @@
 | **Moderado** | CASH_USD 40%, CARRY_ARS 30%, GD30D 15%, YPF 3.75%, CRESY 3.75%, SUPV 3.75%, VIST 3.75% | +73.42% | +43.90% | **-0.59%** | 7.92% | -10.52% | 1.09 |
 | **Agresivo** | CASH_USD 23.75%, CARRY_ARS 20%, GD30D 18.75%, YPF 9.38%, CRESY 9.38%, SUPV 9.38%, VIST 9.38% | +105.99% | +42.77% | **-10.03%** | 14.27% | -18.72% | 0.78 |
 
-## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB)
+## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB · DSGE `v2.1` (`2026-12-28`, nowcast dic-26 `1.86% m/m`, acum. 2026 `30.65%`, `2026Q4` prom: TCN `1572.1`, ITCRM `81.89`, EMBI `823.28 pb`))
 
-| Escenario | Horizonte | EMBI ini → fin | ΔEMBI (pb) | ΔFX (%) | Inf. m/m (%) | ΔTasa ARS (pb) | Shock SPY (%) | Haircut Créd. |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1. Base / Consenso REM | 12m | 794 → 650 | -144 | +20.0% | 1.76% | -300 | +5.0% | 0% |
-| 2. Compresión Riesgo País | 12m | 794 → 450 | -344 | +10.0% | 1.20% | -800 | +8.0% | 0% |
-| 3. Desaceleración / Tasa Alta | 12m | 794 → 950 | +156 | +28.0% | 2.40% | +600 | +0.0% | 0% |
-| 4B. Estrés Cambiario | 12m | 794 → 1450 | +656 | +60.0% | 4.00% | +1500 | +0.0% | 0% |
-| 5B. Risk-Off Global + Estrés Local | 12m | 794 → 1650 | +856 | +65.0% | 3.80% | +1680 | -18.0% | 0% |
+| Escenario | Horizonte | EMBI ini → fin | ΔEMBI (pb) | ΔFX A3500 (%) | Brecha fin | Inf. m/m (%) | ΔTasa ARS (pb) | Shock SPY (%) | Haircut Créd. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Baseline Incondicional | 12m | 794 → 567 | -227 | +28.8% | 9.39% | 1.99% | +414 | +0.0% | 0% |
+| Escenario 2 — Base Consenso 2027 | 12m | 794 → 521 | -273 | +19.4% | 7.17% | 1.48% | +204 | +0.0% | 0% |
+| Escenario 1 — Optimista (Gobierno Ajustado) | 12m | 794 → 341 | -453 | +9.8% | 1.94% | 1.13% | -464 | +0.0% | 0% |
+| Escenario 4B — Pesimista con Anclas | 12m | 794 → 1348 | +554 | +42.4% | 19.90% | 1.87% | +1798 | +0.0% | 0% |
+| Escenario 5B — Pesimista Desanclado Endógeno | 12m | 794 → 1349 | +555 | +80.2% | 20.20% | 3.32% | +1824 | +0.0% | 0% |
 
 ### Impacto Proyectado en USD (%) sobre los 4 Perfiles y Activos Testigo
 
 | Escenario | Táctico/Carry ARS | Conservador | Moderado (pleno / -25%) | Agresivo (pleno / -25%) | GD30D (pleno / -25%) | Reval. TIR (Mod.) |
 |---|---:|---:|---:|---:|---:|---:|
-| 1. Base / Consenso REM | +6.19% | +2.78% | +4.53% | +6.05% | +9.99% | +0.20 pp |
-| 2. Compresión Riesgo País | +12.59% | +5.66% | +7.87% | +10.53% | +11.87% | +0.48 pp |
-| 3. Desaceleración / Tasa Alta | +4.50% | +2.03% | +1.86% | +0.79% | +7.33% | -0.20 pp |
-| 4B. Estrés Cambiario | -12.51% | -5.63% | -5.76% / -8.51% | -8.13% / -11.57% | +3.25% / -15.11% | -0.82 pp |
-| 5B. Risk-Off Global + Estrés Local | -14.42% | -6.49% | -9.58% / -12.28% | -16.36% / -19.73% | +1.73% / -16.24% | -1.04 pp |
+| Baseline Incondicional | +2.88% | +1.30% | +3.34% | +4.75% | +10.76% | +0.31 pp |
+| Escenario 2 — Base Consenso 2027 | +9.67% | +4.35% | +5.62% | +6.63% | +11.20% | +0.38 pp |
+| Escenario 1 — Optimista (Gobierno Ajustado) | +14.93% | +6.72% | +8.14% | +9.72% | +12.93% | +0.64 pp |
+| Escenario 4B — Pesimista con Anclas | -0.26% | -0.12% | -1.58% / -4.36% | -4.56% / -8.04% | +4.05% / -14.51% | -0.70 pp |
+| Escenario 5B — Pesimista Desanclado Endógeno | -21.08% | -9.49% | -7.83% / -10.61% | -8.73% / -12.21% | +4.04% / -14.51% | -0.70 pp |
 
-### Sensibilidad 12M de los 8 Soberanos USD por Escenario (pago pleno / quita 25% en 4B y 5B)
+### Sensibilidad 12M de los 8 Soberanos USD por Escenario (pago pleno / quita 25% si EMBI > 1200 pb)
 
-| Bono | TIR | ModDur | Base | Compresión | Tasa Alta | 4B (pleno / -25%) | 5B (pleno / -25%) |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| AL30D | 12.68% | 1.51 | +11.49% | +13.34% | +8.86% | +4.82% / -13.70% | +3.32% / -14.83% |
-| GD30D | 10.77% | 1.55 | +9.99% | +11.87% | +7.33% | +3.25% / -15.11% | +1.73% / -16.24% |
-| AL35D | 12.80% | 4.70 | +19.09% | +28.91% | +6.20% | -11.26% / -31.94% | -17.09% / -36.32% |
-| GD35D | 11.85% | 4.76 | +18.18% | +28.07% | +5.22% | -12.31% / -32.80% | -18.16% / -37.19% |
-| AE38D | 13.53% | 3.77 | +17.85% | +25.52% | +7.94% | -5.25% / -25.60% | -9.61% / -28.87% |
-| GD38D | 11.36% | 3.98 | +16.04% | +24.10% | +5.67% | -8.03% / -27.95% | -12.52% / -31.32% |
-| AL41D | 12.44% | 4.96 | +19.29% | +30.32% | +5.58% | -11.64% / -32.38% | -17.08% / -36.46% |
-| GD41D | 11.48% | 5.10 | +18.50% | +29.83% | +4.47% | -13.08% / -33.52% | -18.59% / -37.65% |
+| Bono | TIR | ModDur | Baseline Incondicional | Escenario 2 | Escenario 1 | Escenario 4B | Escenario 5B |
+|---|---:|---:|---: | ---: | ---: | ---: | ---:|
+| AL30D | 12.68% | 1.51 | +12.25% | +12.68% | +14.39% | +5.61% / -13.11% | +5.60% / -13.12% |
+| GD30D | 10.77% | 1.55 | +10.76% | +11.20% | +12.93% | +4.05% / -14.51% | +4.04% / -14.51% |
+| AL35D | 12.80% | 4.70 | +23.04% | +25.30% | +34.74% | -8.05% / -29.54% | -8.08% / -29.56% |
+| GD35D | 11.85% | 4.76 | +22.15% | +24.44% | +33.94% | -9.09% / -30.39% | -9.13% / -30.41% |
+| AE38D | 13.53% | 3.77 | +20.92% | +22.69% | +30.11% | -2.85% / -23.80% | -2.87% / -23.82% |
+| GD38D | 11.36% | 3.98 | +19.27% | +21.12% | +28.94% | -5.54% / -26.08% | -5.56% / -26.10% |
+| AL41D | 12.44% | 4.96 | +23.66% | +26.20% | +37.10% | -8.59% / -30.09% | -8.62% / -30.11% |
+| GD41D | 11.48% | 5.10 | +22.99% | +25.60% | +36.82% | -9.97% / -31.19% | -10.01% / -31.22% |
 
 ### Metodología y Reglas de Plantilla (v7.3–v7.5 / C8)
 
-- **Reconciliación BADLAR:** spot DuckDB **`22.625%`** (`2026-12-24`) vs base DSGE v2.1 **`23.17%`** (brecha fija `+54.5 pb`). Se adopta como ancla canónica única el spot real observado en DuckDB (BADLAR=22.625% al 2026-12-24, EMBI=794.0 pb, MEP=1652.57); la brecha fija de +54.5 pb respecto de la base implícita DSGE v2.1 (23.17%) se reconcilia sin alterar los ΔTasa.
+- **Reconciliación BADLAR:** spot DuckDB **`22.625%`** (`2026-12-24`) vs base DSGE v2.1 **`23.17%`** (brecha fija `+54.5 pb`). Se adopta como ancla canónica única el spot real observado en DuckDB (BADLAR=22.625% al 2026-12-24, EMBI=794.0 pb, A3500=1629.996, MEP=1652.57); la brecha fija de +54.5 pb respecto de la base implícita DSGE v2.1 (23.17%) se reconcilia sin alterar los niveles finales.
 - **Rotación dinámica:** Los 4 perfiles (`Pesos Conservador`, `Conservador`, `Moderado`, `Agresivo`) aplican rotación causal mensual (`v7.0.1` + semáforos `v7.2`/`v7.3`): cuando `Riesgo USD = AMARILLO`, los bloques de riesgo USD se escalan al 75% y el remanente pasa a `CASH_USD`.
 - **ADRs SEC 20-F:** Selección `v6.2` de ADRs por reversión relativa 63d (rezagados #1–#4) con histéresis Top-7, tope sectorial máx. 2 y exclusión causal de `TRAMPA_VALOR` según filings SEC `20-F` (`filed_date <= fecha`).
 - **RIN BCRA:** Las reservas se distinguen explícitamente entre `reservas_brutas_usd` (stock contable BCRA) y `rin_neta_tesoro_musd` (RIN netas descontando encajes, swap y pasivos de corto plazo, con rezago `max(corte+10d, primer día del mes siguiente)`).
-- **Techo técnico EMBI (`4B`/`5B`):** En los escenarios de cola `4B` (`1.450 pb`) y `5B` (`1.650 pb`), `EMBI > 1.200 pb` aplica sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración (`credit_stress_haircut_pct=25%`) sobre todos los perfiles.
+- **Techo técnico EMBI (`4B`/`5B`):** En los escenarios de cola `4B` (`1348 pb`) y `5B` (`1349 pb`), `EMBI > 1.200 pb` aplica sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración (`credit_stress_haircut_pct=25%`) sobre todos los perfiles.
 - **Margen gráfico obligatorio:** `+0.15 pp`
 
 ## 6. Frescura Sectorial INDEC

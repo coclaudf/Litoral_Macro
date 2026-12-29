@@ -1340,6 +1340,7 @@ def build_sovereign_curve_sensitivity(
     scen_defs: List[Tuple[str, str, float, float, float, float, float, float]],
     curves: Optional[Dict[str, object]] = None,
     betas_df: Optional[pd.DataFrame] = None,
+    fx_ref: str = "mep",
 ) -> List[Dict[str, object]]:
     """Evalúa los 8 soberanos USD bajo los 5 escenarios DSGE v2.1 (doble corrida 0%/25% en >1200 pb)."""
     from src.models.scenario_lab import build_scenario_params_from_targets, run_what_if_scenario
@@ -1361,7 +1362,7 @@ def build_sovereign_curve_sensitivity(
             delta_tasa_ars_bps=dt_ars,
             delta_tir_real_bps=dt_real,
             shock_spy_pct=s_spy,
-            fx_ref="mep",
+            fx_ref=fx_ref,
             credit_stress_haircut_pct=0.0,
         )
         built_params.append((sid, label, t_embi, p))

@@ -217,18 +217,27 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
             f"**{p['ytd_2026_ret_pct']:+.2f}%** | {p['ytd_2026_vol_pct']:.2f}% | {p['ytd_2026_max_dd_pct']:.2f}% | {p['oos_sharpe']:.2f} |"
         )
 
+    dsge_sync = pack.get("dsge_pack_sync") or {}
+    dsge_hdr = (
+        f" · DSGE `{dsge_sync.get('version')}` (`{dsge_sync.get('generated_at')}`, "
+        f"nowcast dic-26 `{dsge_sync.get('nowcast_2026_12_blend_pct')}% m/m`, acum. 2026 `{dsge_sync.get('ipc_acum_2026_pct')}%`, "
+        f"`2026Q4` prom: TCN `{dsge_sync.get('tcn_2026q4_prom')}`, ITCRM `{dsge_sync.get('itcrm_2026q4_prom')}`, EMBI `{dsge_sync.get('embi_2026q4_prom')} pb`)"
+        if dsge_sync
+        else ""
+    )
     lines += [
         "",
-        "## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB)",
+        f"## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB{dsge_hdr})",
         "",
-        "| Escenario | Horizonte | EMBI ini → fin | ΔEMBI (pb) | ΔFX (%) | Inf. m/m (%) | ΔTasa ARS (pb) | Shock SPY (%) | Haircut Créd. |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Escenario | Horizonte | EMBI ini → fin | ΔEMBI (pb) | ΔFX A3500 (%) | Brecha fin | Inf. m/m (%) | ΔTasa ARS (pb) | Shock SPY (%) | Haircut Créd. |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for sc in pack["scenarios_2027"]:
         p = sc["params"]
+        br_txt = f"{sc['brecha_cierre_pct']:.2f}%" if sc.get("brecha_cierre_pct") is not None else "n/a"
         lines.append(
             f"| {sc['label']} | {p['horizonte_meses']}m | {sc['spot_anchor']['spot_embi_pbs']:.0f} → {p['target_embi_pbs']:.0f} | "
-            f"{p['delta_tir_usd_bps']:+.0f} | {p['delta_fx_pct']:+.1f}% | {p['inflacion_mensual_pct']:.2f}% | "
+            f"{p['delta_tir_usd_bps']:+.0f} | {p['delta_fx_pct']:+.1f}% | {br_txt} | {p['inflacion_mensual_pct']:.2f}% | "
             f"{p['delta_tasa_ars_bps']:+.0f} | {p['shock_spy_pct']:+.1f}% | {p['credit_stress_haircut_pct']:.0f}% |"
         )
 
@@ -253,22 +262,29 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
             f"{mod_txt} | {agr_txt} | {gd_txt} | {reval_mod:+.2f} pp |"
         )
 
-    # Sensibilidad de los 8 Soberanos USD a 12m
+    # Sensibilidad de los 8 Soberanos USD a 12m (columnas dinámicas según escenarios cargados)
+    sc_cols = [(sc["id"], sc["label"].split("—")[0].strip()) for sc in pack["scenarios_2027"]]
+    hdr_sc = " | ".join(lbl for _, lbl in sc_cols)
+    sep_sc = " | ".join("---:" for _ in sc_cols)
     lines += [
         "",
-        "### Sensibilidad 12M de los 8 Soberanos USD por Escenario (pago pleno / quita 25% en 4B y 5B)",
+        "### Sensibilidad 12M de los 8 Soberanos USD por Escenario (pago pleno / quita 25% si EMBI > 1200 pb)",
         "",
-        "| Bono | TIR | ModDur | Base | Compresión | Tasa Alta | 4B (pleno / -25%) | 5B (pleno / -25%) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        f"| Bono | TIR | ModDur | {hdr_sc} |",
+        f"|---|---:|---:|{sep_sc}|",
     ]
     for sb in pack.get("sovereign_curve_sensitivity_2027", []):
         rs = sb["returns_12m_usd_pct"]
         rh = sb["returns_12m_haircut_25_usd_pct"]
+        cells = []
+        for sid, _ in sc_cols:
+            val = rs.get(sid, 0.0)
+            if sid in rh:
+                cells.append(f"{val:+.2f}% / {rh[sid]:+.2f}%")
+            else:
+                cells.append(f"{val:+.2f}%")
         lines.append(
-            f"| {sb['symbol']} | {sb['tir_pct']:.2f}% | {sb['mod_duration']:.2f} | "
-            f"{rs['1_base_rem']:+.2f}% | {rs['2_compresion']:+.2f}% | {rs['3_tasa_alta']:+.2f}% | "
-            f"{rs['4B_estres_cambiario']:+.2f}% / {rh.get('4B_estres_cambiario', 0.0):+.2f}% | "
-            f"{rs['5B_risk_off_global']:+.2f}% / {rh.get('5B_risk_off_global', 0.0):+.2f}% |"
+            f"| {sb['symbol']} | {sb['tir_pct']:.2f}% | {sb['mod_duration']:.2f} | {' | '.join(cells)} |"
         )
 
     sm = pack["scenarios_methodology"]
@@ -557,13 +573,22 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             p["perfil"]: dict(p["asignacion_vigente"]) for p in profiles_list
         }
 
-        # Reconciliación explícita BADLAR spot DuckDB vs base implícita DSGE v2.1 (~55 pb)
+        # Cargar DSGE v2.1 si existe en outputs/report_pack/dsge_pack_2026_12.json
+        dsge_path = OUT_DIR / f"dsge_pack_{period.replace('-', '_')}.json"
+        dsge_data: Optional[Dict[str, Any]] = (
+            json.loads(dsge_path.read_text(encoding="utf-8")) if dsge_path.exists() else None
+        )
+
+        # Reconciliación explícita BADLAR spot DuckDB vs base implícita DSGE v2.1
         badlar_row = con.execute(
             "SELECT fecha, tasa_badlar_tna FROM bcra_daily WHERE tasa_badlar_tna IS NOT NULL ORDER BY fecha DESC LIMIT 1"
         ).fetchone()
         badlar_spot_date = str(pd.to_datetime(badlar_row[0]).date()) if badlar_row else None
         badlar_spot_pct = round(float(badlar_row[1]), 3) if badlar_row else 22.625
-        badlar_dsge_base_pct = 23.17
+        dsge_meta = (dsge_data or {}).get("metadata", {})
+        badlar_dsge_base_pct = float(
+            (dsge_meta.get("spot_reference_2026_12_28") or {}).get("tasa_badlar_tna", 23.17)
+        )
         badlar_basis_bps = round((badlar_dsge_base_pct - badlar_spot_pct) * 100.0, 1)
 
         scenarios_methodology = {
@@ -574,10 +599,68 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "anchor_rule": (
                 f"Se adopta como ancla canónica única el spot real observado en DuckDB "
                 f"(BADLAR={badlar_spot_pct:.3f}% al {badlar_spot_date}, EMBI={spot['spot_embi_pbs']} pb, "
-                f"MEP={spot['spot_mep_clean']}); la brecha fija de {badlar_basis_bps:+.1f} pb respecto de la "
-                f"base implícita DSGE v2.1 ({badlar_dsge_base_pct:.2f}%) se reconcilia sin alterar los ΔTasa."
+                f"A3500={spot['spot_a3500']}, MEP={spot['spot_mep_clean']}); la brecha fija de {badlar_basis_bps:+.1f} pb "
+                f"respecto de la base implícita DSGE v2.1 ({badlar_dsge_base_pct:.2f}%) se reconcilia sin alterar los niveles finales."
             ),
         }
+
+        # Construir los 5 escenarios desde DSGE v2.1 (`scenarios_assumptions_vs_28dic` + `fx_ref='a3500'`)
+        dsge_brecha_map: Dict[str, Optional[float]] = {}
+        dsge_sync: Optional[Dict[str, Any]] = None
+        scen_fx_ref = "mep"
+        if dsge_data and dsge_data.get("scenarios_assumptions_vs_28dic"):
+            scen_fx_ref = "a3500"
+            id_map = {
+                "Baseline Incondicional": "baseline_incondicional",
+                "Escenario 2 — Base Consenso 2027": "esc2_base_consenso",
+                "Escenario 1 — Optimista (Gobierno Ajustado)": "esc1_optimista",
+                "Escenario 4B — Pesimista con Anclas": "esc4b_pesimista_anclas",
+                "Escenario 5B — Pesimista Desanclado Endógeno": "esc5b_pesimista_desanclado",
+            }
+            scen_defs = []
+            for row in dsge_data["scenarios_assumptions_vs_28dic"]:
+                lbl = str(row["escenario"])
+                sid = id_map.get(lbl, lbl.lower().replace(" ", "_")[:28])
+                t_embi = float(row["embi_cierre_pb"])
+                t_fx = float(row["tcn_dic_2027_est"])
+                ipc_acum = float(row["ipc_2027_acum_pct"])
+                inf_m = round(((1.0 + ipc_acum / 100.0) ** (1.0 / 12.0) - 1.0) * 100.0, 2)
+                tasa_fin = float(row["tasa_badlar_cierre"])
+                dt_ars = round((tasa_fin - badlar_spot_pct) * 100.0, 0)
+                dt_real = round(0.35 * dt_ars, 0)
+                s_spy = 0.0
+                scen_defs.append((sid, lbl, t_embi, t_fx, inf_m, dt_ars, dt_real, s_spy))
+                dsge_brecha_map[sid] = float(row["brecha_cierre_pct"])
+            q4 = dsge_meta.get("q4_2026_partial_actual") or {}
+            nc = dsge_data.get("monthly_nowcast") or {}
+            dsge_sync = {
+                "source_file": dsge_path.name,
+                "version": dsge_meta.get("version"),
+                "generated_at": dsge_meta.get("generated_at"),
+                "cutoff_quarter": dsge_meta.get("cutoff_quarter"),
+                "itcrm_rebase_factor": dsge_meta.get("itcrm_rebase_factor"),
+                "nowcast_2026_12_blend_pct": round(float((nc.get("latest") or {}).get("blend_rem_ridge", 0.0)), 2),
+                "ipc_acum_2026_pct": nc.get("ipc_acum_2026_dic_blend_rem_ridge"),
+                "tcn_2026q4_prom": q4.get("tc_oficial_prom"),
+                "itcrm_2026q4_prom": q4.get("itcrm_2015_prom"),
+                "embi_2026q4_prom": q4.get("embi_prom"),
+                "badlar_2026q4_prom": q4.get("tasa_badlar_tna_prom"),
+                "brecha_2026q4_prom": q4.get("brecha_ccl_pct_prom"),
+                "fx_ref_used": scen_fx_ref,
+                "shock_spy_note": "Los 5 escenarios DSGE v2.1 no especifican shock accionario global externo (shock_spy_pct = 0.0%).",
+            }
+            embi_4b = int(round(next((s[2] for s in scen_defs if s[0] == "esc4b_pesimista_anclas"), 1348.0)))
+            embi_5b = int(round(next((s[2] for s in scen_defs if s[0] == "esc5b_pesimista_desanclado"), 1349.0)))
+        else:
+            spot_fx = float(spot["spot_mep_clean"] or 1.0)
+            scen_defs = [
+                ("1_base_rem", "1. Base / Consenso REM", 650.0, spot_fx * 1.20, rem_m, -300.0, -100.0, 5.0),
+                ("2_compresion", "2. Compresión Riesgo País", 450.0, spot_fx * 1.10, 1.2, -800.0, -250.0, 8.0),
+                ("3_tasa_alta", "3. Desaceleración / Tasa Alta", 950.0, spot_fx * 1.28, 2.4, 600.0, 200.0, 0.0),
+                ("4B_estres_cambiario", "4B. Estrés Cambiario", 1450.0, spot_fx * 1.60, 4.0, 1500.0, 400.0, 0.0),
+                ("5B_risk_off_global", "5B. Risk-Off Global + Estrés Local", 1650.0, spot_fx * 1.65, 3.8, 1680.0, 450.0, -18.0),
+            ]
+            embi_4b, embi_5b = 1450, 1650
 
         template_rules_v72 = {
             "profile_dynamic_rotation_note": (
@@ -595,7 +678,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 "`max(corte+10d, primer día del mes siguiente)`)."
             ),
             "embi_tail_cap_note": (
-                "En los escenarios de cola `4B` (`1.450 pb`) y `5B` (`1.650 pb`), `EMBI > 1.200 pb` aplica "
+                f"En los escenarios de cola `4B` (`{embi_4b} pb`) y `5B` (`{embi_5b} pb`), `EMBI > 1.200 pb` aplica "
                 "sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración "
                 "(`credit_stress_haircut_pct=25%`) sobre todos los perfiles."
             ),
@@ -603,15 +686,6 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "chart_margin_rule_pp": 0.15,
         }
 
-        # 5 escenarios 2027 anclados al spot real de DuckDB
-        spot_fx = float(spot["spot_mep_clean"] or 1.0)
-        scen_defs = [
-            ("1_base_rem", "1. Base / Consenso REM", 650.0, spot_fx * 1.20, rem_m, -300.0, -100.0, 5.0),
-            ("2_compresion", "2. Compresión Riesgo País", 450.0, spot_fx * 1.10, 1.2, -800.0, -250.0, 8.0),
-            ("3_tasa_alta", "3. Desaceleración / Tasa Alta", 950.0, spot_fx * 1.28, 2.4, 600.0, 200.0, 0.0),
-            ("4B_estres_cambiario", "4B. Estrés Cambiario", 1450.0, spot_fx * 1.60, 4.0, 1500.0, 400.0, 0.0),
-            ("5B_risk_off_global", "5B. Risk-Off Global + Estrés Local", 1650.0, spot_fx * 1.65, 3.8, 1680.0, 450.0, -18.0),
-        ]
         scenarios_out: List[Dict[str, Any]] = []
         for sid, label, t_embi, t_fx, inf_m, dt_ars, dt_real, s_spy in scen_defs:
             params = build_scenario_params_from_targets(
@@ -623,7 +697,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 delta_tasa_ars_bps=dt_ars,
                 delta_tir_real_bps=dt_real,
                 shock_spy_pct=s_spy,
-                fx_ref="mep",
+                fx_ref=scen_fx_ref,
                 credit_stress_haircut_pct=0.0,
             )
             prof_rets: Dict[str, float] = {}
@@ -659,6 +733,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 {
                     "id": sid,
                     "label": label,
+                    "brecha_cierre_pct": dsge_brecha_map.get(sid),
                     "params": params,
                     "spot_anchor": sc_mod_ref["summary"]["spot_anchor"],
                     "waterfall": sc_mod_ref["waterfall"],
@@ -797,7 +872,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
         }
 
         # CP 7.5: Sensibilidad 8 Soberanos USD, spreads AL-GD, REM mensual, Fiscal post-intereses y Deuda 2027
-        sov_sens = build_sovereign_curve_sensitivity(con, scen_defs, curves=curves, betas_df=betas_df)
+        sov_sens = build_sovereign_curve_sensitivity(con, scen_defs, curves=curves, betas_df=betas_df, fx_ref=scen_fx_ref)
         leg_ctx = compute_legislation_spreads_context(con, lookback_days=160)
         rem_curve = get_rem_monthly_curve(con)
 
@@ -836,6 +911,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "period": period,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "itcrm_base": "Dic-2015=100",
+            "dsge_pack_sync": dsge_sync,
             "spot_anchor": spot,
             "semaphores": {
                 "carry_ars": carry_sig,
@@ -876,7 +952,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "disclaimer": "Informe técnico determinístico (0 tokens) con fines informativos; no constituye recomendación de inversión.",
         }
 
-        gk = validate_report_packs(con, pack)
+        gk = validate_report_packs(con, pack, dsge_pack=dsge_data)
         pack["gatekeeper"] = gk
 
         if write_files:

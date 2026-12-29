@@ -220,3 +220,20 @@ def test_market_pack_v75_gatekeeper_and_hygiene() -> None:
     top_clases = {r["clase"] for r in pack["rankings"]["top_total_return_ytd_pct"]}
     assert "Soberano USD" in top_clases
     assert "ADR USD" in top_clases
+
+    # Sincronización exacta contra DSGE v2.1 (ancla A3500, 5 escenarios)
+    dsge_sync = pack["dsge_pack_sync"]
+    assert dsge_sync["version"] == "v2.1"
+    assert dsge_sync["fx_ref_used"] == "a3500"
+    scens = {s["id"]: s for s in pack["scenarios_2027"]}
+    assert set(scens.keys()) == {
+        "baseline_incondicional",
+        "esc2_base_consenso",
+        "esc1_optimista",
+        "esc4b_pesimista_anclas",
+        "esc5b_pesimista_desanclado",
+    }
+    assert scens["esc2_base_consenso"]["params"]["target_embi_pbs"] == pytest.approx(521.0)
+    assert scens["esc4b_pesimista_anclas"]["params"]["target_embi_pbs"] == pytest.approx(1348.0)
+    assert scens["esc5b_pesimista_desanclado"]["params"]["target_embi_pbs"] == pytest.approx(1349.0)
+
