@@ -238,7 +238,7 @@ def get_as_of_snapshot(con: duckdb.DuckDBPyConnection, as_of_date: date) -> Dict
                 "frente": f"ADR ({r['sector']})",
                 "activo": r["symbol"],
                 "accion": r["accion"],
-                "detalle": f"Rk#{int(r['rank_global'])} | Px={r['close_usd']:.2f} | mom={r['mom_dual']} | stop={r['trailing_stop_usd']}",
+                "detalle": r["explicacion_tecnica"],
             }
         )
 

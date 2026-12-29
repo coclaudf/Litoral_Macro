@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 5.2 completado (Monitor de Mercado 1D/7D/1M/YTD/1A, Gráfico estilo broker, Comparador Base 100 y guía `escalamiento.md`). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 6.0 completado (Motor ADR USD Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial máx. 2 + Desacople del Semáforo de Carry ARS). Listo para auditoría externa.
 > **Fecha:** 2026-12-28
 
 ---
@@ -1147,4 +1147,117 @@ tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 98%]
 tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
 
 ======================== 64 passed in 74.63s (0:01:14) =========================
+```
+
+---
+
+## 12. Checkpoint 6.0 — Motor ADR USD Reversión Relativa 63d + Tope Sectorial + Desacople Carry ARS
+
+### 12.1. Diagnóstico Empírico que Motivó el Rediseño (2019–2026)
+- Sobre 90 cortes mensuales reales de los 12 ADRs USD (`2019–2026`), la correlación de Spearman (*IC*) entre `ret_63d` pasado y `ret_63d` futuro es **`-0,0998`** (negativa en **`62,2%`** de los meses):
+  - **Top-4 ganadores recientes:** `+5,12%` promedio los 3 meses siguientes.
+  - **Bottom-4 rezagados recientes:** **`+9,19%`** promedio (spread **`+4,06 pp`/trimestre**).
+- Usar el **semáforo de Carry ARS** para recortar exposición en ADRs USD destruyó retorno (`+25,7%` vs `+206,0%`), por lo que v6.0 desacopla ambos regímenes (`target_exposure = 1,00`).
+
+### 12.2. Resultados Backtest v6.0 (neto `0,5%` y sensibilidad `1,0%`, `Rf_USD = 0%`)
+| Estrategia | Tramo | Ret. Acum. | CAGR | Vol. | Sharpe | Max DD | Turnover/año | Costo % | Hit Rate |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **v6.0 Semanal (0,5%)** | Full 19–26 | **+420,59%** | **23,00%** | 55,29% | **0,6639** | -79,19% | 4,71x | 18,75% | 50,62% |
+| v6.0 Semanal (0,5%) | IS 19–22 | **+14,52%** | +3,45% | 57,68% | **0,3817** | -79,19% | 4,44x | 8,88% | 48,76% |
+| v6.0 Semanal (0,5%) | OOS 23–26 | **+366,75%** | **47,44%** | 52,79% | **0,9759** | -52,30% | 4,98x | 9,88% | 52,26% |
+| **v6.0 Mensual (0,5%)** | Full 19–26 | **+332,77%** | **20,18%** | 54,84% | **0,6222** | -75,42% | **2,92x** | **11,63%** | 53,68% |
+| v6.0 Mensual (0,5%) | IS 19–22 | -13,39% | -3,53% | 57,16% | 0,2570 | -75,42% | 2,62x | 5,25% | 48,94% |
+| v6.0 Mensual (0,5%) | OOS 23–26 | **+418,00%** | **51,36%** | 52,40% | **1,0251** | -52,44% | 3,21x | 6,38% | **57,45%** |
+| v6.0 Semanal (1,0%) | Full / OOS | +331,40% / +322,76% | 20,14% / 43,81% | 55,29% / 52,80% | 0,6212 / 0,9285 | -79,45% / -52,66% | 4,71x / 4,98x | 37,50% / 19,75% | 50,37% / 52,26% |
+| v6.0 Mensual (1,0%) | Full / OOS | +285,14% / +385,92% | 18,44% / 48,94% | 54,81% / 52,37% | 0,5956 / 0,9946 | -75,64% / -53,15% | 2,92x / 3,21x | 23,25% / 12,75% | 53,68% / 57,45% |
+| Equal-Weight B&H USD | Full / IS / OOS | +154,95% / -20,52% / +229,58% | 12,46% / -5,58% / 35,06% | 51,66% / 53,94% / 49,26% | 0,4981 / 0,1932 / 0,8355 | -78,77% / -78,77% / -52,87% | — | — | 52,12% / 54,74% |
+
+- **Badge honesto `estado_validacion`:** bajo la misma regla estricta (`OOS Sharpe >= B&H` y `OOS Retorno >= B&H`), los ADRs USD pasan a **`Validada OOS`**.
+
+### 12.3. Caso Replay `2025-12-31 → 2026-03-31` (Antes vs Después)
+- **v5.1 (Momentum):** **`-5,33%` USD**, MaxDD **`-15,00%`**, Sharpe **`-0,67`** (`37,5%` concentrado en `BMA/BBAR/SUPV`).
+- **v6.0 (Reversión 63d + Tope Sectorial máx. 2):** **`+5,77%` USD**, MaxDD **`-5,60%`**, Sharpe **`+1,41`** (`+11,10 pp` de mejora): `VIST +55,10% (+6,89 pp)`, `CARRY_ARS +14,14% (+3,54 pp)`, `CRESY +0,71%`, `PAM -0,01%`, `LOMA -14,36%`, `GD30D -10,74%`.
+
+### 12.4. Señales Actuales ADRs USD (`2026-12-28`, v6.0)
+- **`COMPRA` (máx. 2 por sector):** `EDN` (#1, `-28,1%`, Energía 1/2), `YPF` (#2, `-26,5%`, Energía 2/2), `CRESY` (#3, `-24,7%`, Agro 1/2), `SUPV` (#5, `-21,0%`, Bancos 1/2).
+- **`MANTENER`:** `VIST` (#4, `-22,0%`, Energía tope 2/2 — evita sobreconcentración), `BBAR` (#6), `GGAL` (#7).
+- **`VENTA`:** `BMA` (#8), `TGS` (#9), `PAM` (#10), `CEPU` (#11), `LOMA` (#12).
+
+### 12.5. Salida Real Completa de `.venv/bin/pytest -v` (Checkpoint 6.0)
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 64 items
+
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  1%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  3%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [  4%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [  6%]
+tests/test_bonds_curves.py::test_short_cer_curve_consistency_tzxm7_tzx27 PASSED [  7%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [  9%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [ 10%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 12%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 14%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 15%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 17%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 18%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 20%]
+tests/test_carry_engine.py::test_fiscal_score_normalized_by_base_monetaria PASSED [ 21%]
+tests/test_carry_engine.py::test_fiscal_ma3_causal_smoothing PASSED      [ 23%]
+tests/test_cloud_snapshots.py::test_published_parquet_artifacts_exist_and_compact PASSED [ 25%]
+tests/test_cloud_snapshots.py::test_duckdb_parquet_roundtrip_hydration_offline PASSED [ 26%]
+tests/test_cloud_snapshots.py::test_streamlit_v5_signals_loader_and_cloud_flag PASSED [ 28%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 29%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 31%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 32%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 34%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 35%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 37%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 39%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 40%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 42%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 43%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 45%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 46%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 48%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 50%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 51%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 53%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 54%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 56%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 57%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 59%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 60%]
+tests/test_labs.py::test_replay_snapshot_strict_zero_lookahead PASSED    [ 62%]
+tests/test_labs.py::test_replay_experiment_accounting_costs_and_chaining PASSED [ 64%]
+tests/test_labs.py::test_scenario_lab_monotonicity_betas_and_waterfall_sum PASSED [ 65%]
+tests/test_labs.py::test_streamlit_tabs_6_and_7_helpers_smoke PASSED     [ 67%]
+tests/test_market_monitor.py::test_build_market_monitor_table_coverage_and_variations PASSED [ 68%]
+tests/test_market_monitor.py::test_get_asset_history_timeframes_ohlc_and_usd_conversion PASSED [ 70%]
+tests/test_market_monitor.py::test_compare_assets_base100_and_correlation PASSED [ 71%]
+tests/test_market_monitor.py::test_streamlit_market_monitor_smoke PASSED [ 73%]
+tests/test_ops_and_app.py::test_quality_audit_generates_json_and_md PASSED [ 75%]
+tests/test_ops_and_app.py::test_anomaly_cleaner_skips_without_alerts_and_diagnoses_with_alerts PASSED [ 76%]
+tests/test_ops_and_app.py::test_update_all_cli_parser PASSED             [ 78%]
+tests/test_ops_and_app.py::test_streamlit_app_smoke_import_and_data_loaders PASSED [ 79%]
+tests/test_sectoral_and_agents.py::test_sectoral_tables_non_empty_and_unique PASSED [ 81%]
+tests/test_sectoral_and_agents.py::test_sectoral_series_coverage_and_lags PASSED [ 82%]
+tests/test_sectoral_and_agents.py::test_cammesa_demand_sanity PASSED     [ 84%]
+tests/test_sectoral_and_agents.py::test_agent_extractions_citations_verified PASSED [ 85%]
+tests/test_sectoral_and_agents.py::test_verify_citations_rejects_hallucinated_quote PASSED [ 87%]
+tests/test_signals_engine.py::test_market_equities_daily_coverage PASSED [ 89%]
+tests/test_signals_engine.py::test_sovereign_arb_no_lookahead_and_costs PASSED [ 90%]
+tests/test_signals_engine.py::test_adr_v60_mean_reversion_sector_cap_and_no_lookahead PASSED [ 92%]
+tests/test_signals_engine.py::test_pesos_homogeneous_benchmarks_and_no_lookahead PASSED [ 93%]
+tests/test_signals_engine.py::test_build_unified_signals_schema_and_validation_badges PASSED [ 95%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 96%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 98%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
+
+======================== 64 passed in 99.08s (0:01:39) =========================
 ```

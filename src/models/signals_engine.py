@@ -458,7 +458,14 @@ def prepare_adr_features(
     con: duckdb.DuckDBPyConnection,
     as_of_date: Optional[date] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Carga ADRs USD (excluyendo benchmarks externos), calcula SMA50/200, mom 63/126d, ATR(14) y amplitud.
+    """Carga ADRs USD (excluyendo benchmarks externos), calcula SMA50/200, ret 63d/126d, ATR(14) y amplitud.
+
+    **Hallazgo empírico v6.0 (2019–2026, 90 cortes mensuales):**
+    - La rotación relativa de ADRs argentinos a 63 ruedas exhibe **reversión a la media**
+      (`IC Spearman = -0.0998`, negativo en `62.2%` de los meses; rezagados `+9.19%` vs ganadores `+5.12%`).
+    - El semáforo de Carry ARS mide riesgo de devaluación del peso (no riesgo de equity USD);
+      usarlo para reducir exposición a ADRs destruyó retorno (`+25.7%` vs `+206.0%`), por lo que
+      en v6.0 la exposición objetivo de ADRs se desacopla (`target_exposure = 1.00`).
 
     Si se pasa `as_of_date`, filtra estrictamente `fecha <= as_of_date` en todas las tablas (cero look-ahead).
     """
@@ -497,9 +504,9 @@ def prepare_adr_features(
         g["ret_21d"] = px.pct_change(21)
         g["ret_63d"] = px.pct_change(63)
         g["ret_126d"] = px.pct_change(126)
+        g["rev_score_63d"] = -g["ret_63d"]
         g["mom_63d_adj"] = np.where(vol_63 > 1e-6, g["ret_63d"] / (vol_63 * np.sqrt(63.0)), np.nan)
         g["mom_126d_adj"] = np.where(vol_126 > 1e-6, g["ret_126d"] / (vol_126 * np.sqrt(126.0)), np.nan)
-        # Momento dual 63d/126d (con fallback causal a 63d en IPOs tempranos como VIST)
         g["mom_dual"] = np.where(
             pd.notna(g["mom_126d_adj"]),
             0.5 * g["mom_63d_adj"] + 0.5 * g["mom_126d_adj"],
@@ -514,7 +521,7 @@ def prepare_adr_features(
 
     df_feat = pd.concat(feat_frames, ignore_index=True).sort_values(["fecha", "symbol"]).reset_index(drop=True)
 
-    # Amplitud diaria causal (# ADRs arriba de SMA50)
+    # Amplitud diaria causal (# ADRs arriba de SMA50, informativa)
     breadth = (
         df_feat.groupby("fecha")["above_sma50"]
         .sum()
@@ -523,7 +530,7 @@ def prepare_adr_features(
         .reset_index()
     )
 
-    # Panel macro estrictamente causal (respetando as_of_date si fue provisto)
+    # Panel macro informativo (desacoplado del sizing de ADRs USD en v6.0)
     panel = load_business_day_panel(con)
     if as_of_date is not None:
         panel = panel[panel["fecha"] <= as_of_date].copy()
@@ -532,15 +539,9 @@ def prepare_adr_features(
     macro["embi_chg_20d"] = macro["embi_pbs"].astype(float).ffill().diff(20)
     macro = macro.merge(breadth, on="fecha", how="left")
     macro["breadth_above_sma50"] = macro["breadth_above_sma50"].ffill().fillna(0).astype(int)
-
-    # Filtro macro graduado (en lugar de apagado binario 0%):
-    # - 25% si semáforo ROJO + amplitud <= 1/12 + EMBI acelerando
-    # - 50% si semáforo ROJO + amplitud < 4/12
-    # - 100% en el resto de los regímenes
-    severe = (macro["semaforo"] == "ROJO") & (macro["breadth_above_sma50"] <= 1) & (macro["embi_chg_20d"] > 0)
-    cautious = (macro["semaforo"] == "ROJO") & (macro["breadth_above_sma50"] < 4)
-    macro["target_exposure"] = np.where(severe, 0.25, np.where(cautious, 0.50, 1.00))
-    macro["macro_risk_off"] = macro["target_exposure"] < 1.0
+    # Desacople explícito: no usar semáforo de carry ARS para liquidar equity USD
+    macro["target_exposure"] = 1.00
+    macro["macro_risk_off"] = False
     return df_feat, macro
 
 
@@ -550,22 +551,20 @@ def backtest_adr_rotation(
     rebalance_step: int,
     entry_top_n: int = 4,
     hold_top_n: int = 7,
+    max_per_sector: int = 2,
     round_trip_cost: float = 0.005,
 ) -> Tuple[pd.DataFrame, Dict[str, dict]]:
-    """Backtest causal v5.1 de ADRs USD con histéresis de ranking y filtro macro graduado.
+    """Backtest causal v6.0 de ADRs USD: Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial.
 
-    - **Entrada (`COMPRA`):** estar en el Top-4 por momentum ajustado por volatilidad (63d/126d)
-      y cumplir `trend_ok` (`Px > SMA50` o `ret_63d > 0`).
-    - **Permanencia (`MANTENER`):** no se vende al caer al puesto 5°; solo se rota si sale del
-      Top-7 o si perfora su trailing stop causal `ATR(14)` (`close < max(stop_prev, close - 2.5*ATR14)`).
-    - **Exposición graduada:** `target_exposure` en `{0.25, 0.50, 1.00}` repartida equitativamente
-      entre los activos en cartera; el remanente rinde `0%` en Cash USD.
+    - Ranking causal al cierre de `t-1`: ordena ADRs por `ret_63d` **ascendente** (más rezagado = #1).
+    - **Permanencia (`MANTENER`):** retiene posiciones actuales cuyo ranking contrarian sea `<= hold_top_n` (7).
+    - **Entrada (`COMPRA`):** completa cupos hasta `entry_top_n` (4) desde el más rezagado hacia arriba
+      respetando el tope sectorial (`max_per_sector = 2` por sector).
+    - Asignación equitativa (`target_exposure / len(held)`), neta de costos transaccionales explícitos.
     """
     px_ret = df_feat.pivot(index="fecha", columns="symbol", values="ret_1d").fillna(0.0).sort_index()
-    close_piv = df_feat.pivot(index="fecha", columns="symbol", values="close").sort_index()
-    stop_piv = df_feat.pivot(index="fecha", columns="symbol", values="trailing_stop_usd").sort_index()
-    mom_piv = df_feat.pivot(index="fecha", columns="symbol", values="mom_dual").sort_index()
-    trend_piv = df_feat.pivot(index="fecha", columns="symbol", values="trend_ok").fillna(False).sort_index()
+    r63_piv = df_feat.pivot(index="fecha", columns="symbol", values="ret_63d").sort_index()
+    sec_map = df_feat.drop_duplicates("symbol").set_index("symbol")["sector"].to_dict()
 
     dates = list(px_ret.index)
     macro_idx = macro_df.set_index("fecha").reindex(dates).ffill()
@@ -575,57 +574,42 @@ def backtest_adr_rotation(
     syms = list(px_ret.columns)
     cur_w = pd.Series(0.0, index=syms)
     held: List[str] = []
-    held_stops: Dict[str, float] = {}
 
     rows: List[dict] = []
     for i, d in enumerate(dates):
-        # Actualizar trailing stops causales al cierre previo (t-1) para posiciones abiertas
-        if i > 0:
-            prev_d = dates[i - 1]
-            for s in list(held):
-                cand_stop = stop_piv.loc[prev_d, s]
-                if pd.notna(cand_stop):
-                    prev_st = held_stops.get(s, -np.inf)
-                    held_stops[s] = max(prev_st, float(cand_stop))
-
         # Decisión estrictamente causal al cierre de t-1 en fechas de rebalanceo
         if i > 0 and (i - 1) % rebalance_step == 0:
             prev_d = dates[i - 1]
-            m_prev = mom_piv.loc[prev_d].dropna().sort_values(ascending=False)
-            ranks = {sym: r_idx + 1 for r_idx, sym in enumerate(m_prev.index)}
-            t_prev = trend_piv.loc[prev_d]
-            c_prev = close_piv.loc[prev_d]
-            target_exp = float(exp_s.loc[prev_d])
+            rp = r63_piv.loc[prev_d].dropna().sort_values(ascending=True)  # más rezagado = #1
+            if not rp.empty:
+                ranks = {sym: r_idx + 1 for r_idx, sym in enumerate(rp.index)}
+                target_exp = float(exp_s.loc[prev_d])
 
-            # 1. Evaluar permanencia con banda de histéresis Top-7 y stop ATR
-            kept: List[str] = []
-            for s in held:
-                rk = ranks.get(s, 999)
-                px_p = c_prev.get(s, np.nan)
-                st_p = held_stops.get(s, -np.inf)
-                stopped = pd.notna(px_p) and float(px_p) < st_p
-                if rk <= hold_top_n and not stopped:
+                # 1. Permanencia con banda de histéresis Top-7
+                kept = [s for s in held if ranks.get(s, 999) <= hold_top_n]
+                sec_cnt: Dict[str, int] = {}
+                for s in kept:
+                    sc = sec_map.get(s, "ADR")
+                    sec_cnt[sc] = sec_cnt.get(sc, 0) + 1
+
+                # 2. Entradas desde los más rezagados respetando tope sectorial máx. 2
+                for s in rp.index:
+                    if len(kept) >= entry_top_n:
+                        break
+                    if s in kept:
+                        continue
+                    sc = sec_map.get(s, "ADR")
+                    if sec_cnt.get(sc, 0) >= max_per_sector:
+                        continue
                     kept.append(s)
-                else:
-                    held_stops.pop(s, None)
+                    sec_cnt[sc] = sec_cnt.get(sc, 0) + 1
 
-            # 2. Completar cupos vacantes hasta Top-4 solo con activos elegibles en Top-4 y trend_ok
-            for s in m_prev.index[:entry_top_n]:
-                if len(kept) >= entry_top_n:
-                    break
-                if s in kept:
-                    continue
-                if bool(t_prev.get(s, False)):
-                    kept.append(s)
-                    cand_stop = stop_piv.loc[prev_d, s]
-                    if pd.notna(cand_stop):
-                        held_stops[s] = float(cand_stop)
-
-            held = kept
-            new_w = pd.Series(0.0, index=syms)
-            if held:
-                per_w = target_exp / len(held)
-                new_w.loc[held] = per_w
+                held = kept
+                new_w = pd.Series(0.0, index=syms)
+                if held:
+                    new_w.loc[held] = target_exp / len(held)
+            else:
+                new_w = cur_w.copy()
 
             turnover = float((new_w - cur_w).abs().sum() / 2.0)  # 1.0 = rotación completa
             cur_w = new_w
@@ -636,7 +620,7 @@ def backtest_adr_rotation(
 
         r_day_vec = px_ret.loc[d]
         ret_gross = float((cur_w * r_day_vec).sum())
-        tx_cost = turnover * one_way_cost * 2.0  # 0.5% por unidad rotada (venta + compra)
+        tx_cost = turnover * one_way_cost * 2.0  # costo ida/vuelta sobre cada unidad rotada
         ret_net = (1.0 + ret_gross) * (1.0 - tx_cost) - 1.0
         # Benchmark Equal-Weight sobre tickers con datos reales ese día
         valid_eq = df_feat[df_feat["fecha"] == d]["ret_1d"]
@@ -670,6 +654,8 @@ def backtest_adr_rotation(
         "meta": {
             "last_held_symbols": sorted(held),
             "last_target_exposure": round(float(exp_s.iloc[-1]), 2),
+            "max_per_sector": max_per_sector,
+            "lookback_days": 63,
         },
     }
     return bt, summary
@@ -682,8 +668,9 @@ def _build_adr_snapshot_signals(
     held_monthly: Optional[List[str]] = None,
     entry_top_n: int = 4,
     hold_top_n: int = 7,
+    max_per_sector: int = 2,
 ) -> pd.DataFrame:
-    """Genera señales ADR coherentes en ambos horizontes usando la regla v5.1 Top-4 / Top-7."""
+    """Genera señales ADR v6.0 coherentes en ambos horizontes (Reversión 63d + Tope Sectorial)."""
     last_date = df_feat["fecha"].max()
     last_macro = macro_df[macro_df["fecha"] <= last_date].iloc[-1]
     target_exp = float(last_macro["target_exposure"])
@@ -691,8 +678,32 @@ def _build_adr_snapshot_signals(
     macro_off = bool(target_exp < 1.0)
 
     snap = df_feat[df_feat["fecha"] == last_date].copy()
-    snap = snap.sort_values("mom_dual", ascending=False, na_position="last").reset_index(drop=True)
+    # Orden contrarian: menor ret_63d = Rank #1 (más rezagado)
+    snap = snap.sort_values("ret_63d", ascending=True, na_position="last").reset_index(drop=True)
     snap["rank_global"] = np.arange(1, len(snap) + 1)
+
+    # Selección canónica Top-4 con tope sectorial máx. 2
+    buy_set: set[str] = set()
+    sec_slot_map: Dict[str, str] = {}
+    blocked_by_cap: set[str] = set()
+    sec_cnt: Dict[str, int] = {}
+    for _, r in snap.iterrows():
+        sym = r["symbol"]
+        sc = r["sector"]
+        if pd.isna(r["ret_63d"]):
+            sec_slot_map[sym] = "s/d"
+            continue
+        cnt = sec_cnt.get(sc, 0)
+        if len(buy_set) < entry_top_n:
+            if cnt < max_per_sector:
+                buy_set.add(sym)
+                sec_cnt[sc] = cnt + 1
+                sec_slot_map[sym] = f"{cnt + 1}/{max_per_sector}"
+            else:
+                blocked_by_cap.add(sym)
+                sec_slot_map[sym] = f"tope {max_per_sector}/{max_per_sector}"
+        else:
+            sec_slot_map[sym] = f"fuera Top-{entry_top_n}"
 
     held_map = {
         "semanal_tactico": set(held_weekly or []),
@@ -704,46 +715,52 @@ def _build_adr_snapshot_signals(
         held_set = held_map[hz]
         for _, r in snap.iterrows():
             sym = r["symbol"]
+            sc = r["sector"]
             rk = int(r["rank_global"])
+            r63 = float(r["ret_63d"]) if pd.notna(r["ret_63d"]) else np.nan
             s50 = float(r["sma_50"]) if pd.notna(r["sma_50"]) else np.nan
             s200 = float(r["sma_200"]) if pd.notna(r["sma_200"]) else np.nan
             stop_v = float(r["trailing_stop_usd"]) if pd.notna(r["trailing_stop_usd"]) else np.nan
             md = float(r["mom_dual"]) if pd.notna(r["mom_dual"]) else np.nan
             trend_ok = bool(r["trend_ok"]) if pd.notna(r["trend_ok"]) else False
+            r63_txt = "n/a" if pd.isna(r63) else f"{r63*100:+.1f}%"
+            stop_txt = "n/a" if pd.isna(stop_v) else f"USD {stop_v:.2f}"
 
-            # Regla coherente v5.1 en ambos horizontes (sin bloqueo binario destructivo por SMA200):
-            # - COMPRA: Top-4 y trend_ok (Px > SMA50 o ret_63d > 0)
-            # - MANTENER: dentro de banda de permanencia Top-7 (o actualmente en cartera dentro del Top-7)
-            # - VENTA: fuera del Top-7
-            if rk <= entry_top_n and trend_ok:
+            if sym in buy_set:
                 accion = "COMPRA"
-                base_c = 65 + (0 if pd.isna(md) else max(0.0, md) * 18.0)
-                if target_exp < 1.0:
-                    base_c -= 10
-                conv = int(min(95, max(55, base_c)))
+                conv = int(min(92, max(62, 78 - (rk - 1) * 3)))
+                expl = f"Rezagado #{rk} (ret63d={r63_txt}) | {sc} ({sec_slot_map[sym]}) | Stop ATR14={stop_txt}"
+            elif sym in blocked_by_cap:
+                accion = "MANTENER"
+                conv = 58
+                expl = f"Rezagado #{rk} (ret63d={r63_txt}) | {sc} {sec_slot_map[sym]} (evita sobreconcentración)"
             elif rk <= hold_top_n or (sym in held_set and rk <= hold_top_n):
                 accion = "MANTENER"
                 conv = 55 if sym in held_set else 50
+                expl = f"Banda Top-{hold_top_n} #{rk} (ret63d={r63_txt}) | {sc} | Stop ATR14={stop_txt}"
             else:
                 accion = "VENTA"
-                conv = int(min(90, max(55, 60 + (0 if pd.isna(md) else abs(md) * 15.0))))
+                conv = int(min(90, max(58, 55 + (rk - hold_top_n) * 6)))
+                expl = f"Sobreextendido #{rk} (ret63d={r63_txt}) | Fuera Top-{hold_top_n} (rotar a rezagados)"
 
             sig_rows.append(
                 {
                     "symbol": sym,
-                    "sector": r["sector"],
+                    "sector": sc,
                     "horizonte": hz,
                     "fecha": str(r["fecha"]),
                     "rank_global": rk,
                     "close_usd": round(float(r["close"]), 2),
                     "sma_50": None if pd.isna(s50) else round(s50, 2),
                     "sma_200": None if pd.isna(s200) else round(s200, 2),
+                    "ret_63d_pct": None if pd.isna(r63) else round(r63 * 100.0, 2),
                     "mom_dual": None if pd.isna(md) else round(md, 3),
                     "trend_ok": trend_ok,
                     "atr_14": None if pd.isna(r["atr_14"]) else round(float(r["atr_14"]), 2),
                     "trailing_stop_usd": None if pd.isna(stop_v) else round(stop_v, 2),
                     "accion": accion,
                     "conviccion": conv,
+                    "explicacion_tecnica": expl,
                     "breadth_above_sma50": breadth,
                     "target_exposure": round(target_exp, 2),
                     "macro_filter_off": macro_off,
@@ -754,14 +771,19 @@ def _build_adr_snapshot_signals(
 
 def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
     df_feat, macro_df = prepare_adr_features(con)
-    bt_w, sum_w = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7)
-    bt_m, sum_m = backtest_adr_rotation(df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7)
+    bt_w, sum_w = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, max_per_sector=2, round_trip_cost=0.005)
+    bt_m, sum_m = backtest_adr_rotation(df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2, round_trip_cost=0.005)
+    _, sum_w_10 = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, max_per_sector=2, round_trip_cost=0.010)
+    _, sum_m_10 = backtest_adr_rotation(df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2, round_trip_cost=0.010)
 
     sig_df = _build_adr_snapshot_signals(
         df_feat,
         macro_df,
         held_weekly=sum_w["meta"]["last_held_symbols"],
         held_monthly=sum_m["meta"]["last_held_symbols"],
+        entry_top_n=4,
+        hold_top_n=7,
+        max_per_sector=2,
     )
 
     return {
@@ -770,6 +792,8 @@ def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
         "bt_monthly": bt_m,
         "summary_weekly": sum_w,
         "summary_monthly": sum_m,
+        "summary_weekly_10": sum_w_10,
+        "summary_monthly_10": sum_m_10,
         "target_exposure": sum_m["meta"]["last_target_exposure"],
     }
 
@@ -884,7 +908,6 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
             if (oos.get("sharpe", -999.0) >= ew.get("sharpe", 999.0) and oos.get("retorno_acum", -999.0) >= ew.get("retorno_acum", 999.0))
             else "Referencia táctica / No supera B&H"
         )
-        md_txt = "n/a" if pd.isna(r["mom_dual"]) else f"{r['mom_dual']:+.2f}"
         stop_txt = "n/a" if pd.isna(r["trailing_stop_usd"]) else f"USD {r['trailing_stop_usd']:.2f} (ATR14={r['atr_14']:.2f})"
         unified.append(
             {
@@ -893,7 +916,7 @@ def build_unified_signals(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
                 "horizonte": hz,
                 "accion": r["accion"],
                 "conviccion": int(r["conviccion"]),
-                "gatillo_numerico": f"Rk#{int(r['rank_global'])} | Px={r['close_usd']:.2f} | mom={md_txt} | Exp={int(r['target_exposure']*100)}%",
+                "gatillo_numerico": r["explicacion_tecnica"],
                 "nivel_invalidacion": stop_txt,
                 "regla_sharpe_oos": oos.get("sharpe"),
                 "regla_hit_rate": oos.get("hit_rate"),

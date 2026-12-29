@@ -278,24 +278,27 @@ def render_signals_page() -> None:
     with tab_adr:
         adrs = bundle["adrs"]
         st.caption(
-            "Regla v5.1: entrada **Top-4** (momentum 63d/126d ajustado por vol. + `Px > SMA50` o `ret_63d > 0`), "
-            "permanencia con histéresis hasta **Top-7**, trailing stop causal `ATR(14)` y filtro macro graduado "
-            "(25% / 50% / 100%). **Nota honesta:** si una variante no supera a Equal-Weight B&H en OOS, se etiqueta "
-            "como *Referencia táctica / No supera B&H* en la matriz."
+            "Regla **v6.0 Reversión Relativa 63d**: ranking contrarian (`ret_63d` ascendente, más rezagado = #1; "
+            "`IC Spearman 2019–2026 = -0.10`, negativo en `62.2%` de los meses), entrada **Top-4** con "
+            "**tope sectorial máx. 2**, permanencia con histéresis hasta **Top-7** y **desacople explícito del "
+            "semáforo de Carry ARS**."
         )
         fig_a = go.Figure()
-        fig_a.add_trace(go.Scatter(x=adrs["bt_weekly"]["fecha"], y=adrs["bt_weekly"]["eq_net"], name="v5.1 Semanal (Top-4/7, neto 0.5%)"))
-        fig_a.add_trace(go.Scatter(x=adrs["bt_monthly"]["fecha"], y=adrs["bt_monthly"]["eq_net"], name="v5.1 Mensual (Top-4/7, neto 0.5%)"))
+        fig_a.add_trace(go.Scatter(x=adrs["bt_weekly"]["fecha"], y=adrs["bt_weekly"]["eq_net"], name="v6.0 Semanal (Rev-63d, neto 0.5%)"))
+        fig_a.add_trace(go.Scatter(x=adrs["bt_monthly"]["fecha"], y=adrs["bt_monthly"]["eq_net"], name="v6.0 Mensual (Rev-63d, neto 0.5%)"))
         fig_a.add_trace(go.Scatter(x=adrs["bt_weekly"]["fecha"], y=adrs["bt_weekly"]["eq_ew"], name="Equal-Weight B&H ADRs USD", line=dict(dash="dash")))
-        fig_a.update_layout(title="Curva de Capital ADRs Argentinos USD v5.1 (2019–2026)", yaxis_title="Base 1.0 USD", height=340)
+        fig_a.update_layout(title="Curva de Capital ADRs Argentinos USD v6.0 (2019–2026)", yaxis_title="Base 1.0 USD", height=340)
         st.plotly_chart(fig_a, use_container_width=True)
 
         rows_a = []
-        for lbl, sm, k in [
-            ("v5.1 Semanal (neto)", adrs["summary_weekly"], "strategy_net"),
-            ("v5.1 Mensual (neto)", adrs["summary_monthly"], "strategy_net"),
+        adr_items = [
+            ("v6.0 Semanal (0.5%)", adrs["summary_weekly"], "strategy_net"),
+            ("v6.0 Mensual (0.5%)", adrs["summary_monthly"], "strategy_net"),
+            ("v6.0 Semanal (1.0%)", adrs["summary_weekly_10"], "strategy_net"),
+            ("v6.0 Mensual (1.0%)", adrs["summary_monthly_10"], "strategy_net"),
             ("Equal-Weight B&H USD", adrs["summary_monthly"], "equal_weight_bh"),
-        ]:
+        ]
+        for lbl, sm, k in adr_items:
             for per_k, per_lbl in [("full_2019_2026", "Full 19-26"), ("in_sample_2019_2022", "IS 19-22"), ("out_of_sample_2023_2026", "OOS 23-26")]:
                 m = sm[k][per_k]
                 rows_a.append(

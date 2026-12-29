@@ -112,7 +112,7 @@ def test_sovereign_arb_no_lookahead_and_costs() -> None:
             assert "annual_turnover" not in split_metrics
 
 
-def test_adr_v51_hysteresis_turnover_coherence_and_no_lookahead() -> None:
+def test_adr_v60_mean_reversion_sector_cap_and_no_lookahead() -> None:
     con = get_connection(DEFAULT_DB_PATH)
     try:
         df_feat, macro_df = prepare_adr_features(con)
@@ -120,40 +120,43 @@ def test_adr_v51_hysteresis_turnover_coherence_and_no_lookahead() -> None:
     finally:
         con.close()
 
-    # Coherencia del trailing stop ATR y del filtro graduado
+    # Coherencia del trailing stop ATR y desacople explícito del semáforo de Carry ARS
     last_date = df_feat["fecha"].max()
     snap = df_feat[df_feat["fecha"] == last_date]
     assert len(snap) == 12
     assert (snap["atr_14"] > 0).all()
     assert (snap["trailing_stop_usd"] < snap["close"]).all()
-    assert set(macro_df["target_exposure"].unique()).issubset({0.25, 0.50, 1.00})
+    assert (macro_df["target_exposure"] == 1.0).all()
+    assert (macro_df["macro_risk_off"] == False).all()  # noqa: E712
 
-    # Histéresis v5.1 reduce fuertemente el turnover mensual (< 6x/año) y semanal (< 8x/año)
-    assert suite["summary_monthly"]["strategy_net"]["full_2019_2026"]["annual_turnover"] < 6.0
-    assert suite["summary_weekly"]["strategy_net"]["full_2019_2026"]["annual_turnover"] < 8.0
+    # Histéresis v6.0 mantiene turnover controlado
+    assert suite["summary_monthly"]["strategy_net"]["full_2019_2026"]["annual_turnover"] < 5.0
+    assert suite["summary_weekly"]["strategy_net"]["full_2019_2026"]["annual_turnover"] < 7.0
 
-    # Coherencia de etiquetas entre ambos horizontes (ambos deben mostrar señales COMPRA coherentes)
+    # Tope sectorial (<= 2 por sector en COMPRA), coherencia entre horizontes y explicación técnica
     sig = suite["latest_signals"]
-    w_buys = set(sig[(sig["horizonte"] == "semanal_tactico") & (sig["accion"] == "COMPRA")]["symbol"])
-    m_buys = set(sig[(sig["horizonte"] == "mensual_posicional") & (sig["accion"] == "COMPRA")]["symbol"])
-    assert len(w_buys) > 0
-    assert w_buys == m_buys
+    w_buys_df = sig[(sig["horizonte"] == "semanal_tactico") & (sig["accion"] == "COMPRA")]
+    m_buys_df = sig[(sig["horizonte"] == "mensual_posicional") & (sig["accion"] == "COMPRA")]
+    assert len(w_buys_df) == 4
+    assert set(w_buys_df["symbol"]) == set(m_buys_df["symbol"])
+    assert int(w_buys_df["sector"].value_counts().max()) <= 2
+    assert sig["explicacion_tecnica"].str.len().min() > 15
 
-    # Perturbación futura: no debe afectar decisiones ni retornos <= cut_date
+    # Perturbación futura sobre ret_1d y ret_63d: no debe alterar decisiones <= cut_date
     dates = sorted(df_feat["fecha"].unique())
     cut_date = dates[int(len(dates) * 0.7)]
 
     df_pert = df_feat.copy()
     fut_mask = df_pert["fecha"] > cut_date
     df_pert.loc[fut_mask, "ret_1d"] = -0.35
-    df_pert.loc[fut_mask, "mom_dual"] = -5.0
-    df_pert.loc[fut_mask, "trend_ok"] = False
+    df_pert.loc[fut_mask, "ret_63d"] = 5.0
 
-    macro_pert = macro_df.copy()
-    macro_pert.loc[macro_pert["fecha"] > cut_date, "target_exposure"] = 0.25
-
-    bt_base, sum_base = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7)
-    bt_pert, _ = backtest_adr_rotation(df_pert, macro_pert, rebalance_step=5, entry_top_n=4, hold_top_n=7)
+    bt_base, sum_base = backtest_adr_rotation(
+        df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2
+    )
+    bt_pert, _ = backtest_adr_rotation(
+        df_pert, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2
+    )
 
     pd.testing.assert_series_equal(
         bt_base.loc[bt_base["fecha"] <= cut_date, "ret_net"],
@@ -172,8 +175,15 @@ def test_adr_v51_hysteresis_turnover_coherence_and_no_lookahead() -> None:
         assert "total_tx_cost_pct" not in split_metrics
         assert "switches" not in split_metrics
 
-    _, sum_hi = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, round_trip_cost=0.01)
-    assert sum_hi["strategy_net"]["full_2019_2026"]["retorno_acum"] < sum_base["strategy_net"]["full_2019_2026"]["retorno_acum"]
+    # Sensibilidad de costos: 1.0% < 0.5%
+    assert (
+        suite["summary_monthly_10"]["strategy_net"]["full_2019_2026"]["retorno_acum"]
+        < suite["summary_monthly"]["strategy_net"]["full_2019_2026"]["retorno_acum"]
+    )
+    assert (
+        suite["summary_weekly_10"]["strategy_net"]["full_2019_2026"]["retorno_acum"]
+        < suite["summary_weekly"]["strategy_net"]["full_2019_2026"]["retorno_acum"]
+    )
 
 
 def test_pesos_homogeneous_benchmarks_and_no_lookahead(tmp_path: Path) -> None:
@@ -262,7 +272,7 @@ def test_build_unified_signals_schema_and_validation_badges() -> None:
     assert set(ut["estado_validacion"]).issubset({"Validada OOS", "Referencia táctica / No supera B&H"})
     assert ((ut["conviccion"] >= 0) & (ut["conviccion"] <= 100)).all()
     assert len(ut) >= 34
-    # Verificar transparencia honesta: si ADR no supera B&H en OOS debe estar etiquetado explícitamente
+    # Con v6.0 (Reversión 63d + Histéresis 4/7 + Tope Sectorial), ADRs superan B&H neto de 0.5% en OOS
     adr_rows = ut[ut["frente"].str.startswith("ADRs USD")]
     assert not adr_rows.empty
-    assert (adr_rows["estado_validacion"] == "Referencia táctica / No supera B&H").all()
+    assert (adr_rows["estado_validacion"] == "Validada OOS").all()

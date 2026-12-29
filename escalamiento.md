@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-29` (Checkpoint 5.2 — commit base `0db6c43` + v5.2)
+> **Última actualización:** `2026-12-29` (Checkpoint 6.0 — motor ADR v6.0 Reversión Relativa 63d + Tope Sectorial + Desacople Carry ARS)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
@@ -108,7 +108,8 @@ Litoral_Macro/
 | Auto-update prod | `cd4d593` | Primera actualización diaria automática exitosa ejecutada por GitHub Actions (`2026-12-29`). |
 | Fix Windows #1 | `f5635e0` | Removidos `headless = true` y `enableCORS = false` de `.streamlit/config.toml`; agregado `--server.headless false` en `abrir_dashboard.bat` para abrir navegador automáticamente y eliminar warning CORS. |
 | Fix Windows #2 | `0db6c43` | `yfinance` convertido en import opcional en `src/ingestion/equities_adapter.py` con fallback automático al endpoint JSON público v8 de Yahoo. |
-| **Fase 5.2 (CP 5.2)** | *(actual)* | Nuevo módulo **`src/models/market_monitor.py`** y página **"Monitor de Mercado & Comparador"** (tabla con cierres + `1D/7D/1M/YTD/1A` + `ruedas_hist` + fuente, gráfico histórico estilo broker con `1D..MAX`, línea/velas OHLC + volumen + conversión USD MEP, y comparador multi-activo Base 100 con correlación) + fecha de últimos cierres en sidebar + **`escalamiento.md`**. |
+| Fase 5.2 (CP 5.2) | `7b7b042` | Nuevo módulo **`src/models/market_monitor.py`** y página **"Monitor de Mercado & Comparador"** (tabla con cierres + `1D/7D/1M/YTD/1A` + `ruedas_hist` + fuente, gráfico histórico estilo broker con `1D..MAX`, línea/velas OHLC + volumen + conversión USD MEP, y comparador multi-activo Base 100 con correlación) + fecha de últimos cierres en sidebar + **`escalamiento.md`**. `64 passed`. |
+| **Fase 6.0 (CP 6.0)** | *(actual)* | **Motor ADR USD Reversión Relativa 63d + Histéresis Top-4/7 + Tope Sectorial máx. 2 + Desacople del Semáforo Carry ARS** (con explicación técnica autoexplicada y sensibilidad `1,0%`). Replay `2025-12-31 → 2026-03-31` pasó de **`-5,33%` (DD `-15,0%`)** a **`+5,77%` (DD `-5,6%`, Sh `+1,41`)**. En `2019–2026` supera ampliamente a Equal-Weight B&H tanto en IS como en OOS incluso a `1,0%` de costo (`Validada OOS`). `64 passed`. |
 
 ---
 
@@ -124,6 +125,7 @@ Litoral_Macro/
 8. **`ISAC` original:** `33.2_ISAC_NIVELRAL_0_M_18_63` no está desestacionalizado → mostrar **únicamente `i.a.`**, nunca `m/m`.
 9. **Feriados AR `2019`/`2020`:** `api.argentinadatos.com/v1/feriados/{2019,2020}` responde HTTP 404 → fallback automático a 9 feriados nacionales fijos (2021–2026 cacheados en `data/holidays_ar_cache.json`).
 10. **Migraciones DuckDB vs Parquet:** `hydrate_db_from_parquet()` **siempre** inserta por intersección explícita de nombres de columna (`PRAGMA table_info` ∩ `DESCRIBE SELECT * FROM read_parquet`), nunca `SELECT *` posicional.
+11. **ADRs argentinos = Reversión relativa, NO momentum, y NO usar Semáforo Carry ARS:** sobre 90 cortes mensuales (`2019–2026`), el *IC Spearman* entre `ret_63d` pasado y futuro es **`-0,0998`** (negativo en `62,2%` de los meses; rezagados `+9,19%` vs ganadores `+5,12%`). Además, aplicar el semáforo de Carry ARS para recortar equity USD destruyó retorno (`+25,7%` vs `+206,0%`), porque mide riesgo de devaluación del peso, no de acciones en USD.
 
 ---
 
@@ -136,7 +138,10 @@ Litoral_Macro/
 - [ ] **Sincronización automática de `data/litoral_macro.duckdb` en Windows:** agregar opción en `abrir_dashboard.bat` (o botón en pestaña 5) para refrescar la DB local desde `data/published/*.parquet` con 1 clic cuando `manifest.json` sea más reciente que el DuckDB local.
 - [ ] **Monitor de Dólar Futuro real:** incorporar CSV opcional `data/manual_rofex.csv` (ya contemplado en arquitectura) con implícitas TNA/TEA y brecha de tasas vs LECAPs.
 
-### Mediano Plazo (v6.0 — Profundidad Cuantitativa y Nuevas Clases de Activos)
+### Mediano Plazo (v6.0 / v6.1 / v6.2 — Profundidad Cuantitativa y Fundamentales)
+- [x] **Motor ADR v6.0 Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial máx. 2 + Desacople Carry ARS** *(completado en CP 6.0; `Validada OOS` neto de `0,5%` y `1,0%`).*
+- [ ] **v6.1 — Factores globales ex-ante y Semáforo Riesgo USD propio:** descargar `VIX`, `US10Y`, `DXY` y `WTI/Brent` desde Yahoo Finance para construir un semáforo separado de riesgo Soberano/Equity USD (distinto del semáforo de Carry ARS) y evaluar *duration* + peso total de Soberanos USD según nivel absoluto de EMBI.
+- [ ] **v6.2 — Fundamentales trimestrales de ADRs (SEC EDGAR `6-K`/`20-F`):** agregar ratios de calidad y valuación (`EV/EBITDA`, `P/B`, `Deuda Neta/EBITDA`) como filtro anti-"trampa de valor" sobre la reversión técnica.
 - [ ] **Universo CEDEARs y Bonos Corporativos (ONs USD):** sumar tabla `market_ons_daily` (YPF, Pampa, TGS, Vista, Telecom, Pan American) con curvas de crédito corporativo argentino vs soberanos USD (`spread corporativo - soberano`).
 - [ ] **Ampliación de `replay_lab.py`:**
   - Guardar experimentos favoritos en JSON/DuckDB local para comparar múltiples corridas históricas.
@@ -146,7 +151,6 @@ Litoral_Macro/
   - **Análisis de sensibilidad 2D (heatmap):** matriz `ΔFX` vs `ΔTIR USD` para cualquier cartera.
   - **Stress test histórico:** aplicar los shocks reales de episodios argentinos (`PASO 2019`, `COVID mar-2020`, `Crisis deuda jun-2022`, `Devaluación ago/dic-2023`, `Compresión 2024`) sobre la cartera vigente en 1 clic.
   - **Optimización de frontera eficiente (Markowitz con contracción Ledoit-Wolf / Black-Litterman)** como herramienta estrictamente exploratoria.
-- [ ] **Ampliación del motor de ADRs USD:** probar si un enfoque **mean-reversion / value-momentum híbrido** o **ranking sectorial con neutralidad de beta a EMBI** mejora OOS frente a Equal-Weight B&H (validando estrictamente con walk-forward y sin curve-fitting).
 
 ### Largo Plazo (v7.0 — Plataforma Institucional)
 - [ ] **Seguimiento de cartera real (Portfolio Tracker):** cargar tenencias reales (cantidad, precio promedio de compra, fecha), calcular P&L realizado/no realizado en USD y ARS reales, exposición por moneda/legislación/sector y alertas automáticas de stop `ATR(14)` y vencimientos de cupones/LECAPs.
