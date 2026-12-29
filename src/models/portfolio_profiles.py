@@ -42,28 +42,42 @@ BUCKETS: List[str] = ["CASH_USD", "PESOS", "SOV_USD", "ADRS"]
 HORIZON_OPTIONS: List[str] = ["1W", "1M", "3M", "6M", "1A"]
 
 PROFILE_SPECS: Dict[str, dict] = {
-    "Conservador": {
-        "descripcion": "Preservación de capital en USD, baja volatilidad y foco en liquidez / renta fija.",
-        "base": {"CASH_USD": 0.45, "PESOS": 0.30, "SOV_USD": 0.15, "ADRS": 0.10},
+    "Pesos Conservador": {
+        "descripcion": "Tesorería 100% en pesos cortos (tasa fija / LECAPs), sin renta variable ni bonos largos.",
+        "allow_long_cer": False,
+        "base": {"CASH_USD": 0.00, "PESOS": 1.00, "SOV_USD": 0.00, "ADRS": 0.00},
         "bounds": {
-            "CASH_USD": (0.25, 1.00),
-            "PESOS": (0.00, 0.45),
-            "SOV_USD": (0.00, 0.25),
-            "ADRS": (0.00, 0.15),
+            "CASH_USD": (0.00, 0.30),
+            "PESOS": (0.70, 1.00),
+            "SOV_USD": (0.00, 0.00),
+            "ADRS": (0.00, 0.00),
+        },
+    },
+    "Conservador": {
+        "descripcion": "Preservación de capital en USD: liquidez en dólares + tasa fija corta ARS, 0% acciones y sin bonos largos.",
+        "allow_long_cer": False,
+        "base": {"CASH_USD": 0.55, "PESOS": 0.45, "SOV_USD": 0.00, "ADRS": 0.00},
+        "bounds": {
+            "CASH_USD": (0.40, 1.00),
+            "PESOS": (0.00, 0.60),
+            "SOV_USD": (0.00, 0.05),
+            "ADRS": (0.00, 0.00),
         },
     },
     "Moderado": {
-        "descripcion": "Equilibrio entre carry/renta fija y crecimiento táctico en soberanos y ADRs.",
-        "base": {"CASH_USD": 0.20, "PESOS": 0.25, "SOV_USD": 0.25, "ADRS": 0.30},
+        "descripcion": "Equilibrio entre liquidez/tasa y crecimiento táctico controlado en soberanos USD y ADRs.",
+        "allow_long_cer": True,
+        "base": {"CASH_USD": 0.30, "PESOS": 0.30, "SOV_USD": 0.20, "ADRS": 0.20},
         "bounds": {
-            "CASH_USD": (0.10, 1.00),
-            "PESOS": (0.00, 0.40),
-            "SOV_USD": (0.00, 0.35),
-            "ADRS": (0.00, 0.35),
+            "CASH_USD": (0.15, 1.00),
+            "PESOS": (0.00, 0.45),
+            "SOV_USD": (0.00, 0.30),
+            "ADRS": (0.00, 0.25),
         },
     },
     "Agresivo": {
         "descripcion": "Búsqueda de retorno total en USD aceptando mayor volatilidad y drawdowns.",
+        "allow_long_cer": True,
         "base": {"CASH_USD": 0.05, "PESOS": 0.20, "SOV_USD": 0.25, "ADRS": 0.50},
         "bounds": {
             "CASH_USD": (0.00, 1.00),
@@ -382,8 +396,11 @@ def build_model_portfolio_ex_ante(
 
     pesos_scale, sov_scale, adr_scale = _scale_factors_from_regimes(carry_sem, usd_sem, trend_scale)
 
-    # Presupuestos efectivos por bucket (remanente va a CASH_USD)
-    eff_pesos = base_buckets["PESOS"] * pesos_scale
+    # Presupuestos efectivos por bucket (respetando piso de PESOS y enviando remanente a CASH_USD)
+    spec = PROFILE_SPECS[perfil]
+    allow_long_cer = bool(spec.get("allow_long_cer", True))
+    pesos_floor = float(spec["bounds"]["PESOS"][0])
+    eff_pesos = max(pesos_floor, base_buckets["PESOS"] * pesos_scale)
     eff_sov = base_buckets["SOV_USD"] * sov_scale
     eff_adrs = base_buckets["ADRS"] * adr_scale
     eff_cash = max(0.0, 1.0 - (eff_pesos + eff_sov + eff_adrs))
@@ -392,8 +409,11 @@ def build_model_portfolio_ex_ante(
     if eff_cash > 1e-6:
         weights["CASH_USD"] = eff_cash
 
-    # Bloque Pesos
-    pesos_pick = "DICP_USD" if str(snap["pesos_proxy"].get("accion", "")).startswith("ROTAR") else "CARRY_ARS"
+    # Bloque Pesos (solo tasa corta si allow_long_cer=False)
+    if allow_long_cer and str(snap["pesos_proxy"].get("accion", "")).startswith("ROTAR"):
+        pesos_pick = "DICP_USD"
+    else:
+        pesos_pick = "CARRY_ARS"
     if eff_pesos > 1e-6:
         weights[pesos_pick] = weights.get(pesos_pick, 0.0) + eff_pesos
 
@@ -515,8 +535,10 @@ def compute_ex_post_optimal_portfolio(
     if len(ret_df) < 5:
         raise ValueError(f"Ventana insuficiente entre {start_date} y {end_date} ({len(ret_df)} ruedas).")
 
-    # 1. Mejor representante por clase (con tope sectorial máx. 2 en ADRs)
-    best_pesos_list = _rank_best_in_bucket(ret_df, ["CARRY_ARS", "DICP_USD"], objective)
+    # 1. Mejor representante por clase (con tope sectorial máx. 2 en ADRs y respeto allow_long_cer)
+    allow_long_cer = bool(PROFILE_SPECS[perfil].get("allow_long_cer", True))
+    pesos_cands = ["CARRY_ARS", "DICP_USD"] if allow_long_cer else ["CARRY_ARS"]
+    best_pesos_list = _rank_best_in_bucket(ret_df, pesos_cands, objective)
     best_pesos = best_pesos_list[0][0] if best_pesos_list else "CARRY_ARS"
 
     best_sov_list = _rank_best_in_bucket(ret_df, SOVEREIGN_SYMBOLS, objective)
@@ -729,8 +751,10 @@ def backtest_profiles_suite(
 
     summaries["equal_weight_adrs"] = _split_metrics(ew_ret, eq_ew_arr)
 
-    for perfil in PROFILE_SPECS:
+    for perfil, p_spec in PROFILE_SPECS.items():
         base_b = compute_bucket_targets(perfil, "Balanceado")
+        allow_long_cer = bool(p_spec.get("allow_long_cer", True))
+        pesos_floor = float(p_spec["bounds"]["PESOS"][0])
         cur_w = np.zeros(len(asset_cols))
         cur_w[col_idx["CASH_USD"]] = 1.0
         held_adrs: List[str] = []
@@ -745,7 +769,7 @@ def backtest_profiles_suite(
                     str(usd_sem_s.loc[prev_d]),
                     float(trend_scale_s.loc[prev_d]),
                 )
-                ep = base_b["PESOS"] * ps
+                ep = max(pesos_floor, base_b["PESOS"] * ps)
                 es = base_b["SOV_USD"] * ss
                 ea = base_b["ADRS"] * adrs_sc
 
@@ -772,7 +796,7 @@ def backtest_profiles_suite(
 
                 new_w = np.zeros(len(asset_cols))
                 if ep > 1e-6:
-                    pp = str(pesos_pick_s.loc[prev_d])
+                    pp = str(pesos_pick_s.loc[prev_d]) if allow_long_cer else "CARRY_ARS"
                     new_w[col_idx[pp]] += ep
                 if es > 1e-6:
                     sp = "AL30D" if float(z60_s.loc[prev_d]) > 1.5 else "GD30D"

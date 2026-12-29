@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 7.0 completado (Carteras por Perfil/Estilo + Capa de Régimen de Tendencia ADR + Seguimiento con Memoria `saved_portfolios`). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 7.0.1 completado (Recalibración de perfiles al estándar de mercado + `Pesos Conservador` + Seguimiento con Memoria `saved_portfolios`). Listo para auditoría externa.
 > **Fecha:** 2026-12-29
 
 ---
@@ -1651,3 +1651,29 @@ tests/test_usd_risk_engine.py::test_usd_risk_monitor_summaries_and_monitor_integ
 
 ======================== 80 passed in 197.23s (0:03:17) ========================
 ```
+
+### 15.5. Recalibración v7.0.1 (Estándar Mercado de Capitales + `Pesos Conservador`)
+- Se agregaron `allow_long_cer` y el piso `bounds["PESOS"][0]` en `src/models/portfolio_profiles.py` y se recalibraron los 4 perfiles:
+  - **`Pesos Conservador`** (`allow_long_cer=False`): `100%` tasa fija corta ARS (`PESOS >= 70%`, `0%` ADRs, `0%` Sob. USD, sin `DICP_USD`).
+  - **`Conservador`** (`allow_long_cer=False`): `55% CASH_USD + 45% CARRY_ARS` (`0%` ADRs, `0–5%` Sob. USD, sin `DICP_USD`).
+  - **`Moderado`** (`allow_long_cer=True`): `30% CASH_USD / 30% PESOS / 20% SOV_USD / 20% ADRS` (tope `ADRS 25%`).
+  - **`Agresivo`** (`allow_long_cer=True`): `5% CASH_USD / 20% PESOS / 25% SOV_USD / 50% ADRS` (tope `ADRS 60%`).
+
+#### Prueba del lunes `2026-09-28` (`as_of = 2026-09-25`, régimen `BAJISTA`)
+| Perfil (`Balanceado`) | `CASH_USD` | `PESOS` | `ADRS` | **1W** | **1M** | **3M** | MaxDD 3M |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`Pesos Conservador`** | 0,0% | 100,0% | 0,0% | **+0,42%** | **+0,40%** | **-0,25%** | -7,76% |
+| **`Conservador`** | 55,0% | 45,0% | 0,0% | **+0,19%** | **+0,18%** | **-0,11%** | **-3,54%** |
+| **`Moderado`** | 50,0% | 30,0% | 5,0% | -0,29% | -0,42% | -2,06% | -7,12% |
+| **`Agresivo`** | 48,8% | 20,0% | 12,5% | -0,77% | -0,88% | -2,72% | -8,72% |
+
+#### Backtest causal `2021-10-01 → 2026-12-29` (rebalanceo 21d, costo `0,5%` i/v, `Rf_USD = 0%`)
+| Perfil | Caja prom. | Full 21–26 | IS 21–23 | OOS 24–26 | **YTD 2026** | Vol. 2026 | MaxDD 2026 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`Pesos Conservador`** | 22,0% | +56,60% (`Sh +0,553`) | -9,54% | **+71,23%** (`Sh +1,099`) | **+16,43%** (`Sh +1,778`) | 9,27% | -7,76% |
+| **`Conservador`** | 71,5% | +18,72% (`Sh +0,505`) | -8,67% | **+29,35%** (`Sh +1,109`) | **+7,23%** (`Sh +1,786`) | **4,17%** | **-3,51%** |
+| **`Moderado`** | 47,8% | +37,35% (`Sh +0,480`) | +15,91% | +19,58% (`Sh +0,510`) | -9,27% (`Sh -1,095`) | 9,00% | -16,07% |
+| **`Agresivo`** | 28,2% | +75,97% (`Sh +0,596`) | +47,69% | +20,82% (`Sh +0,412`) | -18,39% (`Sh -1,361`) | 14,93% | -23,61% |
+| Equal-Weight ADRs | 0,0% | +404,37% (`Sh +0,906`) | +184,27% | +81,27% (`Sh +0,653`) | -26,54% (`Sh -0,675`) | 37,72% | -44,81% |
+
+- **Verificación `.venv/bin/pytest -v` (v7.0.1):** **`80 passed in 196.20s (0:03:16)`**.

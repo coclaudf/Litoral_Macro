@@ -1272,7 +1272,7 @@ def load_profiles_backtest_cached() -> dict:
 def render_profiles_tracker_page() -> None:
     st.header("Carteras por Perfil y Seguimiento")
     st.caption(
-        "Módulo institucional (estilo reporte PXQ / EcoGo): combina **3 Perfiles** (`Conservador / Moderado / Agresivo`), "
+        "Módulo institucional (estilo reporte PXQ / EcoGo): combina **4 Perfiles** (`Pesos Conservador / Conservador / Moderado / Agresivo`), "
         "**4 Estilos**, una **Capa Causal de Régimen de Tendencia ADR** y **Seguimiento con Memoria** de carteras guardadas "
         "manualmente (guardado privado local en `saved_portfolios` + respaldo `data/saved_portfolios.json`, fuera de GitHub)."
     )
@@ -1284,7 +1284,7 @@ def render_profiles_tracker_page() -> None:
         [
             "Generador de Carteras (Ex-Ante vs Ex-Post)",
             "Seguimiento y Rebalanceo con Memoria",
-            "Validación Histórica (3 Perfiles 2021–2026)",
+            "Validación Histórica (4 Perfiles 2021–2026)",
         ]
     )
 
@@ -1293,7 +1293,7 @@ def render_profiles_tracker_page() -> None:
     # ------------------------------------------------------------------
     with tab_gen:
         c1, c2, c3, c4 = st.columns(4)
-        perfil = c1.selectbox("Perfil de riesgo:", list(PROFILE_SPECS.keys()), index=1, key="pf_perfil")
+        perfil = c1.selectbox("Perfil de riesgo:", list(PROFILE_SPECS.keys()), index=2, key="pf_perfil")
         estilo = c2.selectbox("Estilo de cartera:", list(STYLE_TILTS.keys()), index=0, key="pf_estilo")
         plazo = c3.selectbox("Plazo objetivo:", HORIZON_OPTIONS, index=1, key="pf_plazo")
         fecha_base = c4.date_input(
@@ -1607,6 +1607,7 @@ def render_profiles_tracker_page() -> None:
         cdf = bt["curves_df"]
         fig_p = go.Figure()
         for col, lbl in [
+            ("Pesos Conservador", "Pesos Conservador"),
             ("Conservador", "Conservador"),
             ("Moderado", "Moderado"),
             ("Agresivo", "Agresivo"),
@@ -1625,7 +1626,7 @@ def render_profiles_tracker_page() -> None:
         st.plotly_chart(fig_p, use_container_width=True)
 
         rows_val = []
-        for k in ["Conservador", "Moderado", "Agresivo", "equal_weight_adrs"]:
+        for k in ["Pesos Conservador", "Conservador", "Moderado", "Agresivo", "equal_weight_adrs"]:
             sm = bt["summaries"][k]
             for pk, pl in [("full", "Full 21-26"), ("is_2021_2023", "2021–2023"), ("oos_2024_2026", "OOS 2024–2026"), ("ytd_2026", "YTD 2026")]:
                 if pk not in sm:

@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-29` (Checkpoint 7.0 — Carteras por Perfil/Estilo + Régimen de Tendencia + Seguimiento con Memoria)
+> **Última actualización:** `2026-12-29` (Checkpoint 7.0.1 — Recalibración de perfiles + `Pesos Conservador` + Seguimiento con Memoria)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
@@ -119,7 +119,8 @@ Litoral_Macro/
 | Fase 6.0 (CP 6.0) | `2b7c8d9` | **Motor ADR USD Reversión Relativa 63d + Histéresis Top-4/7 + Tope Sectorial máx. 2 + Desacople del Semáforo Carry ARS** (con explicación técnica autoexplicada y sensibilidad `1,0%`). Replay `2025-12-31 → 2026-03-31` pasó de **`-5,33%` (DD `-15,0%`)** a **`+5,77%` (DD `-5,6%`, Sh `+1,41`)**. `64 passed`. |
 | Fase 6.1 (CP 6.1) | `467c645` | **Factores Globales (`VIX, US10Y, DXY, WTI`) + Semáforo Propio de Riesgo USD (`usd_risk_engine.py`)** integrado en Tablero de Órdenes (4ta sub-pestaña), Replay Lab, Monitor de Mercado y `data/published/` (`1,281 MB`, 18/18 tickers OK). Overlay GD30D `Full +57,10%` (`DD -47,57%`) vs B&H `+42,75%` (`DD -51,81%`); Overlay ADRs EW `Full +197,88%` (`DD -71,87%`) vs B&H `+154,87%` (`DD -78,44%`). `67 passed`. |
 | Fase 6.2 (CP 6.2) | `9c14951` | **Fundamentales SEC EDGAR `20-F/20-F/A` (`equity_fundamentals_sec`, 320 filas, 12/12 ADRs) + Filtro Anti-Trampa de Valor (`fundamentals_engine.py`) + Fix Replay Encadenado.** Mensual v6.2 `Full +412,29%` (`Sh +0,6693`), `OOS +395,56%` (`Sh +1,0424`), `YTD 2026 -28,97%` vs B&H `-26,41%`; Semanal v6.2 `OOS +398,73%` (`DD -47,50%`), `YTD 2026 -30,43%`. `EDN` marcada `TRAMPA_VALOR` (`DN/EBIT 10,5x, MgnOp 2,1%`). Corregido doble cobro en `model_usd` en `run_chained_experiment` y escalado automático del bloque USD por `usd_semaforo` (`1.0 / 0.70 / 0.35`). `data/published/` `1,307 MB` (`14` tablas). `73 passed`. |
-| **Fase 7.0 (CP 7.0)** | *(actual)* | **Módulo `"8. Carteras por Perfil y Seguimiento"`:** 3 Perfiles (`Conservador/Moderado/Agresivo`) × 4 Estilos + **Capa Causal de Régimen de Tendencia ADR** (`2026-09-25` detectado `BAJISTA`: caída 3M Moderado **`-2,27%`** vs `-5,75%` previo; YTD 2026 **`-5,29%` Cons. / `-13,29%` Mod. / `-18,39%` Agres.** vs `-26,54%` EW) + generadores **Ex-Ante / Ex-Post** + **Seguimiento con Memoria (`saved_portfolios` privada + `data/saved_portfolios.json`)** + órdenes incrementales e informe Markdown. `80 passed`. |
+| Fase 7.0 (CP 7.0) | `c07f013` | **Módulo `"8. Carteras por Perfil y Seguimiento"`:** 3 Perfiles × 4 Estilos + **Capa Causal de Régimen de Tendencia ADR** (`2026-09-25` detectado `BAJISTA`: caída 3M Moderado `-2,27%` vs `-5,75%` previo) + generadores **Ex-Ante / Ex-Post** + **Seguimiento con Memoria (`saved_portfolios` privada + `data/saved_portfolios.json`)** + órdenes incrementales e informe Markdown. `80 passed`. |
+| **Fase 7.0.1 (CP 7.0.1)** | *(actual)* | **Recalibración al estándar del mercado + nuevo perfil `Pesos Conservador` (`allow_long_cer=False`, piso `PESOS >= 70%`).** `Conservador` pasa a `0%` ADRs / sin `DICP` largo (`YTD 2026 +7,23% USD`, `MaxDD -3,51%`, `Vol 4,17%`); `Pesos Conservador` **`YTD 2026 +16,43% USD` (`MaxDD -7,76%`, `OOS +71,23%`)**; `Moderado` `YTD 2026 -9,27%` (vs `-13,29%`). `80 passed`. |
 
 ---
 

@@ -53,11 +53,17 @@ def test_profile_bounds_and_sum_one_all_combinations() -> None:
                 pf = build_model_portfolio_ex_ante(con, date(2026, 12, 28), perfil=perfil, estilo=estilo)
                 assert sum(pf["weights"].values()) == pytest.approx(1.0, abs=1e-4)
                 assert pf["effective_buckets"]["ADRS"] <= bounds["ADRS"][1] + 1e-3
+                if perfil in ("Conservador", "Pesos Conservador"):
+                    assert pf["effective_buckets"]["ADRS"] == pytest.approx(0.0, abs=1e-6)
+                    assert "DICP_USD" not in pf["weights"]
+                if perfil == "Pesos Conservador":
+                    assert pf["effective_buckets"]["PESOS"] >= 0.70 - 1e-4
 
         ex = compute_ex_post_optimal_portfolio(con, date(2026, 1, 2), date(2026, 12, 28), perfil="Conservador")
         assert sum(ex["weights"].values()) == pytest.approx(1.0, abs=1e-4)
         ex_adr_w = sum(v for k, v in ex["weights"].items() if classify_asset_bucket(k) == "ADRS")
-        assert ex_adr_w <= PROFILE_SPECS["Conservador"]["bounds"]["ADRS"][1] + 1e-3
+        assert ex_adr_w == pytest.approx(0.0, abs=1e-6)
+        assert "DICP_USD" not in ex["weights"]
     finally:
         con.close()
 
@@ -71,9 +77,9 @@ def test_bearish_trend_regime_cuts_adr_exposure_on_2026_09_25() -> None:
 
     assert pf["regime_summary"]["trend_regime"] == "BAJISTA"
     assert pf["scale_factors"]["trend_scale"] == pytest.approx(0.25)
-    # Moderado base ADRS = 30%, escalado por 0.25 = 7.5%
-    assert pf["effective_buckets"]["ADRS"] == pytest.approx(0.075, abs=1e-3)
-    assert pf["effective_buckets"]["CASH_USD"] > 0.40
+    # Moderado base ADRS = 20%, escalado por 0.25 = 5.0%
+    assert pf["effective_buckets"]["ADRS"] == pytest.approx(0.05, abs=1e-3)
+    assert pf["effective_buckets"]["CASH_USD"] > 0.45
 
 
 def test_zero_lookahead_trend_and_ex_ante_future_perturbation(tmp_path: Path) -> None:
