@@ -226,6 +226,21 @@ SCHEMA_DDL: List[str] = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS market_money_rates_daily (
+        fecha DATE,
+        instrument_type VARCHAR,
+        segment VARCHAR,
+        tenor_bucket VARCHAR,
+        currency VARCHAR,
+        tna_pct DOUBLE,
+        volume DOUBLE,
+        bcra_variable_id INTEGER,
+        fuente VARCHAR,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (fecha, instrument_type, segment, tenor_bucket)
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS saved_portfolios (
         portfolio_id VARCHAR PRIMARY KEY,
         nombre VARCHAR,
@@ -257,6 +272,7 @@ BASE_TABLES: List[str] = [
     "sectoral_monthly",
     "cammesa_demand_daily",
     "agent_extractions",
+    "market_money_rates_daily",
 ]
 
 DEFAULT_PUBLISHED_DIR = PROJECT_ROOT / "data" / "published"

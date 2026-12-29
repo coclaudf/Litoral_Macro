@@ -54,6 +54,23 @@ GLOBAL_FACTORS: List[Tuple[str, str, str]] = [
     ("WTI", "CL=F", "Macro Global"),
 ]
 
+# Benchmarks globales adicionales v7.4 (TODOS estrictamente is_benchmark=True, excluidos de ADRs)
+GLOBAL_BENCHMARKS_V74: List[Tuple[str, str, str]] = [
+    ("USDBRL", "USDBRL=X", "Macro Global"),
+    ("SOJA_CBOT", "ZS=F", "Commodities"),
+    ("SHV", "SHV", "Benchmark"),
+    ("QQQ", "QQQ", "Benchmark"),
+    ("TLT", "TLT", "Benchmark"),
+    ("GLD", "GLD", "Commodities"),
+    ("EWZ", "EWZ", "Benchmark"),
+]
+
+
+def soja_cbot_cents_bu_to_usd_tn(price_cents_bu: float) -> float:
+    """Convierte precio de soja Chicago (centavos USD/bushel) a USD/tonelada métrica."""
+    return float(price_cents_bu) * 0.367437
+
+
 URL_YAHOO_V8 = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
 HEADERS = {"User-Agent": "Mozilla/5.0"}
 
@@ -170,6 +187,7 @@ def fetch_equities_daily(
     tasks: List[Tuple[str, str, str, bool]] = [(s, s, sec, ib) for s, sec, ib in target]
     if include_global_factors and universe is None:
         tasks.extend([(canon, ysym, sec, True) for canon, ysym, sec in GLOBAL_FACTORS])
+        tasks.extend([(canon, ysym, sec, True) for canon, ysym, sec in GLOBAL_BENCHMARKS_V74])
 
     frames: List[pd.DataFrame] = []
     coverage: Dict[str, str] = {}

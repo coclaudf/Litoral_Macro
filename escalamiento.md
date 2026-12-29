@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-29` (Checkpoint 7.3 — Desdoble diagnóstico vs gatillos tácticos, Gatekeeper `8/8` y `market_pack_2026_12` v7.3)
+> **Última actualización:** `2026-12-29` (Checkpoint 7.4 — Futuros FX y breakeven de carry, financiamiento PyME / mercado de dinero y 7 benchmarks globales)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
@@ -37,7 +37,7 @@ Litoral_Macro/
 ├── app/
 │   └── app_litoral_macro.py             # Dashboard multipágina Streamlit + Plotly (9 módulos)
 ├── data/
-│   ├── published/                       # TRACKED EN GIT (~1.31 MB, 14 .parquet ZSTD + manifest.json)
+│   ├── published/                       # TRACKED EN GIT (~1.65 MB, 15 .parquet ZSTD + manifest.json)
 │   ├── holidays_ar_cache.json           # Caché de feriados AR
 │   ├── litoral_macro.duckdb             # GITIGNORED — DuckDB local de trabajo
 │   ├── sipa_cache/                      # GITIGNORED — Excel SIPA (29.5 MB)
@@ -48,18 +48,20 @@ Litoral_Macro/
 ├── src/
 │   ├── utils/
 │   │   ├── calendar.py                  # Calendario hábil argentino (API ArgentinaDatos + fallback 9 feriados)
-│   │   └── db.py                        # Esquema DuckDB (14 tablas + 2 vistas), upsert_df, Parquet export/hydrate
+│   │   └── db.py                        # Esquema DuckDB (15 tablas + 2 vistas), upsert_df, Parquet export/hydrate
 │   ├── ingestion/
 │   │   ├── bcra_adapter.py              # BCRA v4.0 (Reservas, BM, A3500, BADLAR, CER, TAMAR, Pol.Mon.)
 │   │   ├── itcrm_rem_adapter.py         # ITCRM base 2015 + REM BCRA
 │   │   ├── ccl_mep_adapter.py           # CCL/MEP (Ámbito anual + ArgentinaDatos + limpieza AL30)
 │   │   ├── embi_adapter.py              # EMBI+ riesgo país
 │   │   ├── fundamentals_adapter.py      # RIN netas + Resultado Primario MECON con rezagos reales
-│   │   ├── market_bonds_futures.py      # Bonos/LECAPs/BONCER (data912 live + histórico) y dólar futuro
-│   │   ├── equities_adapter.py          # 12 ADRs USD + SPY/EEM (yfinance opcional + fallback JSON Yahoo v8)
+│   │   ├── market_bonds_futures.py      # Bonos/LECAPs/BONCER (data912) y curva dólar futuro (Ámbito + CSV manual)
+│   │   ├── money_market_adapter.py      # Tasas activas/interbancarias BCRA v4.0, cauciones BYMA y CSV MAV opcional
+│   │   ├── equities_adapter.py          # 12 ADRs USD + 13 benchmarks/factores globales (yfinance + fallback Yahoo v8)
 │   │   └── sectoral_adapter.py          # EMAE, IPI, ISAC/Supermercados Excel INDEC, SIPA T.2.2, Crédito/Dep., CAMMESA
 │   ├── models/
-│   │   ├── bonds_curves.py              # Valuación TIR, Duration, Paridad, Spreads AL/GD, Total Return Index
+│   │   ├── bonds_curves.py              # Valuación TIR, Duration, Paridad, Spreads AL/GD, TR Index, Futuros FX/Breakeven
+│   │   ├── money_market.py              # Costo real de financiamiento empresario (TNA/TEA/TEM, real vs REM, spreads)
 │   │   ├── carry_engine.py              # Carry BADLAR→TAMAR, semáforo 5 scores v7.2, gatillo nivel+dirección v7.3
 │   │   ├── usd_risk_engine.py           # Semáforo Riesgo USD v7.2 (ex-ante EM), overlay táctico nivel+dirección v7.3
 │   │   ├── fundamentals_engine.py       # Calidad fundamental causal SEC 20-F + filtro Anti-Trampa de Valor
@@ -77,10 +79,10 @@ Litoral_Macro/
 │       ├── quality_audit.py             # Auditoría de frescura, outliers FX, cobertura SEC y citas → JSON/MD
 │       ├── report_gatekeeper.py         # Validador pre-publicación 0 tokens (8/8 checks C1..C8)
 │       └── build_report_pack.py         # Generador determinístico market_pack_2026_12.{json,md}
-└── tests/                               # Suite pytest completa (95 tests)
+└── tests/                               # Suite pytest completa (99 tests)
 ```
 
-### 2.2. Esquema DuckDB (14 tablas base públicas + 1 privada local + 2 vistas)
+### 2.2. Esquema DuckDB (15 tablas base públicas + 1 privada local + 2 vistas)
 - **Tablas base (`BASE_TABLES` en `src/utils/db.py`):**
   1. `ar_business_calendar` (PK `fecha`)
   2. `bcra_daily` (PK `fecha`)
@@ -91,11 +93,12 @@ Litoral_Macro/
   7. `fundamentals_monthly` (PK `fecha_ym`)
   8. `market_bonds_daily` (PK `fecha, symbol`)
   9. `market_futures_daily` (PK `fecha, contract`)
-  10. `market_equities_daily` (PK `fecha, symbol`)
-  11. `equity_fundamentals_sec` (PK `symbol, fiscal_end, filed_date`)
-  12. `sectoral_monthly` (PK `fecha_ym`)
-  13. `cammesa_demand_daily` (PK `fecha, region`)
-  14. `agent_extractions` (PK `doc_id`)
+  10. `market_money_rates_daily` (PK `fecha, instrument_type, segment, tenor_bucket`)
+  11. `market_equities_daily` (PK `fecha, symbol`)
+  12. `equity_fundamentals_sec` (PK `symbol, fiscal_end, filed_date`)
+  13. `sectoral_monthly` (PK `fecha_ym`)
+  14. `cammesa_demand_daily` (PK `fecha, region`)
+  15. `agent_extractions` (PK `doc_id`)
 - **Tabla privada local (NO incluida en `BASE_TABLES`, excluida de GitHub):**
   - `saved_portfolios` (PK `portfolio_id`) + respaldo local automático `data/saved_portfolios.json` (gitignored).
 - **Vistas analíticas:**
@@ -127,7 +130,8 @@ Litoral_Macro/
 | Fase 7.0.1 (CP 7.0.1) | `5bfcd29` | **Recalibración al estándar del mercado + nuevo perfil `Pesos Conservador` (`allow_long_cer=False`, piso `PESOS >= 70%`).** `Conservador` pasa a `0%` ADRs / sin `DICP` largo (`YTD 2026 +7,23% USD`, `MaxDD -3,51%`, `Vol 4,17%`); `Pesos Conservador` **`YTD 2026 +16,43% USD` (`MaxDD -7,76%`, `OOS +71,23%`)**; `Moderado` `YTD 2026 -9,27%` (vs `-13,29%`). `80 passed`. |
 | Fase 7.1 (CP 7.1) | `38becfa` | **Total Return Index para bonos amortizables (`AL/GD30/35/38/41`, `TX28`, `DICP`, `PARP`), fix `Reval. TIR` y ancla spot en `scenario_lab.py`, Excels directos INDEC (`ISAC`/`Supermercados` `2026-10` desestac.), `report_gatekeeper.py` (`C1..C6`) y `build_report_pack.py`.** `Moderado` YTD 2026 `-9,27% → -1,32%`; `Agresivo` `-18,39% → -11,07%`. `86 passed`. |
 | Fase 7.2 (CP 7.2) | `798ff92` | **Recalibración institucional ex-ante de semáforos (`Riesgo USD = AMARILLO 46,41` con bandas EM; `Carry ARS = VERDE CON CAUTELA 38,67` con brecha `2%..35%` + canje + vol MEP 20d y alerta `ALTA — Atraso cambiario real`) + `C7_SEMAPHORE_ECONOMIC_SANITY`.** Perfiles mejoran Sharpe y MaxDD (`Moderado Sh 0,87 / DD -18,13%`; `Agresivo Sh 0,84 / DD -25,61%`). `91 passed`. |
-| **Fase 7.3 (CP 7.3)** | *(actual)* | **Desdoble Diagnóstico (`v7.2`) vs. Gatillos Tácticos *standalone* nivel + dirección (`usd_risk_engine` EMBI y `carry_engine` FX), Gatekeeper unificado `8/8` (`C1..C8`, incluyendo validación cruzada de pesos perfiles vs escenarios y reconciliación BADLAR spot `22,625%` vs DSGE `23,17%`), y regeneración de `market_pack_2026_12.{json,md}` con doble corrida `0%` / `25%` haircut en `4B`/`5B`.** `95 passed`. |
+| Fase 7.3 (CP 7.3) | `cdbf1a9` | **Desdoble Diagnóstico (`v7.2`) vs. Gatillos Tácticos *standalone* nivel + dirección (`usd_risk_engine` EMBI y `carry_engine` FX), Gatekeeper unificado `8/8` (`C1..C8`, incluyendo validación cruzada de pesos perfiles vs escenarios y reconciliación BADLAR spot `22,625%` vs DSGE `23,17%`), y regeneración de `market_pack_2026_12.{json,md}` con doble corrida `0%` / `25%` haircut en `4B`/`5B`.** `95 passed`. |
+| **Fase 7.4 (CP 7.4)** | *(actual)* | **Curva real de futuros FX (`11` contratos `DLR_2026-12`..`DLR_2027-11` vía Ámbito) + breakeven/sintético USD de LECAPs (`compute_fx_futures_and_carry_breakeven`), financiamiento PyME / mercado de dinero (`market_money_rates_daily`: BCRA v4.0 IDs `13, 145, 14, 144, 11, 148, 150` + Cauciones BYMA ARS/USD + CSV MAV opcional + `money_market.py`) y 7 benchmarks globales (`USDBRL, SOJA_CBOT, SHV, QQQ, TLT, GLD, EWZ`, `is_benchmark=TRUE`).** `data/published/` `1,651 MB` (`15` tablas). `99 passed`. |
 
 ---
 
@@ -155,7 +159,7 @@ Litoral_Macro/
 - [ ] **Indicadores técnicos opcionales en `market_monitor.py`:** superponer `SMA 20/50/200`, bandas de Bollinger, RSI(14) y trailing stop `ATR(14)` directamente en el gráfico estilo broker.
 - [ ] **Panel de Alertas / Notificaciones Telegram o Email (0 tokens):** ejecutar al final de `daily_update.yml` para avisar únicamente cuando cambie el semáforo de carry (`VERDE ↔ AMARILLO ↔ ROJO`), se active una nueva señal `ROTAR`/`COMPRA`/`VENTA` en pares validados OOS, o `quality_audit` pase a `RED`.
 - [ ] **Sincronización automática de `data/litoral_macro.duckdb` en Windows:** agregar opción en `abrir_dashboard.bat` (o botón en pestaña 5) para refrescar la DB local desde `data/published/*.parquet` con 1 clic cuando `manifest.json` sea más reciente que el DuckDB local.
-- [ ] **Monitor de Dólar Futuro real:** incorporar CSV opcional `data/manual_rofex.csv` (ya contemplado en arquitectura) con implícitas TNA/TEA y brecha de tasas vs LECAPs.
+- [x] **Monitor de Dólar Futuro real:** curva completa `DLR_2026-12..DLR_2027-11` desde Ámbito (`is_proxy=FALSE`) + override CSV opcional `data/manual_rofex.csv`, con implícitas TNA/TEA y breakeven/sintético USD vs LECAPs *(completado en CP 7.4).*
 
 ### Mediano Plazo (v6.0 / v6.1 / v6.2 — Profundidad Cuantitativa y Fundamentales)
 - [x] **Motor ADR v6.0 Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial máx. 2 + Desacople Carry ARS** *(completado en CP 6.0; `Validada OOS` neto de `0,5%` y `1,0%`).*
@@ -197,6 +201,17 @@ Litoral_Macro/
   - Diagnóstico live (`Riesgo USD = AMARILLO 46.41`, `Carry ARS = VERDE CON CAUTELA 38.67`) y mejoras de Sharpe/DD en los 4 perfiles de `portfolio_profiles.py` **100% preservadas**.
 - [x] **Gatekeeper unificado `8/8` (`C1..C8`):** agregada `C8_TEMPLATE_RULES_V72` (notas obligatorias, `chart_margin_rule_pp >= 0.15`, reconciliación BADLAR spot `22.625%` vs DSGE `23.17%` y validación cruzada de pesos `profiles_v701` == `scenarios_2027`).
 - [x] **`market_pack_2026_12.{json,md}` v7.3:** regenerado sobre el motor unificado con doble corrida (`0%` / `25%` haircut) en `4B`/`5B` para todos los perfiles (`GATEKEEPER: PASS`, `8/8`, `0` bloqueos, `0` advertencias).
+
+### Completado — Checkpoint 7.4 (`2026-12-29`, Futuros FX, Financiamiento PyME y Benchmarks Globales)
+- [x] **Curva de Futuros FX reales (`src/ingestion/market_bonds_futures.py` + `src/models/bonds_curves.py`):** ingesta diaria desde Ámbito `mercados.ambito.com/dolarfuturo/datos` (`11` contratos `DLR_2026-12..DLR_2027-11`, `is_proxy = FALSE`; `Septiembre 2027` sin puntas omitido limpiamente), manteniendo `load_manual_rofex_csv()` como override prioritario. `compute_fx_futures_and_carry_breakeven()` calcula implícitas (`deval_directa`, `deval_mensual`, `TNA`, `TEA`) y para las `10` LECAPs/BONCAPs live: `breakeven_mep`, `breakeven_a3500`, `tea_sintetica_usd_pct` (`0.19%–4.55%` TEA) y `spread_lecap_vs_futuro_pp`. Corregido import faltante de `timedelta` (recuperó `DLR_2027-01/02/07/10`) y excluidos contratos `< 7d` de la interpolación.
+- [x] **Financiamiento PyME y Mercado de Dinero (`market_money_rates_daily`, `src/ingestion/money_market_adapter.py`, `src/models/money_market.py`):** `13.550` filas desde `2019-01-02`.
+  - BCRA v4.0 Monetarias (`% TNA`): IDs **`13`** (Adelanto CC), **`145`** (Adelanto CC Empresas ≥\$10M 1–7d), **`14`** (Préstamo personal), **`144`** (Préstamo personal priv.), **`11`** (BAIBAR privados), **`148`** (Call entidades locales), **`150`** (Pase terceros 1d). *(Documentos a sola firma / descontados ausentes en catálogo BCRA v4.0 — documentado sin inventar filas.)*
+  - Cauciones BYMA Open Data (`POST .../free/cauciones`): `CAUCION_ARS` y `CAUCION_USD` en buckets `1d`, `7d`, `30d`.
+  - Cargador CSV validado `load_manual_mav_csv()` (`data/manual_mav_cheques.csv`) para CPD/Pagarés MAV (sin links estáticos descargables en MAV).
+  - `compute_corporate_funding_cost_table()`: `TNA`, `TEA`, `TEM`, `tasa_real_ex_ante_pct` vs REM (`23.34%`), spreads vs `TAMAR` (`24.50%`) y `BADLAR` (`22.625%`).
+- [x] **7 Benchmarks globales (`src/ingestion/equities_adapter.py`, `is_benchmark = TRUE`):** `USDBRL`, `SOJA_CBOT` (+ helper `soja_cbot_cents_bu_to_usd_tn`), `SHV`, `QQQ`, `TLT`, `GLD`, `EWZ` (2019–2026). Aislamiento estricto verificado: `12` ADRs intactos en `signals_engine.py`.
+- [x] **Snapshots `data/published/*.parquet`:** `15` tablas, **`1.651 MB`** (`< 3 MB`). `quality_audit`: `YELLOW`, `critical=0`, `warnings=1`.
+- [x] **Suite de tests:** `tests/test_v74_money_market_and_futures.py` + sincronización aditiva de `pk_map` (`test_labs.py`) y `expected_bench` (`test_signals_engine.py`). Total: **`99 passed`**.
 
 ---
 

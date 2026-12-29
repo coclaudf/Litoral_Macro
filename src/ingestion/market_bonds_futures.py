@@ -365,6 +365,79 @@ def build_futures_proxies_from_bcra(con: duckdb.DuckDBPyConnection) -> pd.DataFr
     return pd.DataFrame(rows)
 
 
+URL_AMBITO_FUTURO_CURVE = "https://mercados.ambito.com/dolarfuturo/datos"
+_FUT_MESES_ES: Dict[str, int] = {
+    "enero": 1,
+    "febrero": 2,
+    "marzo": 3,
+    "abril": 4,
+    "mayo": 5,
+    "junio": 6,
+    "julio": 7,
+    "agosto": 8,
+    "septiembre": 9,
+    "setiembre": 9,
+    "octubre": 10,
+    "noviembre": 11,
+    "diciembre": 12,
+}
+
+
+def fetch_ambito_dolar_futuro_curve(tc_spot_ref: Optional[float] = None) -> pd.DataFrame:
+    """Captura la curva completa pública de contratos de dólar futuro (`DLR_YYYY-MM`) desde Ámbito."""
+    try:
+        r = requests.get(URL_AMBITO_FUTURO_CURVE, headers=HEADERS, verify=False, timeout=12)
+        r.raise_for_status()
+        payload = r.json()
+        if not isinstance(payload, dict):
+            return pd.DataFrame()
+        today = date.today()
+        fecha_val = today if today.weekday() < 5 else prev_ar_business_day(today)
+        rows: List[dict] = []
+        for item in payload.values():
+            if not isinstance(item, dict):
+                continue
+            raw_c = str(item.get("contrato", "")).strip()
+            m = re.search(r"([a-záéíóúñ]+)\s+(20\d{2})", raw_c, re.IGNORECASE)
+            if not m:
+                continue
+            mo = _FUT_MESES_ES.get(m.group(1).lower())
+            yr = int(m.group(2))
+            if mo is None:
+                continue
+            # Prioridad de precio: venta -> compra -> anterior
+            price = None
+            for fld in ("venta", "compra", "anterior"):
+                raw_v = str(item.get(fld, "")).strip()
+                if not raw_v or raw_v == "-":
+                    continue
+                val = _parse_ar_float(raw_v)
+                if val is not None and val > 0:
+                    price = float(val)
+                    break
+            if price is None:
+                continue
+            contract = f"DLR_{yr:04d}-{mo:02d}"
+            implied = ((price / tc_spot_ref) - 1.0) * 100.0 if tc_spot_ref and tc_spot_ref > 0 else np.nan
+            rows.append(
+                {
+                    "fecha": fecha_val,
+                    "contract": contract,
+                    "price": price,
+                    "tc_spot_ref": None if tc_spot_ref is None else float(tc_spot_ref),
+                    "implied_deval_pct": None if pd.isna(implied) else float(round(implied, 4)),
+                    "is_proxy": False,
+                    "fuente": "ambito_dolarfuturo_curve",
+                }
+            )
+        if not rows:
+            return pd.DataFrame()
+        return pd.DataFrame(rows).sort_values("contract").drop_duplicates(subset=["fecha", "contract"], keep="last").reset_index(drop=True)
+    except Exception as exc:
+        logger.warning("No se pudo leer curva Ámbito dólar futuro: %s", exc)
+        return pd.DataFrame()
+
+
 def ingest_market_bonds_and_futures(
     con: duckdb.DuckDBPyConnection,
     desde: str = "2019-01-01",
@@ -389,9 +462,11 @@ def ingest_market_bonds_and_futures(
     spot_ref = float(df_spots["tc_oficial_a3500"].iloc[-1]) if not df_spots.empty else None
 
     df_fut_live = fetch_ambito_dolar_futuro(tc_spot_ref=spot_ref)
+    df_fut_curve = fetch_ambito_dolar_futuro_curve(tc_spot_ref=spot_ref)
     df_fut_proxy = build_futures_proxies_from_bcra(con)
     df_fut_manual = load_manual_rofex_csv(tc_spot_map=tc_spot_map)
-    parts = [d for d in (df_fut_proxy, df_fut_live, df_fut_manual) if not d.empty]
+    # manual_rofex.csv al final para actuar como override prioritario en caso de misma (fecha, contract)
+    parts = [d for d in (df_fut_proxy, df_fut_live, df_fut_curve, df_fut_manual) if not d.empty]
     df_fut_all = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
     n_fut = upsert_df(con, "market_futures_daily", df_fut_all, ["fecha", "contract"])
 
@@ -399,6 +474,7 @@ def ingest_market_bonds_and_futures(
         "market_bonds_daily": n_bonds,
         "market_futures_daily": n_fut,
         "ambito_futuro_rows": len(df_fut_live),
+        "ambito_curve_rows": len(df_fut_curve),
         "manual_rofex_rows": len(df_fut_manual),
         "bond_meta": bond_meta,
     }

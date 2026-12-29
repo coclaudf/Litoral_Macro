@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 7.3 completado (Desdoble diagnóstico vs gatillos tácticos nivel+dirección, Gatekeeper unificado `8/8` `C1..C8`, reconciliación BADLAR y `market_pack_2026_12` v7.3). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 7.4 completado (Curva real de futuros FX y breakeven/sintético USD de LECAPs, financiamiento PyME/mercado de dinero `market_money_rates_daily` con BCRA v4.0 + Cauciones BYMA + CSV MAV opcional, y 7 benchmarks globales `is_benchmark=TRUE`). Listo para auditoría externa.
 > **Fecha:** 2026-12-29
 
 ---
@@ -1975,3 +1975,96 @@ tests/test_usd_risk_engine.py::test_usd_risk_monitor_summaries_and_monitor_integ
 
 ======================== 95 passed in 207.66s (0:03:27) ========================
 ```
+
+---
+
+## 19. Checkpoint 7.4 — Futuros FX, Financiamiento PyME / Mercado de Dinero y Benchmarks Globales (`2026-12-29`)
+
+### 19.1. Endpoints Reales Verificados y Fuentes No Disponibles (Cero Mocks)
+- **Curva de Futuros de Dólar (`is_proxy = FALSE`):**
+  - Verificado HTTP 200: `https://mercados.ambito.com/dolarfuturo/datos` (`11` contratos activos: `DLR_2026-12` .. `DLR_2027-11`; `Septiembre 2027` sin puntas omitido limpiamente). `load_manual_rofex_csv()` (`data/manual_rofex.csv`) se mantiene como override prioritario.
+  - No operativos / ausentes: `data912.com` (`/openapi.json` sin endpoints de futuros ni cauciones); `api.matbarofex.com.ar/v1/rest/instruments/all` (HTTP 502); `open.bymadata.com.ar/.../futures` (HTTP 401).
+- **Tasas Activas e Interbancarias Oficiales — API BCRA v4.0 (`% nominal anual`, `2019-01-02..2026-12-28`):**
+  - `ID 13`: Adelantos en cuenta corriente (`ADELANTO_CC / GENERAL / 1-30d`, 1.935 filas).
+  - `ID 145`: Adelantos en CC, 1–7d, ≥ \$10M a empresas del sector privado (`ADELANTO_CC / EMPRESAS_10M_1_7D / 1-7d`, 1.935 filas).
+  - `ID 14`: Préstamos personales (`PRESTAMO_PERSONAL / GENERAL / >180d`, 1.935 filas).
+  - `ID 144`: Préstamos personales otorgados al sector privado (`PRESTAMO_PERSONAL / SECTOR_PRIVADO / >180d`, 1.935 filas).
+  - `ID 11`: BAIBAR bancos privados (`CALL_INTERBANCARIO / BAIBAR_PRIVADOS / 1d`, 1.935 filas).
+  - `ID 148`: Préstamos entre entidades financieras locales (`CALL_INTERBANCARIO / ENTIDADES_LOCALES / 1d`, 1.935 filas).
+  - `ID 150`: Pases entre terceros a 1 día (`PASE_TERCEROS / MERCADO_1D / 1d`, 1.934 filas).
+  - *Ausente en catálogo BCRA v4.0:* `Documentos a sola firma / descontados` no figuran con ID propio en `/estadisticas/v4.0/Monetarias` (no se inventan datos).
+- **Caución Bursátil — BYMA Open Data (`POST https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free/cauciones`):**
+  - HTTP 200 sin clave (`T0=True, T1=True, T2=False, excludeZeroPxAndQty=True`). Capturados `6` buckets activos (`CAUCION_ARS` y `CAUCION_USD` en `1d`, `7d`, `30d`) al `2026-12-29`.
+- **CPD / Pagarés MAV:**
+  - `mav-sa.com.ar/reportes-y-novedades/informes-semanales/` responde HTTP 200 pero sin links estáticos descargables (`.pdf/.xlsx/.xls/.csv`); `/mercado/informes-diarios/` devuelve HTTP 404. Se implementó cargador validado `load_manual_mav_csv()` (`data/manual_mav_cheques.csv`) como fallback/override limpio.
+- **7 Benchmarks Globales (Yahoo Finance / v8, `is_benchmark = TRUE`):** `USDBRL` (`USDBRL=X`, 2.079 filas), `SOJA_CBOT` (`ZS=F`, 2.010 filas + helper `soja_cbot_cents_bu_to_usd_tn = px * 0.367437`), `SHV`, `QQQ`, `TLT`, `GLD`, `EWZ` (2.009 filas c/u, `2019-01-02..2026-12-29`). Aislamiento estricto: `market_equities_daily WHERE is_benchmark = FALSE` y `signals_engine.prepare_adr_features` conservan exactamente los `12` ADRs.
+
+### 19.2. Curva de Futuros FX y Breakeven / Sintético USD (`2026-12-29`, `settlement = 2026-12-30`)
+- Anclas spot: `A3500 = 1629.996` | `MEP clean = 1652.57`.
+- **Fix aplicado en `src/models/bonds_curves.py`:** se agregó el import faltante de `timedelta` (evitaba que `DLR_2027-01`, `DLR_2027-02`, `DLR_2027-07` y `DLR_2027-10` fueran descartados silenciosamente al ajustar fines de mes en sábado/domingo) y se excluyeron contratos residuales `< 7d` (`DLR_2026-12`) de la interpolación de LECAPs para evitar distorsión de roll.
+
+| Contrato | Vto | Días | Precio | Deval dir. % | Deval m/m % | TNA imp. % | TEA imp. % |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `DLR_2026-12` | `2026-12-31` | 1 | 1628.0 | -0.12 | -3.61 | -44.70 | -36.06 |
+| `DLR_2027-01` | `2027-01-29` | 30 | 1664.0 | 2.09 | 2.09 | 25.38 | 28.56 |
+| `DLR_2027-02` | `2027-02-26` | 58 | 1695.0 | 3.99 | 2.04 | 25.10 | 27.90 |
+| `DLR_2027-03` | `2027-03-31` | 91 | 1730.0 | 6.14 | 1.98 | 24.61 | 26.98 |
+| `DLR_2027-04` | `2027-04-30` | 121 | 1764.0 | 8.22 | 1.98 | 24.80 | 26.91 |
+| `DLR_2027-05` | `2027-05-31` | 152 | 1797.5 | 10.28 | 1.95 | 24.68 | 26.48 |
+| `DLR_2027-06` | `2027-06-30` | 182 | 1833.0 | 12.45 | 1.95 | 24.98 | 26.54 |
+| `DLR_2027-07` | `2027-07-30` | 212 | 1866.5 | 14.51 | 1.94 | 24.98 | 26.27 |
+| `DLR_2027-08` | `2027-08-31` | 244 | 1907.0 | 16.99 | 1.95 | 25.42 | 26.46 |
+| `DLR_2027-10` | `2027-10-29` | 303 | 2045.0 | 25.46 | 2.27 | 30.67 | 31.42 |
+| `DLR_2027-11` | `2027-11-30` | 335 | 2095.0 | 28.53 | 2.27 | 31.08 | 31.45 |
+
+| Ticker | Vto | Días | Precio | Payoff | TEA LECAP % | Ret. dir. ARS % | BE MEP | BE A3500 | TEA fut. % | TEA sint. USD % | Spread pp |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `T15E7` | `2027-01-15` | 16 | 159.31 | 161.10 | 29.03 | 1.12 | 1671.13 | 1648.31 | 28.71 | 0.25 | 0.32 |
+| `S29E7` | `2027-01-29` | 30 | 109.38 | 111.68 | 28.80 | 2.10 | 1687.30 | 1664.26 | 28.56 | 0.19 | 0.24 |
+| `S16F7` | `2027-02-16` | 48 | 102.17 | 105.67 | 29.14 | 3.42 | 1709.09 | 1685.75 | 28.14 | 0.79 | 1.01 |
+| `S26F7` | `2027-02-26` | 58 | 104.03 | 108.37 | 29.33 | 4.17 | 1721.51 | 1698.00 | 27.91 | 1.11 | 1.43 |
+| `S16A7` | `2027-04-16` | 107 | 101.83 | 109.86 | 29.55 | 7.89 | 1782.88 | 1758.53 | 26.94 | 2.06 | 2.61 |
+| `T30A7` | `2027-04-30` | 121 | 144.32 | 157.34 | 29.77 | 9.02 | 1801.65 | 1777.05 | 26.91 | 2.25 | 2.85 |
+| `T31Y7` | `2027-05-31` | 152 | 136.29 | 151.56 | 29.05 | 11.20 | 1837.72 | 1812.62 | 26.48 | 2.03 | 2.57 |
+| `T30J7` | `2027-06-30` | 182 | 137.22 | 156.04 | 29.40 | 13.72 | 1879.22 | 1853.55 | 26.54 | 2.26 | 2.86 |
+| `S16L7` | `2027-07-16` | 198 | 104.10 | 120.44 | 30.84 | 15.70 | 1911.96 | 1885.85 | 26.40 | 3.51 | 4.44 |
+| `S31G7` | `2027-08-31` | 244 | 103.29 | 124.49 | 32.22 | 20.52 | 1991.75 | 1964.55 | 26.46 | 4.55 | 5.75 |
+
+### 19.3. Costo Real de Financiamiento Empresario (`compute_corporate_funding_cost_table`)
+- Referencias (`bcra_daily` `2026-12-24`): `TAMAR = 24.500%`, `BADLAR = 22.625%`, `REM 12m = 23.34%`. Total `market_money_rates_daily = 13.550` filas.
+
+| Fecha | Tipo | Segmento | Plazo | Mon. | TNA % | TEA % | TEM % | Real ex-ante % | vs TAMAR (bps) | vs BADLAR (bps) |
+| :--- | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `2026-12-28` | `ADELANTO_CC` | `EMPRESAS_10M_1_7D` | `1-7d` | ARS | 28.890 | 33.040 | 2.407 | 7.87 | +439.0 | +626.5 |
+| `2026-12-28` | `ADELANTO_CC` | `GENERAL` | `1-30d` | ARS | 28.890 | 33.040 | 2.407 | 7.87 | +439.0 | +626.5 |
+| `2026-12-24` | `BENCHMARK_PASIVO` | `BADLAR` | `30-35d` | ARS | 22.625 | 25.125 | 1.885 | 1.45 | -187.5 | 0.0 |
+| `2026-12-24` | `BENCHMARK_PASIVO` | `TAMAR` | `30-35d` | ARS | 24.500 | 27.447 | 2.042 | 3.33 | 0.0 | +187.5 |
+| `2026-12-28` | `CALL_INTERBANCARIO` | `BAIBAR_PRIVADOS` | `1d` | ARS | 23.340 | 26.006 | 1.945 | 2.16 | -116.0 | +71.5 |
+| `2026-12-28` | `CALL_INTERBANCARIO` | `ENTIDADES_LOCALES` | `1d` | ARS | 23.430 | 26.117 | 1.953 | 2.25 | -107.0 | +80.5 |
+| `2026-12-29` | `CAUCION_ARS` | `BYMA_MERCADO` | `1d` | ARS | 25.100 | 28.199 | 2.092 | 3.94 | +60.0 | +247.5 |
+| `2026-12-29` | `CAUCION_ARS` | `BYMA_MERCADO` | `7d` | ARS | 26.308 | 29.724 | 2.192 | 5.18 | +180.8 | +368.3 |
+| `2026-12-29` | `CAUCION_ARS` | `BYMA_MERCADO` | `30d` | ARS | 24.181 | 27.050 | 2.015 | 3.01 | -31.9 | +155.6 |
+| `2026-12-28` | `PASE_TERCEROS` | `MERCADO_1D` | `1d` | ARS | 24.610 | 27.585 | 2.051 | 3.44 | +11.0 | +198.5 |
+| `2026-12-28` | `PRESTAMO_PERSONAL` | `GENERAL` / `SECTOR_PRIVADO` | `>180d` | ARS | 64.580 | 87.578 | 5.382 | 52.09 | +4008.0 | +4195.5 |
+| `2026-12-29` | `CAUCION_USD` | `BYMA_MERCADO` | `1d` | USD | 0.300 | 0.300 | 0.025 | — | — | — |
+| `2026-12-29` | `CAUCION_USD` | `BYMA_MERCADO` | `7d` | USD | 1.136 | 1.142 | 0.095 | — | — | — |
+| `2026-12-29` | `CAUCION_USD` | `BYMA_MERCADO` | `30d` | USD | 1.996 | 2.015 | 0.166 | — | — | — |
+
+### 19.4. Snapshots Parquet, `quality_audit` y Nota sobre Tests Existentes
+- **`data/published/`:** **`15` tablas**, **`1.651 MB`** (`< 3 MB`; `market_equities_daily.parquet` 975.0 KB, `market_bonds_daily.parquet` 324.1 KB, `fx_daily.parquet` 124.2 KB, `bcra_daily.parquet` 62.1 KB, `market_money_rates_daily.parquet` 57.6 KB, `itcrm_daily.parquet` 48.7 KB, `market_futures_daily.parquet` 30.2 KB, `equity_fundamentals_sec.parquet` 26.6 KB, resto `< 15 KB`).
+- **`quality_audit.py`:** `status=YELLOW critical=0 warnings=1` (`FX_MEP_OUTLIER_FLAGGED` protegido en `tc_mep_clean`).
+- **Nota transparente de sincronización de esquema en tests:** se agregaron dos entradas estrictamente aditivas exigidas por el nuevo esquema CP 7.4 (sin debilitar ni alterar ninguna aserción existente):
+  - `tests/test_labs.py`: clave `"market_money_rates_daily": ["fecha", "instrument_type", "segment", "tenor_bucket"]` en `pk_map`.
+  - `tests/test_signals_engine.py`: los 7 nuevos benchmarks (`USDBRL, SOJA_CBOT, SHV, QQQ, TLT, GLD, EWZ`) en `expected_bench` (`expected_adrs` permanece estrictamente en los `12` ADRs).
+
+### 19.5. Salida Real de `.venv/bin/pytest -v` (Checkpoint 7.4)
+```text
+tests/test_usd_risk_engine.py::test_usd_risk_monitor_summaries_and_monitor_integration PASSED [ 95%]
+tests/test_v74_money_market_and_futures.py::test_fx_futures_and_carry_breakeven_formulas_and_live PASSED [ 96%]
+tests/test_v74_money_market_and_futures.py::test_global_benchmarks_excluded_from_12_adrs PASSED [ 97%]
+tests/test_v74_money_market_and_futures.py::test_money_market_coverage_idempotency_and_mav_csv PASSED [ 98%]
+tests/test_v74_money_market_and_futures.py::test_corporate_funding_cost_no_lookahead_bias PASSED [100%]
+
+======================== 99 passed in 189.10s (0:03:09) ========================
+```
+

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
 
 import duckdb
@@ -891,3 +891,142 @@ def build_bonds_total_return_panel(
         return pd.DataFrame()
     return pd.DataFrame(series_map).sort_index()
 
+
+
+def compute_fx_futures_and_carry_breakeven(
+    con: duckdb.DuckDBPyConnection,
+    curves: Optional[Dict[str, object]] = None,
+) -> Dict[str, object]:
+    """Calcula curva de devaluación implícita de futuros FX (`DLR_YYYY-MM`) y breakeven / sintético USD de LECAPs."""
+    import calendar as _cal
+
+    if curves is None:
+        curves = run_live_curves(con, use_byma_fallback=False)
+
+    settle = date.fromisoformat(str(curves["settlement_date"]))
+
+    def _last_val(col: str) -> Optional[float]:
+        row = con.execute(
+            f"SELECT {col} FROM v_macro_business_days WHERE {col} IS NOT NULL ORDER BY fecha DESC LIMIT 1"
+        ).fetchone()
+        return float(row[0]) if row else None
+
+    spot_a3500 = _last_val("tc_oficial_a3500")
+    spot_mep = _last_val("tc_mep_clean")
+
+    # 1. Curva de futuros FX reales (is_proxy = FALSE, formato DLR_YYYY-MM)
+    df_fut_raw = con.execute(
+        """
+        SELECT fecha, contract, price, tc_spot_ref, fuente
+        FROM market_futures_daily
+        WHERE is_proxy = FALSE
+          AND contract LIKE 'DLR_%'
+          AND price > 0
+        ORDER BY fecha DESC, contract ASC
+        """
+    ).fetchdf()
+
+    fut_rows: List[dict] = []
+    if not df_fut_raw.empty and spot_a3500 and spot_a3500 > 0:
+        df_fut_raw["fecha"] = pd.to_datetime(df_fut_raw["fecha"]).dt.date
+        latest_f = df_fut_raw["fecha"].max()
+        df_f = df_fut_raw[df_fut_raw["fecha"] == latest_f].copy()
+        for _, r in df_f.iterrows():
+            contract = str(r["contract"])
+            try:
+                ym = contract.split("_", 1)[1]
+                yr, mo = int(ym[:4]), int(ym[5:7])
+                last_dom = _cal.monthrange(yr, mo)[1]
+                mat_dt = date(yr, mo, last_dom)
+                # Ajustar al viernes previo si fin de mes cae fin de semana
+                while mat_dt.weekday() >= 5:
+                    mat_dt = mat_dt - timedelta(days=1)
+            except Exception:
+                continue
+            days = (mat_dt - settle).days
+            if days <= 0:
+                continue
+            fut_px = float(r["price"])
+            ratio = fut_px / spot_a3500
+            deval_dir = (ratio - 1.0) * 100.0
+            deval_m = ((ratio ** (30.0 / days)) - 1.0) * 100.0
+            tna_imp = (ratio - 1.0) * (365.0 / days) * 100.0
+            tea_imp = ((ratio ** (365.0 / days)) - 1.0) * 100.0
+            fut_rows.append(
+                {
+                    "fecha": str(r["fecha"]),
+                    "contract": contract,
+                    "maturity": str(mat_dt),
+                    "days_to_maturity": int(days),
+                    "price": round(fut_px, 2),
+                    "spot_a3500_ref": round(spot_a3500, 4),
+                    "deval_directa_pct": round(deval_dir, 2),
+                    "deval_mensual_implicita_pct": round(deval_m, 2),
+                    "tna_implicita_pct": round(tna_imp, 2),
+                    "tea_implicita_pct": round(tea_imp, 2),
+                    "fuente": str(r["fuente"]),
+                }
+            )
+    futures_df = pd.DataFrame(fut_rows).sort_values("days_to_maturity").reset_index(drop=True) if fut_rows else pd.DataFrame()
+
+    # 2. Breakeven de LECAP/BONCAP (siempre calculado) + tasa sintética USD si hay futuros
+    lec_df = curves.get("lecap_boncap", pd.DataFrame())
+    be_rows: List[dict] = []
+    if not lec_df.empty:
+        interp_df = futures_df[futures_df["days_to_maturity"] >= 7] if not futures_df.empty else futures_df
+        if interp_df.empty and not futures_df.empty:
+            interp_df = futures_df
+        fut_days = interp_df["days_to_maturity"].to_numpy(dtype=float) if not interp_df.empty else np.array([])
+        fut_tnas = interp_df["tna_implicita_pct"].to_numpy(dtype=float) if not interp_df.empty else np.array([])
+        for _, r in lec_df.iterrows():
+            sym = str(r["symbol"])
+            px = float(r["price"])
+            payoff = float(r["final_payoff"]) if "final_payoff" in r and pd.notna(r["final_payoff"]) else float(LECAP_BONCAP_SPECS.get(sym, (settle, 0.0))[1])
+            if px <= 0 or payoff <= 0:
+                continue
+            mat_dt = date.fromisoformat(str(r["maturity"]))
+            days = max(1, (mat_dt - settle).days)
+            tea_lec = float(r["tea"])
+            mult = payoff / px
+            ret_dir_pct = (mult - 1.0) * 100.0
+            be_mep = None if not spot_mep else round(spot_mep * mult, 2)
+            be_a3500 = None if not spot_a3500 else round(spot_a3500 * mult, 2)
+
+            tna_fut_interp = None
+            tea_fut_interp = None
+            tea_sint_usd = None
+            spread_pp = None
+            if len(fut_days) >= 1:
+                tna_f = float(np.interp(days, fut_days, fut_tnas))
+                tna_fut_interp = round(tna_f, 2)
+                tea_f = ((1.0 + (tna_f / 100.0) * (days / 365.0)) ** (365.0 / days)) - 1.0
+                tea_fut_interp = round(tea_f * 100.0, 2)
+                tea_sint_usd = round(((1.0 + tea_lec) / (1.0 + tea_f) - 1.0) * 100.0, 2)
+                spread_pp = round((tea_lec - tea_f) * 100.0, 2)
+
+            be_rows.append(
+                {
+                    "symbol": sym,
+                    "maturity": str(mat_dt),
+                    "days_to_maturity": int(days),
+                    "price": round(px, 2),
+                    "final_payoff": round(payoff, 4),
+                    "tea_lecap_pct": round(tea_lec * 100.0, 2),
+                    "retorno_directo_ars_pct": round(ret_dir_pct, 2),
+                    "breakeven_mep": be_mep,
+                    "breakeven_a3500": be_a3500,
+                    "tna_futuro_interp_pct": tna_fut_interp,
+                    "tea_futuro_interp_pct": tea_fut_interp,
+                    "tea_sintetica_usd_pct": tea_sint_usd,
+                    "spread_lecap_vs_futuro_pp": spread_pp,
+                }
+            )
+    be_df = pd.DataFrame(be_rows).sort_values("days_to_maturity").reset_index(drop=True) if be_rows else pd.DataFrame()
+
+    return {
+        "settlement_date": str(settle),
+        "spot_a3500": None if spot_a3500 is None else round(spot_a3500, 4),
+        "spot_mep_clean": None if spot_mep is None else round(spot_mep, 2),
+        "futures_curve_df": futures_df,
+        "lecap_breakeven_df": be_df,
+    }

@@ -40,6 +40,7 @@ def test_replay_snapshot_strict_zero_lookahead(tmp_path: Path) -> None:
         "fundamentals_monthly": ["fecha_ym"],
         "market_bonds_daily": ["fecha", "symbol"],
         "market_futures_daily": ["fecha", "contract"],
+        "market_money_rates_daily": ["fecha", "instrument_type", "segment", "tenor_bucket"],
         "market_equities_daily": ["fecha", "symbol"],
         "equity_fundamentals_sec": ["symbol", "fiscal_end", "filed_date"],
         "sectoral_monthly": ["fecha_ym"],

@@ -29,6 +29,7 @@ from src.ingestion.equities_adapter import ingest_equities_daily
 from src.ingestion.fundamentals_adapter import ingest_fundamentals_monthly
 from src.ingestion.itcrm_rem_adapter import ingest_itcrm_rem
 from src.ingestion.market_bonds_futures import ingest_market_bonds_and_futures
+from src.ingestion.money_market_adapter import ingest_money_market_daily
 from src.ingestion.run_phase1 import populate_business_calendar
 from src.ingestion.sec_fundamentals_adapter import ingest_sec_fundamentals
 from src.ingestion.sectoral_adapter import fetch_cammesa_sadi_daily, ingest_sectoral_all
@@ -105,6 +106,7 @@ def run_update(
             _run_step(steps, errors, "bcra_daily", lambda: ingest_bcra_daily(con, desde=desde), tolerant)
             _run_step(steps, errors, "itcrm_rem", lambda: ingest_itcrm_rem(con, desde=desde), tolerant)
             _run_step(steps, errors, "market_bonds_futures", lambda: ingest_market_bonds_and_futures(con, desde=desde), tolerant)
+            _run_step(steps, errors, "market_money_rates_daily", lambda: ingest_money_market_daily(con, desde=desde), tolerant)
             _run_step(steps, errors, "market_equities_daily", lambda: ingest_equities_daily(con, desde=desde), tolerant)
             _run_step(steps, errors, "fx_daily", lambda: ingest_fx_daily(con, desde=desde), tolerant)
             _run_step(steps, errors, "embi_daily", lambda: ingest_embi_daily(con, desde=desde), tolerant)
