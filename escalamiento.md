@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-29` (Checkpoint 6.2 — Fundamentales SEC EDGAR `20-F` + Filtro Anti-Trampa de Valor + Corrección Replay Encadenado)
+> **Última actualización:** `2026-12-29` (Checkpoint 7.0 — Carteras por Perfil/Estilo + Régimen de Tendencia + Seguimiento con Memoria)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
@@ -59,8 +59,12 @@ Litoral_Macro/
 │   ├── models/
 │   │   ├── bonds_curves.py              # Valuación TIR, Duration, Paridad, Spreads AL/GD, Breakeven vs REM
 │   │   ├── carry_engine.py              # Carry BADLAR→TAMAR, semáforo 5 scores, backtest 2019–2026
-│   │   ├── signals_engine.py            # Señales v5.1: Pesos homogéneo, Soberanos AL/GD, ADRs Top-4/7, badges OOS
-│   │   ├── replay_lab.py                # Laboratorio Histórico "Máquina del Tiempo" (as-of estricto)
+│   │   ├── usd_risk_engine.py           # Semáforo propio de Riesgo USD/Global (EMBI + VIX + US10Y/DXY + WTI)
+│   │   ├── fundamentals_engine.py       # Calidad fundamental causal SEC 20-F + filtro Anti-Trampa de Valor
+│   │   ├── signals_engine.py            # Señales v6.2: Pesos, Soberanos AL/GD, ADRs Rev-63d + SEC, badges OOS
+│   │   ├── portfolio_profiles.py        # 3 Perfiles × 4 Estilos, Régimen Tendencia ADR, Ex-Ante/Ex-Post, Backtest
+│   │   ├── portfolio_tracker.py         # Seguimiento con memoria, CRUD privado DuckDB+JSON, órdenes e informes MD
+│   │   ├── replay_lab.py                # Laboratorio Histórico "Máquina del Tiempo" (as-of + escala USD)
 │   │   ├── scenario_lab.py              # Laboratorio Prospectivo "What-If" (flujos + betas OLS 5d)
 │   │   └── market_monitor.py            # Monitor 1D/7D/1M/YTD/1A, gráfico estilo broker y comparador Base 100
 │   ├── agents/
@@ -68,11 +72,11 @@ Litoral_Macro/
 │   │   └── anomaly_cleaner.py           # Agente solo por excepción (0 tokens si no hay alertas)
 │   └── ops/
 │       ├── update_all.py                # CLI determinístico (--daily, --monthly, --docs, --all, --tolerant)
-│       └── quality_audit.py             # Auditoría de frescura, outliers FX y citas → JSON/MD
-└── tests/                               # Suite pytest completa (60+ tests)
+│       └── quality_audit.py             # Auditoría de frescura, outliers FX, cobertura SEC y citas → JSON/MD
+└── tests/                               # Suite pytest completa (80 tests)
 ```
 
-### 2.2. Esquema DuckDB (13 tablas base + 2 vistas)
+### 2.2. Esquema DuckDB (14 tablas base públicas + 1 privada local + 2 vistas)
 - **Tablas base (`BASE_TABLES` en `src/utils/db.py`):**
   1. `ar_business_calendar` (PK `fecha`)
   2. `bcra_daily` (PK `fecha`)
@@ -84,9 +88,12 @@ Litoral_Macro/
   8. `market_bonds_daily` (PK `fecha, symbol`)
   9. `market_futures_daily` (PK `fecha, contract`)
   10. `market_equities_daily` (PK `fecha, symbol`)
-  11. `sectoral_monthly` (PK `fecha_ym`)
-  12. `cammesa_demand_daily` (PK `fecha, region`)
-  13. `agent_extractions` (PK `doc_id`)
+  11. `equity_fundamentals_sec` (PK `symbol, fiscal_end, filed_date`)
+  12. `sectoral_monthly` (PK `fecha_ym`)
+  13. `cammesa_demand_daily` (PK `fecha, region`)
+  14. `agent_extractions` (PK `doc_id`)
+- **Tabla privada local (NO incluida en `BASE_TABLES`, excluida de GitHub):**
+  - `saved_portfolios` (PK `portfolio_id`) + respaldo local automático `data/saved_portfolios.json` (gitignored).
 - **Vistas analíticas:**
   - `v_macro_daily`: unión diaria con rezagos causales (`fecha_disponible_rin <= fecha`, `fecha_disponible_fiscal <= fecha`).
   - `v_macro_business_days`: misma lógica filtrada estrictamente a días hábiles argentinos vía `ar_business_calendar`.
@@ -111,7 +118,8 @@ Litoral_Macro/
 | Fase 5.2 (CP 5.2) | `7b7b042` | Nuevo módulo **`src/models/market_monitor.py`** y página **"Monitor de Mercado & Comparador"** (tabla con cierres + `1D/7D/1M/YTD/1A` + `ruedas_hist` + fuente, gráfico histórico estilo broker con `1D..MAX`, línea/velas OHLC + volumen + conversión USD MEP, y comparador multi-activo Base 100 con correlación) + fecha de últimos cierres en sidebar + **`escalamiento.md`**. `64 passed`. |
 | Fase 6.0 (CP 6.0) | `2b7c8d9` | **Motor ADR USD Reversión Relativa 63d + Histéresis Top-4/7 + Tope Sectorial máx. 2 + Desacople del Semáforo Carry ARS** (con explicación técnica autoexplicada y sensibilidad `1,0%`). Replay `2025-12-31 → 2026-03-31` pasó de **`-5,33%` (DD `-15,0%`)** a **`+5,77%` (DD `-5,6%`, Sh `+1,41`)**. `64 passed`. |
 | Fase 6.1 (CP 6.1) | `467c645` | **Factores Globales (`VIX, US10Y, DXY, WTI`) + Semáforo Propio de Riesgo USD (`usd_risk_engine.py`)** integrado en Tablero de Órdenes (4ta sub-pestaña), Replay Lab, Monitor de Mercado y `data/published/` (`1,281 MB`, 18/18 tickers OK). Overlay GD30D `Full +57,10%` (`DD -47,57%`) vs B&H `+42,75%` (`DD -51,81%`); Overlay ADRs EW `Full +197,88%` (`DD -71,87%`) vs B&H `+154,87%` (`DD -78,44%`). `67 passed`. |
-| **Fase 6.2 (CP 6.2)** | *(actual)* | **Fundamentales SEC EDGAR `20-F/20-F/A` (`equity_fundamentals_sec`, 320 filas, 12/12 ADRs) + Filtro Anti-Trampa de Valor (`fundamentals_engine.py`) + Fix Replay Encadenado.** Mensual v6.2 `Full +412,29%` (`Sh +0,6693`), `OOS +395,56%` (`Sh +1,0424`), `YTD 2026 -28,97%` vs B&H `-26,41%`; Semanal v6.2 `OOS +398,73%` (`DD -47,50%`), `YTD 2026 -30,43%`. `EDN` marcada `TRAMPA_VALOR` (`DN/EBIT 10,5x, MgnOp 2,1%`). Corregido doble cobro en `model_usd` en `run_chained_experiment` y escalado automático del bloque USD por `usd_semaforo` (`1.0 / 0.70 / 0.35`). `data/published/` `1,307 MB` (`14` tablas). `73 passed`. |
+| Fase 6.2 (CP 6.2) | `9c14951` | **Fundamentales SEC EDGAR `20-F/20-F/A` (`equity_fundamentals_sec`, 320 filas, 12/12 ADRs) + Filtro Anti-Trampa de Valor (`fundamentals_engine.py`) + Fix Replay Encadenado.** Mensual v6.2 `Full +412,29%` (`Sh +0,6693`), `OOS +395,56%` (`Sh +1,0424`), `YTD 2026 -28,97%` vs B&H `-26,41%`; Semanal v6.2 `OOS +398,73%` (`DD -47,50%`), `YTD 2026 -30,43%`. `EDN` marcada `TRAMPA_VALOR` (`DN/EBIT 10,5x, MgnOp 2,1%`). Corregido doble cobro en `model_usd` en `run_chained_experiment` y escalado automático del bloque USD por `usd_semaforo` (`1.0 / 0.70 / 0.35`). `data/published/` `1,307 MB` (`14` tablas). `73 passed`. |
+| **Fase 7.0 (CP 7.0)** | *(actual)* | **Módulo `"8. Carteras por Perfil y Seguimiento"`:** 3 Perfiles (`Conservador/Moderado/Agresivo`) × 4 Estilos + **Capa Causal de Régimen de Tendencia ADR** (`2026-09-25` detectado `BAJISTA`: caída 3M Moderado **`-2,27%`** vs `-5,75%` previo; YTD 2026 **`-5,29%` Cons. / `-13,29%` Mod. / `-18,39%` Agres.** vs `-26,54%` EW) + generadores **Ex-Ante / Ex-Post** + **Seguimiento con Memoria (`saved_portfolios` privada + `data/saved_portfolios.json`)** + órdenes incrementales e informe Markdown. `80 passed`. |
 
 ---
 
@@ -156,7 +164,7 @@ Litoral_Macro/
   - **Optimización de frontera eficiente (Markowitz con contracción Ledoit-Wolf / Black-Litterman)** como herramienta estrictamente exploratoria.
 
 ### Largo Plazo (v7.0 — Plataforma Institucional)
-- [ ] **Seguimiento de cartera real (Portfolio Tracker):** cargar tenencias reales (cantidad, precio promedio de compra, fecha), calcular P&L realizado/no realizado en USD y ARS reales, exposición por moneda/legislación/sector y alertas automáticas de stop `ATR(14)` y vencimientos de cupones/LECAPs.
+- [x] **Seguimiento de carteras modelo / clientes con memoria (`portfolio_profiles.py` + `portfolio_tracker.py`):** 3 Perfiles × 4 Estilos, Régimen de Tendencia ADR, generación Ex-Ante/Ex-Post, persistencia privada (`saved_portfolios` + `data/saved_portfolios.json`), órdenes incrementales con histéresis Top-7 e informe Markdown *(completado en CP 7.0; pendiente futuro: tenencias por cantidad de nominales/precio promedio real).*
 - [ ] **Calendario de eventos macro/mercado:** vencimientos de deuda Tesoro/LECAPs, licitaciones, pago de cupones soberanos, publicación de IPC INDEC, REM BCRA, reuniones Fed y balances trimestrales (`6-K`) de los 12 ADRs.
 - [ ] **Extracción documental incremental en `daily_update.yml`:** monitorear automáticamente nuevas Comunicaciones "A" del BCRA y filings `6-K`/`20-F` en SEC EDGAR (`YPF`, `GGAL`, `BMA`, `PAM`, `VIST`, `TGS`), manteniendo verificación estricta de citas textuales.
 - [ ] **API REST ligera (FastAPI opcional)** sobre los mismos Parquet/DuckDB para consumir precios, curvas y señales desde Excel/Power BI/Sheets.

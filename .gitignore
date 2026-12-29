@@ -21,6 +21,7 @@ data/*.tmp
 data/logs/
 data/docs_cache/
 data/sipa_cache/
+data/saved_portfolios.json
 
 # Snapshots Parquet portables para Streamlit Community Cloud / GitHub Actions
 !data/published/

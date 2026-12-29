@@ -55,6 +55,25 @@ from src.models.scenario_lab import (
     run_what_if_scenario,
     suggest_current_portfolio_weights,
 )
+from src.models.portfolio_profiles import (
+    HORIZON_OPTIONS,
+    PROFILE_SPECS,
+    STYLE_TILTS,
+    backtest_profiles_suite,
+    build_model_portfolio_ex_ante,
+    classify_asset_bucket,
+    compute_ex_post_optimal_portfolio,
+)
+from src.models.portfolio_tracker import (
+    delete_portfolio,
+    evaluate_and_rebalance_portfolio,
+    export_portfolios_json,
+    get_saved_portfolio,
+    import_portfolios_json,
+    list_saved_portfolios,
+    render_portfolio_report_md,
+    save_portfolio,
+)
 from src.models.signals_engine import build_unified_signals
 from src.ops.quality_audit import LATEST_JSON, run_quality_audit
 from src.ops.update_all import run_update
@@ -1241,6 +1260,393 @@ def render_market_monitor_page() -> None:
             st.plotly_chart(fig_h, use_container_width=True)
 
 
+@st.cache_data(ttl=600)
+def load_profiles_backtest_cached() -> dict:
+    con = _open_readonly()
+    try:
+        return backtest_profiles_suite(con, rebalance_step=21, round_trip_cost=0.005)
+    finally:
+        con.close()
+
+
+def render_profiles_tracker_page() -> None:
+    st.header("Carteras por Perfil y Seguimiento")
+    st.caption(
+        "Módulo institucional (estilo reporte PXQ / EcoGo): combina **3 Perfiles** (`Conservador / Moderado / Agresivo`), "
+        "**4 Estilos**, una **Capa Causal de Régimen de Tendencia ADR** y **Seguimiento con Memoria** de carteras guardadas "
+        "manualmente (guardado privado local en `saved_portfolios` + respaldo `data/saved_portfolios.json`, fuera de GitHub)."
+    )
+
+    min_d, _max_d, b_dates = load_replay_bounds()
+    last_avail = b_dates[-1]
+
+    tab_gen, tab_trk, tab_val = st.tabs(
+        [
+            "Generador de Carteras (Ex-Ante vs Ex-Post)",
+            "Seguimiento y Rebalanceo con Memoria",
+            "Validación Histórica (3 Perfiles 2021–2026)",
+        ]
+    )
+
+    # ------------------------------------------------------------------
+    # Sub-pestaña 1: Generador Ex-Ante vs Ex-Post + Guardado Manual
+    # ------------------------------------------------------------------
+    with tab_gen:
+        c1, c2, c3, c4 = st.columns(4)
+        perfil = c1.selectbox("Perfil de riesgo:", list(PROFILE_SPECS.keys()), index=1, key="pf_perfil")
+        estilo = c2.selectbox("Estilo de cartera:", list(STYLE_TILTS.keys()), index=0, key="pf_estilo")
+        plazo = c3.selectbox("Plazo objetivo:", HORIZON_OPTIONS, index=1, key="pf_plazo")
+        fecha_base = c4.date_input(
+            "Fecha base (hoy o histórica):",
+            value=last_avail,
+            min_value=min_d,
+            max_value=last_avail,
+            key="pf_fecha_base",
+        )
+        st.caption(PROFILE_SPECS[perfil]["descripcion"])
+
+        sub_exante, sub_expost = st.tabs(
+            [
+                "Opción B — Cartera Esperada por el Modelo (Ex-Ante Causal)",
+                "Opción A — Mejor Cartera Posible (Ex-Post Histórica)",
+            ]
+        )
+
+        with sub_exante:
+            con = _open_readonly()
+            try:
+                ex_ante = build_model_portfolio_ex_ante(con, fecha_base, perfil=perfil, estilo=estilo)
+                side_rows = []
+                for pf_name in PROFILE_SPECS:
+                    p_tmp = build_model_portfolio_ex_ante(con, fecha_base, perfil=pf_name, estilo=estilo)
+                    eb = p_tmp["effective_buckets"]
+                    side_rows.append(
+                        {
+                            "Perfil": pf_name,
+                            "CASH_USD %": round(eb["CASH_USD"] * 100, 1),
+                            "PESOS %": round(eb["PESOS"] * 100, 1),
+                            "SOV_USD %": round(eb["SOV_USD"] * 100, 1),
+                            "ADRS %": round(eb["ADRS"] * 100, 1),
+                            "ADRs elegidos": ", ".join(p_tmp["selected_adrs"]) if p_tmp["selected_adrs"] else "—",
+                        }
+                    )
+            finally:
+                con.close()
+
+            reg = ex_ante["regime_summary"]
+            rk1, rk2, rk3, rk4 = st.columns(4)
+            rk1.metric("Semáforo Carry ARS", reg["carry_semaforo"], f"Score {reg['carry_score']}")
+            rk2.metric("Riesgo USD Global", reg["usd_semaforo"], f"Score {reg['usd_score']}")
+            rk3.metric("Tendencia ADRs", reg["trend_regime"], f"Amplitud {reg['breadth_above_sma50']}/12")
+            rk4.metric("Caja USD Efectiva", f"{ex_ante['effective_buckets']['CASH_USD']*100:.1f}%")
+
+            col_l, col_r = st.columns([1.1, 1.4])
+            with col_l:
+                eb = ex_ante["effective_buckets"]
+                fig_pie = px.pie(
+                    pd.DataFrame({"Clase": list(eb.keys()), "Peso %": [v * 100 for v in eb.values()]}),
+                    names="Clase",
+                    values="Peso %",
+                    title=f"Asignación Efectiva ({perfil} · {estilo})",
+                    hole=0.45,
+                )
+                fig_pie.update_layout(height=300)
+                st.plotly_chart(fig_pie, use_container_width=True)
+            with col_r:
+                st.markdown("**Detalle de Instrumentos Sugeridos**")
+                w_df = pd.DataFrame(
+                    [
+                        {
+                            "Activo": k,
+                            "Clase": classify_asset_bucket(k),
+                            "Peso %": round(v * 100.0, 2),
+                            "Nota": ex_ante["adr_notes"].get(k, "Asignación por régimen/perfil"),
+                        }
+                        for k, v in sorted(ex_ante["weights"].items(), key=lambda x: x[1], reverse=True)
+                    ]
+                )
+                st.dataframe(w_df, use_container_width=True, hide_index=True)
+
+            st.markdown("**Lectura Ejecutiva (para informe de clientes)**")
+            for b in ex_ante["rationale_bullets"]:
+                st.markdown(f"- {b}")
+
+            st.markdown("**Comparativa rápida de los 3 perfiles hoy (mismo estilo)**")
+            st.dataframe(pd.DataFrame(side_rows), use_container_width=True, hide_index=True)
+
+            with st.form("form_save_ex_ante"):
+                default_nm = f"{perfil} {estilo} ({fecha_base}, {plazo})"
+                nm_ea = st.text_input("Nombre para guardar esta cartera:", value=default_nm)
+                nt_ea = st.text_input("Notas / cliente / contexto:", value="")
+                if st.form_submit_button("💾 Guardar Cartera Ex-Ante para Seguimiento"):
+                    con_w = get_connection(DB_PATH)
+                    try:
+                        saved = save_portfolio(
+                            con_w,
+                            nombre=nm_ea,
+                            fecha_base=ex_ante["as_of_date"],
+                            plazo_horizonte=plazo,
+                            perfil=perfil,
+                            estilo=estilo,
+                            modo_origen="Ex-Ante Modelo",
+                            weights=ex_ante["weights"],
+                            notas=nt_ea,
+                        )
+                        st.success(f"Cartera guardada: **{saved['nombre']}** (`{saved['portfolio_id']}`).")
+                    finally:
+                        con_w.close()
+
+        with sub_expost:
+            e1, e2, e3 = st.columns(3)
+            default_ep_start = max(min_d, date(last_avail.year, 1, 2))
+            ep_start = e1.date_input("Desde:", value=default_ep_start, min_value=min_d, max_value=last_avail, key="ep_start")
+            ep_end = e2.date_input("Hasta:", value=last_avail, min_value=min_d, max_value=last_avail, key="ep_end")
+            ep_obj = e3.selectbox("Objetivo de optimización:", ["max_sharpe", "max_return"], key="ep_obj")
+
+            if ep_end <= ep_start:
+                st.warning("La fecha 'Hasta' debe ser posterior a 'Desde'.")
+            else:
+                if st.button("Calcular Mejor Cartera Posible (Ex-Post)", type="primary"):
+                    con = _open_readonly()
+                    try:
+                        ex_post = compute_ex_post_optimal_portfolio(
+                            con, ep_start, ep_end, perfil=perfil, estilo=estilo, objective=ep_obj
+                        )
+                        ea_ref = build_model_portfolio_ex_ante(con, ep_start, perfil=perfil, estilo=estilo)
+                        sim_ea_ref = simulate_historical_experiment(con, ep_start, ep_end, ea_ref["weights"])
+                    finally:
+                        con.close()
+                    st.session_state["last_ex_post"] = (ex_post, sim_ea_ref)
+
+                if "last_ex_post" in st.session_state:
+                    ex_post, sim_ea_ref = st.session_state["last_ex_post"]
+                    st.warning(ex_post["ex_post_warning"])
+                    mp = ex_post["metrics"]
+                    mea = sim_ea_ref["metrics"]["user"]
+                    mew = ex_post["benchmark_ew"]
+
+                    kp1, kp2, kp3 = st.columns(3)
+                    kp1.metric("Ex-Post Óptima (USD)", f"{mp['retorno_acum']*100:+.2f}%", f"Sharpe {mp['sharpe']:+.2f}")
+                    kp2.metric("Ex-Ante Modelo en 'Desde'", f"{mea['retorno_acum']*100:+.2f}%", f"Sharpe {mea['sharpe']:+.2f}")
+                    kp3.metric("Equal-Weight ADRs", f"{mew['retorno_acum']*100:+.2f}%", f"MaxDD {mew['max_drawdown']*100:.2f}%")
+
+                    w_ep = pd.DataFrame(
+                        [
+                            {"Activo": k, "Clase": classify_asset_bucket(k), "Peso %": round(v * 100.0, 2)}
+                            for k, v in sorted(ex_post["weights"].items(), key=lambda x: x[1], reverse=True)
+                        ]
+                    )
+                    st.dataframe(w_ep, use_container_width=True, hide_index=True)
+
+                    with st.form("form_save_ex_post"):
+                        nm_ep = st.text_input(
+                            "Nombre para guardar referencia Ex-Post:",
+                            value=f"Ex-Post {ex_post['perfil']} ({ex_post['start_date']}→{ex_post['end_date']})",
+                        )
+                        nt_ep = st.text_input("Notas:", value=f"Objetivo {ex_post['objective']}")
+                        if st.form_submit_button("💾 Guardar Referencia Ex-Post"):
+                            con_w = get_connection(DB_PATH)
+                            try:
+                                saved = save_portfolio(
+                                    con_w,
+                                    nombre=nm_ep,
+                                    fecha_base=date.fromisoformat(ex_post["start_date"]),
+                                    plazo_horizonte=plazo,
+                                    perfil=ex_post["perfil"],
+                                    estilo=ex_post["estilo"],
+                                    modo_origen="Ex-Post Óptima",
+                                    weights=ex_post["weights"],
+                                    notas=nt_ep,
+                                )
+                                st.success(f"Referencia guardada: **{saved['nombre']}** (`{saved['portfolio_id']}`).")
+                            finally:
+                                con_w.close()
+
+    # ------------------------------------------------------------------
+    # Sub-pestaña 2: Seguimiento y Rebalanceo con Memoria
+    # ------------------------------------------------------------------
+    with tab_trk:
+        con_r = get_connection(DB_PATH)
+        try:
+            df_saved = list_saved_portfolios(con_r)
+        finally:
+            con_r.close()
+
+        if df_saved.empty:
+            st.info(
+                "Todavía no hay carteras guardadas. Usá la pestaña **Generador de Carteras** y hacé clic en "
+                "**Guardar Cartera** para iniciar el seguimiento con memoria (nunca se guardan automáticamente)."
+            )
+        else:
+            options = {
+                r["portfolio_id"]: f"{r['nombre']} | {r['perfil']} · {r['estilo']} | Base {r['fecha_base']} | {r['plazo_horizonte']}"
+                for _, r in df_saved.iterrows()
+            }
+            sel_id = st.selectbox("Elegí una cartera guardada:", list(options.keys()), format_func=lambda x: options[x])
+            con_p = get_connection(DB_PATH)
+            try:
+                pf_obj = get_saved_portfolio(con_p, sel_id)
+            finally:
+                con_p.close()
+
+            eval_d = st.date_input(
+                "Evaluar y rebalancear al cierre de:",
+                value=last_avail,
+                min_value=pf_obj["fecha_base"],
+                max_value=last_avail,
+                key=f"trk_eval_{sel_id}",
+            )
+            tx_rt = st.slider("Costo transaccional ida/vuelta (%)", 0.0, 2.0, 0.5, 0.1, key="trk_tx")
+
+            con_ev = _open_readonly()
+            try:
+                ev = evaluate_and_rebalance_portfolio(con_ev, pf_obj, eval_date=eval_d, tx_cost_roundtrip=tx_rt / 100.0)
+            finally:
+                con_ev.close()
+
+            st.caption(
+                f"Origen: `{pf_obj['modo_origen']}` | Plazo: `{pf_obj['plazo_horizonte']}` | "
+                f"ADRs con memoria (histéresis Top-7): `{', '.join(ev['held_adrs']) if ev['held_adrs'] else 'ninguno'}`"
+            )
+            if ev["performance"]:
+                mu = ev["performance"]["user"]
+                mew = ev["performance"]["equal_weight"]
+                t1, t2, t3, t4 = st.columns(4)
+                t1.metric("Retorno USD observado", f"{mu['retorno_acum']*100:+.2f}%", f"vs EW {mew['retorno_acum']*100:+.2f}%")
+                t2.metric("Max Drawdown", f"{mu['max_drawdown']*100:.2f}%")
+                t3.metric("Volatilidad Anual", f"{mu['vol_anual']*100:.2f}%")
+                t4.metric("Turnover / Costo est.", f"{ev['turnover_sugerido_pct']:.1f}%", f"Costo {ev['costo_estimado_pct']:.3f}%")
+
+                ec = ev["equity_curve"]
+                fig_ev = go.Figure()
+                fig_ev.add_trace(go.Scatter(x=ec["fecha"], y=ec["user_usd"], name=pf_obj["nombre"]))
+                fig_ev.add_trace(go.Scatter(x=ec["fecha"], y=ec["equal_weight_usd"], name="Equal-Weight", line=dict(dash="dash")))
+                fig_ev.add_trace(go.Scatter(x=ec["fecha"], y=ec["cash_usd"], name="Cash USD", line=dict(dash="dot")))
+                fig_ev.update_layout(title="Evolución Real en USD (Base 1.0)", height=320)
+                st.plotly_chart(fig_ev, use_container_width=True)
+
+            st.markdown("**Órdenes Incrementales Sugeridas con Memoria (banda muerta ±1.5 pp)**")
+            st.dataframe(ev["rebalance_orders"], use_container_width=True, hide_index=True)
+
+            if not ev["asset_contributions"].empty:
+                with st.expander("Ver atribución por activo en el período"):
+                    st.dataframe(ev["asset_contributions"], use_container_width=True, hide_index=True)
+
+            md_report = render_portfolio_report_md(ev)
+            bc1, bc2, bc3, bc4 = st.columns(4)
+            bc1.download_button(
+                "📄 Informe Markdown",
+                data=md_report,
+                file_name=f"informe_{sel_id}_{ev['actual_eval_date']}.md",
+                mime="text/markdown",
+            )
+            bc2.download_button(
+                "📥 Órdenes CSV",
+                data=ev["rebalance_orders"].to_csv(index=False).encode("utf-8"),
+                file_name=f"ordenes_{sel_id}_{ev['actual_eval_date']}.csv",
+                mime="text/csv",
+            )
+            if bc3.button("🔄 Guardar foto rebalanceada"):
+                con_w = get_connection(DB_PATH)
+                try:
+                    new_pf = save_portfolio(
+                        con_w,
+                        nombre=f"{pf_obj['nombre']} [Rebal {ev['actual_eval_date']}]",
+                        fecha_base=date.fromisoformat(ev["actual_eval_date"]),
+                        plazo_horizonte=pf_obj["plazo_horizonte"],
+                        perfil=pf_obj["perfil"],
+                        estilo=pf_obj["estilo"],
+                        modo_origen="Rebalanceada con Memoria",
+                        weights=ev["target_weights"],
+                        notas=f"Derivada de {pf_obj['portfolio_id']}",
+                    )
+                    st.success(f"Guardada nueva foto: **{new_pf['nombre']}**.")
+                    st.rerun()
+                finally:
+                    con_w.close()
+            if bc4.button("🗑️ Eliminar cartera"):
+                con_w = get_connection(DB_PATH)
+                try:
+                    delete_portfolio(con_w, sel_id)
+                    st.rerun()
+                finally:
+                    con_w.close()
+
+        with st.expander("Backup / Portabilidad JSON de carteras guardadas"):
+            con_b = get_connection(DB_PATH)
+            try:
+                raw_exp = export_portfolios_json(con_b)
+            finally:
+                con_b.close()
+            st.download_button(
+                "⬇️ Exportar todas las carteras (.json)",
+                data=raw_exp,
+                file_name="litoral_saved_portfolios.json",
+                mime="application/json",
+            )
+            up_file = st.file_uploader("Importar carteras desde JSON:", type=["json"], key="pf_import_json")
+            if up_file is not None and st.button("Importar JSON"):
+                con_i = get_connection(DB_PATH)
+                try:
+                    n_imp = import_portfolios_json(con_i, up_file.read().decode("utf-8"))
+                    st.success(f"Importadas {n_imp} carteras.")
+                    st.rerun()
+                finally:
+                    con_i.close()
+
+    # ------------------------------------------------------------------
+    # Sub-pestaña 3: Validación Histórica Causal de los 3 Perfiles
+    # ------------------------------------------------------------------
+    with tab_val:
+        st.caption(
+            "Backtest estrictamente causal (`t-1`, rebalanceo mensual cada 21 ruedas, costos `0,5%` ida/vuelta) "
+            "incorporando la **Capa de Régimen de Tendencia ADR**, el **Semáforo Riesgo USD**, el **Semáforo Carry ARS** "
+            "y el **Filtro Anti-Trampa SEC (20-F)**."
+        )
+        bt = load_profiles_backtest_cached()
+        cdf = bt["curves_df"]
+        fig_p = go.Figure()
+        for col, lbl in [
+            ("Conservador", "Conservador"),
+            ("Moderado", "Moderado"),
+            ("Agresivo", "Agresivo"),
+            ("equal_weight_adrs", "Equal-Weight ADRs (ref.)"),
+        ]:
+            if col in cdf.columns:
+                fig_p.add_trace(
+                    go.Scatter(
+                        x=cdf["fecha"],
+                        y=cdf[col],
+                        name=lbl,
+                        line=dict(dash="dash") if col == "equal_weight_adrs" else None,
+                    )
+                )
+        fig_p.update_layout(title=f"Curva de Capital por Perfil ({bt['start_date']} → {bt['end_date']}, USD Base 1.0)", height=360)
+        st.plotly_chart(fig_p, use_container_width=True)
+
+        rows_val = []
+        for k in ["Conservador", "Moderado", "Agresivo", "equal_weight_adrs"]:
+            sm = bt["summaries"][k]
+            for pk, pl in [("full", "Full 21-26"), ("is_2021_2023", "2021–2023"), ("oos_2024_2026", "OOS 2024–2026"), ("ytd_2026", "YTD 2026")]:
+                if pk not in sm:
+                    continue
+                mv = sm[pk]
+                rows_val.append(
+                    {
+                        "Perfil / Ref.": k,
+                        "Período": pl,
+                        "Ret. %": round(mv["retorno_acum"] * 100, 2),
+                        "CAGR %": round(mv["cagr"] * 100, 2),
+                        "Vol. %": round(mv["vol_anual"] * 100, 2),
+                        "Sharpe (Rf=0)": mv["sharpe"],
+                        "MaxDD %": round(mv["max_drawdown"] * 100, 2),
+                        "Caja prom. %": sm.get("avg_cash_pct", 0.0),
+                    }
+                )
+        st.dataframe(pd.DataFrame(rows_val), use_container_width=True, hide_index=True)
+        st.caption(f"Distribución histórica del Régimen de Tendencia ADR: `{bt['trend_regime_dist']}`")
+
+
 def main() -> None:
     st.sidebar.title("Litoral Macro")
     st.sidebar.caption("Plataforma Quant Argentina")
@@ -1266,6 +1672,7 @@ def main() -> None:
             "5. Centro de Barrido (0 Tokens)",
             "6. Laboratorio Histórico (Máquina del Tiempo)",
             "7. Escenarios Prospectivos (What-If)",
+            "8. Carteras por Perfil y Seguimiento",
         ],
     )
     if page.startswith("0."):
@@ -1284,8 +1691,10 @@ def main() -> None:
         render_ops_page()
     elif page.startswith("6."):
         render_replay_lab_page()
-    else:
+    elif page.startswith("7."):
         render_scenario_lab_page()
+    else:
+        render_profiles_tracker_page()
 
 
 if __name__ == "__main__":

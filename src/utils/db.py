@@ -225,6 +225,21 @@ SCHEMA_DDL: List[str] = [
         PRIMARY KEY (symbol, fiscal_end, filed_date)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS saved_portfolios (
+        portfolio_id VARCHAR PRIMARY KEY,
+        nombre VARCHAR,
+        fecha_creacion TIMESTAMP,
+        fecha_base DATE,
+        plazo_horizonte VARCHAR,
+        perfil VARCHAR,
+        estilo VARCHAR,
+        modo_origen VARCHAR,
+        weights_json VARCHAR,
+        notas VARCHAR,
+        updated_at TIMESTAMP
+    )
+    """,
 ]
 
 BASE_TABLES: List[str] = [
