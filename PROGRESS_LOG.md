@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 5.1 completado (Correcciones v5.1 ADR + Pesos homogéneo + Laboratorio Histórico "Máquina del Tiempo" + Laboratorio Prospectivo "What-If"). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 5.2 completado (Monitor de Mercado 1D/7D/1M/YTD/1A, Gráfico estilo broker, Comparador Base 100 y guía `escalamiento.md`). Listo para auditoría externa.
 > **Fecha:** 2026-12-28
 
 ---
@@ -1056,4 +1056,95 @@ tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 98%]
 tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
 
 ======================== 60 passed in 70.30s (0:01:10) =========================
+```
+
+---
+
+## 11. Checkpoint 5.2 — Monitor de Mercado, Gráficos Broker, Comparador Base 100 y `escalamiento.md`
+
+- **Nuevo módulo [`src/models/market_monitor.py`](src/models/market_monitor.py):**
+  - `build_market_monitor_table()` cubre **47 activos reales** (`FX & Riesgo`, `ADR USD`, `Benchmark`, `Soberano USD/ARS`, `BONCER`, `LECAP/BONCAP`) con `ultima_fecha`, `ultimo_cierre`, `var_1d_pct`, `var_7d_pct`, `var_1m_pct`, `var_ytd_pct`, `var_1a_pct`, `ruedas_hist` y `fuente` (sin inventar variaciones en series solo-live con 2 ruedas como `S16A7` o `TZXM7`).
+  - `get_asset_history()` soporta los 9 horizontes `1D, 7D, 1M, 3M, 6M, YTD, 1A, 3A, MAX` (en `1D` aclara EOD sin ticks intradiarios), velas OHLC + volumen cuando existen y conversión opcional `ARS → USD MEP`.
+  - `compare_assets()` normaliza cualquier selección de activos a **Base 100**, calcula `Sharpe Rf=0`, volatilidad y MaxDD del período más matriz de correlación diaria simétrica. *(Bug de alineación de índice pandas detectado por el test y corregido con `.to_numpy(dtype=float)`.)*
+- **Dashboard [`app/app_litoral_macro.py`](app/app_litoral_macro.py):** agregada página **"Monitor de Mercado & Comparador"** (2da en el sidebar) + indicador compacto de fechas de último cierre (`FX`, `Bonos`, `ADRs`) en el sidebar.
+- **Corrección de invariante en [`tests/test_ingestion_integrity.py`](tests/test_ingestion_integrity.py):** el barrido automático de GitHub Actions (`cd4d593`, `2026-12-29`) mostró que `argentinadatos` corrigió en origen el pico crudo del `2026-12-26` (`1928,80 → 1664,79`, `OK`). Se reemplazó la aserción hardcodeada al error transitorio por la invariante durable entre `tc_mep`, `tc_mep_clean` y `mep_quality_flag`.
+- **Nuevo documento maestro [`escalamiento.md`](escalamiento.md):** memoria técnica completa, reglas inviolables, mapa de módulos/esquema, registro de commits `54e3dcd..v5.2`, trampas de datos argentinos, roadmap priorizado (v5.3 / v6.0 / v7.0) y checklist para futuros agentes. *(Pendiente de subida a Google Drive apenas se conecte el plugin `gdrive`.)*
+
+### 11.1. Salida Real Completa de `.venv/bin/pytest -v` (Checkpoint 5.2)
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 64 items
+
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  1%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  3%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [  4%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [  6%]
+tests/test_bonds_curves.py::test_short_cer_curve_consistency_tzxm7_tzx27 PASSED [  7%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [  9%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [ 10%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 12%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 14%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 15%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 17%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 18%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 20%]
+tests/test_carry_engine.py::test_fiscal_score_normalized_by_base_monetaria PASSED [ 21%]
+tests/test_carry_engine.py::test_fiscal_ma3_causal_smoothing PASSED      [ 23%]
+tests/test_cloud_snapshots.py::test_published_parquet_artifacts_exist_and_compact PASSED [ 25%]
+tests/test_cloud_snapshots.py::test_duckdb_parquet_roundtrip_hydration_offline PASSED [ 26%]
+tests/test_cloud_snapshots.py::test_streamlit_v5_signals_loader_and_cloud_flag PASSED [ 28%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 29%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 31%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 32%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 34%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 35%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 37%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 39%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 40%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 42%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 43%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 45%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 46%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 48%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 50%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 51%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 53%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 54%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 56%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 57%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 59%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 60%]
+tests/test_labs.py::test_replay_snapshot_strict_zero_lookahead PASSED    [ 62%]
+tests/test_labs.py::test_replay_experiment_accounting_costs_and_chaining PASSED [ 64%]
+tests/test_labs.py::test_scenario_lab_monotonicity_betas_and_waterfall_sum PASSED [ 65%]
+tests/test_labs.py::test_streamlit_tabs_6_and_7_helpers_smoke PASSED     [ 67%]
+tests/test_market_monitor.py::test_build_market_monitor_table_coverage_and_variations PASSED [ 68%]
+tests/test_market_monitor.py::test_get_asset_history_timeframes_ohlc_and_usd_conversion PASSED [ 70%]
+tests/test_market_monitor.py::test_compare_assets_base100_and_correlation PASSED [ 71%]
+tests/test_market_monitor.py::test_streamlit_market_monitor_smoke PASSED [ 73%]
+tests/test_ops_and_app.py::test_quality_audit_generates_json_and_md PASSED [ 75%]
+tests/test_ops_and_app.py::test_anomaly_cleaner_skips_without_alerts_and_diagnoses_with_alerts PASSED [ 76%]
+tests/test_ops_and_app.py::test_update_all_cli_parser PASSED             [ 78%]
+tests/test_ops_and_app.py::test_streamlit_app_smoke_import_and_data_loaders PASSED [ 79%]
+tests/test_sectoral_and_agents.py::test_sectoral_tables_non_empty_and_unique PASSED [ 81%]
+tests/test_sectoral_and_agents.py::test_sectoral_series_coverage_and_lags PASSED [ 82%]
+tests/test_sectoral_and_agents.py::test_cammesa_demand_sanity PASSED     [ 84%]
+tests/test_sectoral_and_agents.py::test_agent_extractions_citations_verified PASSED [ 85%]
+tests/test_sectoral_and_agents.py::test_verify_citations_rejects_hallucinated_quote PASSED [ 87%]
+tests/test_signals_engine.py::test_market_equities_daily_coverage PASSED [ 89%]
+tests/test_signals_engine.py::test_sovereign_arb_no_lookahead_and_costs PASSED [ 90%]
+tests/test_signals_engine.py::test_adr_v51_hysteresis_turnover_coherence_and_no_lookahead PASSED [ 92%]
+tests/test_signals_engine.py::test_pesos_homogeneous_benchmarks_and_no_lookahead PASSED [ 93%]
+tests/test_signals_engine.py::test_build_unified_signals_schema_and_validation_badges PASSED [ 95%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 96%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 98%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [100%]
+
+======================== 64 passed in 74.63s (0:01:14) =========================
 ```

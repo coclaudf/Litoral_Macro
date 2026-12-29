@@ -23,12 +23,20 @@ import duckdb
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 from src.agents.anomaly_cleaner import run_anomaly_cleaner
 from src.agents.doc_extractor import _extract_bcra_deterministic, parse_pdf_pages
 from src.models.bonds_curves import BONCER_SPECS, LECAP_BONCAP_SPECS, run_live_curves
 from src.models.carry_engine import compute_realized_carry, run_carry_monitor
+from src.models.market_monitor import (
+    TIMEFRAME_OPTIONS,
+    build_market_monitor_table,
+    compare_assets,
+    get_asset_history,
+    list_monitor_assets,
+)
 from src.models.replay_lab import (
     ADR_SYMBOLS,
     LIVE_PROXIES_NOTE,
@@ -930,6 +938,230 @@ def render_scenario_lab_page() -> None:
         st.dataframe(betas_df, use_container_width=True, hide_index=True)
 
 
+def load_market_monitor_table(db_path: Path | None = None) -> pd.DataFrame:
+    con = _open_readonly(db_path)
+    try:
+        return build_market_monitor_table(con)
+    finally:
+        con.close()
+
+
+def _load_closing_dates_summary(db_path: Path | None = None) -> Dict[str, str]:
+    con = _open_readonly(db_path)
+    try:
+        fx_d = con.execute("SELECT MAX(fecha) FROM fx_daily WHERE tc_mep IS NOT NULL").fetchone()[0]
+        b_d = con.execute("SELECT MAX(fecha) FROM market_bonds_daily").fetchone()[0]
+        e_d = con.execute("SELECT MAX(fecha) FROM market_equities_daily").fetchone()[0]
+    finally:
+        con.close()
+    return {
+        "FX": str(fx_d)[:10] if fx_d else "n/d",
+        "Bonos": str(b_d)[:10] if b_d else "n/d",
+        "ADRs": str(e_d)[:10] if e_d else "n/d",
+    }
+
+
+def render_market_monitor_page() -> None:
+    st.header("Monitor de Mercado, Gráficos y Comparador")
+    st.caption(
+        "Cierres reales verificables desde DuckDB con variaciones **1D / 7D / 1M / YTD / 1A**, "
+        "gráfico histórico estilo broker (línea o velas OHLC + volumen) y comparador multi-activo Base 100."
+    )
+    df_mon = load_market_monitor_table()
+    if df_mon.empty:
+        st.warning("No hay cotizaciones disponibles en la base local.")
+        return
+
+    tab_tbl, tab_chart, tab_cmp = st.tabs(
+        [
+            "📋 Precios de Cierre y Variaciones",
+            "📈 Gráfico Histórico (Estilo Broker)",
+            "⚖️ Comparador Multi-Activo (Base 100)",
+        ]
+    )
+
+    with tab_tbl:
+        f1, f2 = st.columns([2, 2])
+        clases = ["Todas"] + sorted(df_mon["clase"].unique().tolist())
+        cl_sel = f1.selectbox("Filtrar por clase:", clases, key="mon_clase_filter")
+        search = f2.text_input("Buscar ticker:", "", key="mon_search").strip().upper()
+        view = df_mon.copy()
+        if cl_sel != "Todas":
+            view = view[view["clase"] == cl_sel]
+        if search:
+            view = view[view["activo"].str.upper().str.contains(search)]
+
+        c_k1, c_k2, c_k3, c_k4 = st.columns(4)
+        c_k1.metric("Activos listados", len(view))
+        fx_row = df_mon[df_mon["activo"] == "USD_MEP"]
+        if not fx_row.empty:
+            c_k2.metric("USD MEP limpio", f"{fx_row.iloc[0]['ultimo_cierre']:,.2f}", f"1D {fx_row.iloc[0]['var_1d_pct']:+.2f}%" if pd.notna(fx_row.iloc[0]["var_1d_pct"]) else None)
+        gd_row = df_mon[df_mon["activo"] == "GD30D"]
+        if not gd_row.empty:
+            c_k3.metric("GD30D", f"{gd_row.iloc[0]['ultimo_cierre']:.2f}", f"1D {gd_row.iloc[0]['var_1d_pct']:+.2f}%" if pd.notna(gd_row.iloc[0]["var_1d_pct"]) else None)
+        gg_row = df_mon[df_mon["activo"] == "GGAL"]
+        if not gg_row.empty:
+            c_k4.metric("GGAL (ADR)", f"{gg_row.iloc[0]['ultimo_cierre']:.2f}", f"1D {gg_row.iloc[0]['var_1d_pct']:+.2f}%" if pd.notna(gg_row.iloc[0]["var_1d_pct"]) else None)
+
+        st.dataframe(
+            view.rename(
+                columns={
+                    "activo": "Activo",
+                    "clase": "Clase",
+                    "moneda": "Moneda",
+                    "ultima_fecha": "Última Fecha",
+                    "ultimo_cierre": "Último Cierre",
+                    "var_1d_pct": "Var. 1D %",
+                    "var_7d_pct": "Var. 7D %",
+                    "var_1m_pct": "Var. 1M %",
+                    "var_ytd_pct": "Var. YTD %",
+                    "var_1a_pct": "Var. 1A %",
+                    "ruedas_hist": "Ruedas Hist.",
+                    "fuente": "Fuente",
+                }
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+        dl1, dl2 = st.columns(2)
+        dl1.download_button(
+            "Descargar tabla (CSV)",
+            view.to_csv(index=False).encode("utf-8"),
+            "monitor_mercado_cierres.csv",
+            "text/csv",
+        )
+        dl2.download_button(
+            "Descargar tabla (Excel)",
+            _df_to_excel_bytes(view),
+            "monitor_mercado_cierres.xlsx",
+        )
+
+    with tab_chart:
+        all_assets = list_monitor_assets()
+        avail_assets = [a for a in all_assets if a in set(df_mon["activo"])]
+        default_idx = avail_assets.index("GGAL") if "GGAL" in avail_assets else 0
+
+        cc1, cc2, cc3, cc4 = st.columns([2, 3, 2, 2])
+        sel_asset = cc1.selectbox("Activo:", avail_assets, index=default_idx, key="mon_chart_asset")
+        tf = cc2.radio("Horizonte:", TIMEFRAME_OPTIONS, index=TIMEFRAME_OPTIONS.index("1A"), horizontal=True, key="mon_chart_tf")
+        chart_type = cc3.selectbox("Tipo de gráfico:", ["Línea", "Velas (OHLC)"], key="mon_chart_type")
+        conv_usd = cc4.checkbox("Valuar ARS en USD MEP", value=False, key="mon_chart_usd")
+
+        con = _open_readonly()
+        try:
+            hist = get_asset_history(con, sel_asset, timeframe=tf, in_usd=conv_usd)
+        finally:
+            con.close()
+
+        hdf = hist["df"]
+        hmeta = hist["meta"]
+        if hmeta["eod_note"]:
+            st.info(hmeta["eod_note"])
+
+        m1, m2, m3, m4, m5 = st.columns(5)
+        m1.metric(f"Último cierre ({hmeta['last_date']})", f"{hmeta['last_close']:,.4f}" if hmeta["last_close"] < 10 else f"{hmeta['last_close']:,.2f}", f"{hmeta['moneda_efectiva']}")
+        m2.metric(f"Var. {tf}", f"{hmeta['period_ret_pct']:+.2f}%")
+        m3.metric("Máximo período", f"{hmeta['period_high']:,.4f}" if hmeta["period_high"] < 10 else f"{hmeta['period_high']:,.2f}")
+        m4.metric("Mínimo período", f"{hmeta['period_low']:,.4f}" if hmeta["period_low"] < 10 else f"{hmeta['period_low']:,.2f}")
+        m5.metric("Max DD período", "n/d" if hmeta["period_max_dd_pct"] is None else f"{hmeta['period_max_dd_pct']:.2f}%")
+
+        has_vol = bool(hdf["volume"].notna().sum() > 0 and (hdf["volume"].fillna(0) > 0).any())
+        rows_cnt = 2 if has_vol else 1
+        row_heights = [0.75, 0.25] if has_vol else [1.0]
+        fig = make_subplots(rows=rows_cnt, cols=1, shared_xaxes=True, vertical_spacing=0.05, row_heights=row_heights)
+
+        if chart_type == "Velas (OHLC)" and hmeta["has_ohlc"]:
+            fig.add_trace(
+                go.Candlestick(
+                    x=hdf["fecha"],
+                    open=hdf["open"],
+                    high=hdf["high"],
+                    low=hdf["low"],
+                    close=hdf["close"],
+                    name=sel_asset,
+                ),
+                row=1,
+                col=1,
+            )
+        else:
+            if chart_type == "Velas (OHLC)" and not hmeta["has_ohlc"]:
+                st.caption("Este activo solo dispone de serie de cierre (sin OHLC histórico); se muestra línea.")
+            color = "#1b9e77" if hmeta["period_ret_pct"] >= 0 else "#d95f02"
+            fig.add_trace(
+                go.Scatter(
+                    x=hdf["fecha"],
+                    y=hdf["close"],
+                    mode="lines+markers" if len(hdf) <= 15 else "lines",
+                    name=sel_asset,
+                    line=dict(color=color, width=2),
+                    fill="tozeroy" if len(hdf) > 2 else None,
+                    fillcolor="rgba(27, 158, 119, 0.08)" if hmeta["period_ret_pct"] >= 0 else "rgba(217, 95, 2, 0.08)",
+                ),
+                row=1,
+                col=1,
+            )
+        if has_vol:
+            fig.add_trace(
+                go.Bar(x=hdf["fecha"], y=hdf["volume"].fillna(0), name="Volumen", marker_color="rgba(100, 116, 139, 0.45)"),
+                row=2,
+                col=1,
+            )
+            fig.update_yaxes(title_text="Volumen", row=2, col=1)
+
+        fig.update_layout(
+            title=f"{sel_asset} ({hmeta['moneda_efectiva']}) — {tf} | Fuente: {hmeta['fuente']}",
+            yaxis_title=hmeta["moneda_efectiva"],
+            xaxis_rangeslider_visible=False,
+            height=460,
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+        with st.expander("Ver datos históricos del período"):
+            st.dataframe(hdf.sort_values("fecha", ascending=False), use_container_width=True, hide_index=True)
+
+    with tab_cmp:
+        avail_assets = [a for a in list_monitor_assets() if a in set(df_mon["activo"])]
+        defaults = [a for a in ["GGAL", "YPF", "GD30D", "USD_MEP"] if a in avail_assets]
+        cp1, cp2, cp3 = st.columns([3, 3, 2])
+        cmp_sel = cp1.multiselect("Activos a comparar (Base 100):", avail_assets, default=defaults, key="mon_cmp_assets")
+        cmp_tf = cp2.radio("Horizonte comparador:", TIMEFRAME_OPTIONS, index=TIMEFRAME_OPTIONS.index("1A"), horizontal=True, key="mon_cmp_tf")
+        cmp_usd = cp3.checkbox("Homogeneizar ARS en USD MEP", value=True, key="mon_cmp_usd")
+
+        if not cmp_sel:
+            st.info("Seleccioná al menos un activo para comparar.")
+            return
+
+        con = _open_readonly()
+        try:
+            cmp_res = compare_assets(con, cmp_sel, timeframe=cmp_tf, in_usd=cmp_usd)
+        finally:
+            con.close()
+
+        ndf = cmp_res["normalized_df"]
+        fig_cmp = go.Figure()
+        for col in ndf.columns:
+            if col == "fecha":
+                continue
+            fig_cmp.add_trace(go.Scatter(x=ndf["fecha"], y=ndf[col], mode="lines", name=col))
+        fig_cmp.add_hline(y=100.0, line_dash="dot", line_color="#6c757d")
+        fig_cmp.update_layout(
+            title=f"Comparador Normalizado (Base 100) — {cmp_tf}" + (" | USD MEP" if cmp_usd else " | Moneda nativa"),
+            yaxis_title="Índice Base 100",
+            height=400,
+        )
+        st.plotly_chart(fig_cmp, use_container_width=True)
+
+        st.subheader("Métricas Comparativas del Período (Sharpe Rf = 0%)")
+        st.dataframe(cmp_res["summary_df"], use_container_width=True, hide_index=True)
+
+        corr = cmp_res["corr_matrix"]
+        if corr is not None and not corr.empty:
+            st.subheader("Matriz de Correlación de Retornos Diarios")
+            fig_h = px.imshow(corr, text_auto=".2f", color_continuous_scale="RdBu_r", zmin=-1, zmax=1, aspect="auto")
+            fig_h.update_layout(height=340)
+            st.plotly_chart(fig_h, use_container_width=True)
+
+
 def main() -> None:
     st.sidebar.title("Litoral Macro")
     st.sidebar.caption("Plataforma Quant Argentina")
@@ -937,11 +1169,17 @@ def main() -> None:
     if is_cloud_mode():
         exp_ts = manifest.get("exported_at_utc", "n/d")[:16].replace("T", " ")
         st.sidebar.info(f"☁️ Modo lectura (snapshot {exp_ts} UTC)")
+    try:
+        cd = _load_closing_dates_summary()
+        st.sidebar.caption(f"Últ. cierres → FX: `{cd['FX']}` · Bonos: `{cd['Bonos']}` · ADRs: `{cd['ADRs']}`")
+    except Exception:
+        pass
 
     page = st.sidebar.radio(
         "Módulos",
         [
             "0. Tablero de Órdenes y Señales",
+            "Monitor de Mercado & Comparador",
             "1. Carry Trade & Semáforo",
             "2. Curvas & Breakevens Live",
             "3. Pulso Sectorial & CAMMESA",
@@ -953,6 +1191,8 @@ def main() -> None:
     )
     if page.startswith("0."):
         render_signals_page()
+    elif page.startswith("Monitor"):
+        render_market_monitor_page()
     elif page.startswith("1."):
         render_carry_page()
     elif page.startswith("2."):

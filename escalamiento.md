@@ -1,0 +1,188 @@
+# `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
+
+> **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
+> **Última actualización:** `2026-12-29` (Checkpoint 5.2 — commit base `0db6c43` + v5.2)
+> **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
+
+---
+
+## 1. Propósito y Reglas Inviolables del Proyecto
+
+1. **No modificar archivos fuente dentro de `data_scripts/`.** Los pipelines heredados (`bcra_monetarias`, `itcrm_rem`, `ccl_mep`, `embi`, `fundamentals`, `indec_emae_ipi`, `sipa_empleo`, `bcra_credito_depositos`) se consumen exclusivamente vía adaptadores desacoplados en `src/`. Antes de cada commit correr `git checkout -- data_scripts/` (para revertir churn de `__pycache__/*.pyc`) y verificar `git diff --stat data_scripts/` vacío.
+2. **Cero datos simulados (mocks).** Si una API falla o un instrumento no tiene historia previa (ej. `VIST` antes del `2019-07-26` o `LECAPs`/`TZX*` solo-live), se documenta explícitamente y se devuelve `NaN`/`None` o se mantiene la última serie real.
+3. **Cero *look-ahead bias* (causalidad estricta).** Todas las vistas analíticas (`v_macro_business_days`), señales, backtests y el Laboratorio Histórico (`replay_lab.py`) respetan `fecha_disponible_rin <= fecha`, `fecha_disponible_fiscal <= fecha` y decisiones tomadas exclusivamente al cierre de `t - 1`. Todo nuevo modelo debe incluir un **test de perturbación futura**.
+4. **Cero sobre-optimización (*curve-fitting*).** No ajustar umbrales a posteriori para forzar un Sharpe o retorno positivo frente al benchmark. Si una estrategia no supera a *Buy & Hold* en OOS, se reporta con total honestidad y se etiqueta `Referencia táctica / No supera B&H`.
+5. **Convención unificada de Sharpe Ratio.** En toda la plataforma:
+   - `Rf_USD = 0%` (referencia caja USD / Buy & Hold USD).
+   - Retornos diarios aritméticos anualizados: `(mean(r_1d) * 252) / (std(r_1d, ddof=1) * sqrt(252))`.
+6. **Operativización a 0 tokens.** Los barridos (`update_all.py`), auditoría (`quality_audit.py`), modelos cuantitativos, laboratorios y monitor de mercado son 100% determinísticos sin consumir tokens LLM. El agente de limpieza (`anomaly_cleaner.py`) solo se invoca por excepción.
+7. **Siempre usar `.venv`.** En Linux: `.venv/bin/python` y `.venv/bin/pytest`. En Windows: `.venv\Scripts\python.exe` (y `PYTHONPATH=%~dp0`).
+
+---
+
+## 2. Arquitectura y Mapa Completo del Repositorio
+
+### 2.1. Estructura de módulos
+```text
+Litoral_Macro/
+├── .github/workflows/daily_update.yml   # Actualización automática L-V 22:30 UTC (post-cierre)
+├── .streamlit/config.toml               # Config limpia (sin headless=true ni enableCORS=false)
+├── abrir_dashboard.bat                  # Lanzador Windows (PYTHONPATH, .venv, --server.headless false)
+├── actualizar_datos.bat                 # Barrido diario Windows (update_all.py --daily)
+├── requirements.txt                     # Dependencias cloud (sin pytest)
+├── pyproject.toml                       # Dependencias completas + config pytest
+├── escalamiento.md                      # Este documento (memoria técnica + roadmap)
+├── PROGRESS_LOG.md                      # Registro cronológico detallado y salidas reales de pytest
+├── plan_maestro_plataforma_quant_argentina.md
+├── app/
+│   └── app_litoral_macro.py             # Dashboard multipágina Streamlit + Plotly (9 módulos)
+├── data/
+│   ├── published/                       # TRACKED EN GIT (~1.13 MB, 13 .parquet ZSTD + manifest.json)
+│   ├── holidays_ar_cache.json           # Caché de feriados AR
+│   ├── litoral_macro.duckdb             # GITIGNORED — DuckDB local de trabajo
+│   ├── sipa_cache/                      # GITIGNORED — Excel SIPA (29.5 MB)
+│   ├── docs_cache/                      # GITIGNORED — PDFs/filings BCRA/SEC descargados
+│   └── logs/                            # GITIGNORED — quality_report_latest.{json,md}
+├── src/
+│   ├── utils/
+│   │   ├── calendar.py                  # Calendario hábil argentino (API ArgentinaDatos + fallback 9 feriados)
+│   │   └── db.py                        # Esquema DuckDB (13 tablas + 2 vistas), upsert_df, Parquet export/hydrate
+│   ├── ingestion/
+│   │   ├── bcra_adapter.py              # BCRA v4.0 (Reservas, BM, A3500, BADLAR, CER, TAMAR, Pol.Mon.)
+│   │   ├── itcrm_rem_adapter.py         # ITCRM base 2015 + REM BCRA
+│   │   ├── ccl_mep_adapter.py           # CCL/MEP (Ámbito anual + ArgentinaDatos + limpieza AL30)
+│   │   ├── embi_adapter.py              # EMBI+ riesgo país
+│   │   ├── fundamentals_adapter.py      # RIN netas + Resultado Primario MECON con rezagos reales
+│   │   ├── market_bonds_futures.py      # Bonos/LECAPs/BONCER (data912 live + histórico) y dólar futuro
+│   │   ├── equities_adapter.py          # 12 ADRs USD + SPY/EEM (yfinance opcional + fallback JSON Yahoo v8)
+│   │   └── sectoral_adapter.py          # EMAE, IPI, ISAC, Supermercados, SIPA T.2.2, Crédito/Dep., CAMMESA
+│   ├── models/
+│   │   ├── bonds_curves.py              # Valuación TIR, Duration, Paridad, Spreads AL/GD, Breakeven vs REM
+│   │   ├── carry_engine.py              # Carry BADLAR→TAMAR, semáforo 5 scores, backtest 2019–2026
+│   │   ├── signals_engine.py            # Señales v5.1: Pesos homogéneo, Soberanos AL/GD, ADRs Top-4/7, badges OOS
+│   │   ├── replay_lab.py                # Laboratorio Histórico "Máquina del Tiempo" (as-of estricto)
+│   │   ├── scenario_lab.py              # Laboratorio Prospectivo "What-If" (flujos + betas OLS 5d)
+│   │   └── market_monitor.py            # Monitor 1D/7D/1M/YTD/1A, gráfico estilo broker y comparador Base 100
+│   ├── agents/
+│   │   ├── doc_extractor.py             # Extracción BCRA / SEC EDGAR con verificación estricta de citas
+│   │   └── anomaly_cleaner.py           # Agente solo por excepción (0 tokens si no hay alertas)
+│   └── ops/
+│       ├── update_all.py                # CLI determinístico (--daily, --monthly, --docs, --all, --tolerant)
+│       └── quality_audit.py             # Auditoría de frescura, outliers FX y citas → JSON/MD
+└── tests/                               # Suite pytest completa (60+ tests)
+```
+
+### 2.2. Esquema DuckDB (13 tablas base + 2 vistas)
+- **Tablas base (`BASE_TABLES` en `src/utils/db.py`):**
+  1. `ar_business_calendar` (PK `fecha`)
+  2. `bcra_daily` (PK `fecha`)
+  3. `itcrm_daily` (PK `fecha`)
+  4. `rem_monthly` (PK `fuente_rem, fecha_ym`)
+  5. `fx_daily` (PK `fecha`)
+  6. `embi_daily` (PK `fecha`)
+  7. `fundamentals_monthly` (PK `fecha_ym`)
+  8. `market_bonds_daily` (PK `fecha, symbol`)
+  9. `market_futures_daily` (PK `fecha, contract`)
+  10. `market_equities_daily` (PK `fecha, symbol`)
+  11. `sectoral_monthly` (PK `fecha_ym`)
+  12. `cammesa_demand_daily` (PK `fecha, region`)
+  13. `agent_extractions` (PK `doc_id`)
+- **Vistas analíticas:**
+  - `v_macro_daily`: unión diaria con rezagos causales (`fecha_disponible_rin <= fecha`, `fecha_disponible_fiscal <= fecha`).
+  - `v_macro_business_days`: misma lógica filtrada estrictamente a días hábiles argentinos vía `ar_business_calendar`.
+
+### 2.3. Flujo Operativo Dual (Local Windows ↔ Cloud / GitHub Actions)
+- **GitHub Actions (`.github/workflows/daily_update.yml`):** corre L–V a las `22:30 UTC` (`19:30 ART`, post-cierre) y bajo demanda (`workflow_dispatch`). Hidrata DuckDB desde `data/published/*.parquet`, ejecuta `python -m src.ops.update_all --daily --tolerant`, corre `quality_audit`, re-exporta `data/published/*.parquet` + `manifest.json` y hace `commit + push` a `main` solo si hubo cambios. *(Ya validado en producción: commit `cd4d593`.)*
+- **Streamlit Community Cloud:** detecta modo nube (`is_cloud_mode()`), hidrata `/tmp/litoral_macro.duckdb` desde `data/published/*.parquet` al arrancar (sin red), muestra badge de modo lectura y deshabilita descargas pesadas (ej. SIPA 29,5 MB).
+- **Local Windows:** `git pull` actualiza código y `data/published/*.parquet`, **pero NO sobreescribe** `data\litoral_macro.duckdb` si ya existe. Para reflejar los últimos cierres: correr `actualizar_datos.bat` o borrar `data\litoral_macro.duckdb` antes de abrir `abrir_dashboard.bat` (se reconstruye en 1 segundo desde los Parquet).
+
+---
+
+## 3. Historial Completo de Fases y Commits Clave
+
+| Checkpoint / Versión | Commit | Resumen de entregas y correcciones |
+| :--- | :--- | :--- |
+| Fases 0–4 (CP 1–4) | `54e3dcd` | Infraestructura DuckDB, ingesta diaria macro/bonos/sectorial/CAMMESA, extracción documental BCRA/SEC con citas verificadas, curvas live (fix `TZXM7` emisión `2024-05-20`), carry `BADLAR→TAMAR` con `fisc_pct_bm_ma3`, dashboard Streamlit inicial (5 pestañas) y CLI 0-tokens. `48 passed`. |
+| Fase 5 (CP 5) | `2fe0a6e` | Ingesta de 12 ADRs USD + `SPY`/`EEM` (`market_equities_daily`, 27.970 filas), motor unificado `signals_engine.py`, pestaña 0 "Tablero de Órdenes y Señales", snapshots Parquet ZSTD (`1.13 MB`), `requirements.txt`, GitHub Actions. Fix crítico en `hydrate_db_from_parquet` (inserción por nombre de columna en lugar de `SELECT *`). `56 passed`. |
+| Fase 5.1 (CP 5.1) | `f8e405e` | Rediseño ADR USD v5.1 (histéresis Top-4/7, momentum `63d/126d`, filtro macro graduado `25/50/100%`, bajando turnover semanal `12.86x → 6.02x/año` y mensual `4.98x → 3.47x/año`), benchmarks homogéneos en Pesos (Real CER / USD MEP / Nominal), badges honestos `estado_validacion`, **Laboratorio Histórico "Máquina del Tiempo" (`replay_lab.py`)** y **Laboratorio Prospectivo "What-If" (`scenario_lab.py`)** con betas empíricos OLS 5d. `60 passed`. |
+| Auto-update prod | `cd4d593` | Primera actualización diaria automática exitosa ejecutada por GitHub Actions (`2026-12-29`). |
+| Fix Windows #1 | `f5635e0` | Removidos `headless = true` y `enableCORS = false` de `.streamlit/config.toml`; agregado `--server.headless false` en `abrir_dashboard.bat` para abrir navegador automáticamente y eliminar warning CORS. |
+| Fix Windows #2 | `0db6c43` | `yfinance` convertido en import opcional en `src/ingestion/equities_adapter.py` con fallback automático al endpoint JSON público v8 de Yahoo. |
+| **Fase 5.2 (CP 5.2)** | *(actual)* | Nuevo módulo **`src/models/market_monitor.py`** y página **"Monitor de Mercado & Comparador"** (tabla con cierres + `1D/7D/1M/YTD/1A` + `ruedas_hist` + fuente, gráfico histórico estilo broker con `1D..MAX`, línea/velas OHLC + volumen + conversión USD MEP, y comparador multi-activo Base 100 con correlación) + fecha de últimos cierres en sidebar + **`escalamiento.md`**. |
+
+---
+
+## 4. Trampas Conocidas y Peculiaridades de Datos (¡Leer antes de tocar código!)
+
+1. **BCRA ID 15 (Base Monetaria):** el docstring heredado dice `"miles ARS"`, pero la API oficial `api.bcra.gob.ar/estadisticas/v4.0/Monetarias` entrega `unidadExpresion = "En millones de ARS"`. Por eso `fisc_pct_bm = resultado_primario_mm_ars / base_monetaria_miles_ars` es un **ratio 1:1** (NO multiplicar por 1000).
+2. **Estacionalidad fiscal:** el score fiscal del carry usa `fisc_pct_bm_ma3` (promedio móvil causal de los últimos **3 meses fiscales distintos** ya publicados con `fecha_disponible_fiscal <= fecha`) para evitar falsos switches por aguinaldos.
+3. **Outliers FX y Ámbito:** Ámbito devuelve HTTP 500 para la ventana de 2025 → se completa con ArgentinaDatos. Además hubo un pico espurio transitorio en `tc_mep` el `2026-12-26` (`1928.80`, luego corregido en origen a `1664.79` el `2026-12-29`): **el dato crudo nunca se borra**; se expone limpio en `tc_mep_clean` validado contra el MEP implícito de `AL30/AL30D` con guarda `|al30_mep/tc_ccl - 1| <= 15%` (para bloquear glitches históricos de `data912` como `2021-11-04` o `2023-08-03`).
+4. **Rezago RIN:** `fecha_disponible_rin = max(fecha_corte_rin + 10 días, primer día del mes siguiente)`.
+5. **Fecha de emisión `TZXM7`:** corregida de `2024-05-17` a **`2024-05-20`** (si alguien la cambia, salta el test de consistencia de curva CER corta).
+6. **Instrumentos solo-live vs históricos en `market_bonds_daily`:** `data912` provee snapshot live para todos los tickers (`LECAPs`, `TZX*`, `dollar_linked`, `AL29D/GD29D`, etc.), pero solo tiene histórico largo para `DICP` (`2019-01`), `PARP` (`2019-01`), `TX28` (`2021-09`), y Soberanos `AL30/GD30/AL35/GD35` (`ARS` y `D`) + `AE38D/GD38D/AL41D/GD41D` (`2021-09`). Los gráficos de `LECAPs/TZX*` irán acumulando historia día a día a partir de `2026-12-28`.
+7. **OHLC y volumen en `market_bonds_daily`:** las filas live del día llegan con `open/high/low = NULL` (solo `close`), mientras que el histórico tiene OHLC. Por eso `market_monitor.py` evalúa `has_ohlc` y cae limpiamente a línea cuando un activo no tiene velas suficientes.
+8. **`ISAC` original:** `33.2_ISAC_NIVELRAL_0_M_18_63` no está desestacionalizado → mostrar **únicamente `i.a.`**, nunca `m/m`.
+9. **Feriados AR `2019`/`2020`:** `api.argentinadatos.com/v1/feriados/{2019,2020}` responde HTTP 404 → fallback automático a 9 feriados nacionales fijos (2021–2026 cacheados en `data/holidays_ar_cache.json`).
+10. **Migraciones DuckDB vs Parquet:** `hydrate_db_from_parquet()` **siempre** inserta por intersección explícita de nombres de columna (`PRAGMA table_info` ∩ `DESCRIBE SELECT * FROM read_parquet`), nunca `SELECT *` posicional.
+
+---
+
+## 5. Roadmap Priorizado de Escalamiento
+
+### Corto Plazo (v5.3 — Calidad de Datos, Alertas y Visualización)
+- [ ] **Acumulación histórica real de LECAPs/BONCAPs y TZX\*:** incorporar backfill histórico desde API/CSV público de BYMA/IAMC/Rava (si existe endpoint público verificable sin scraping bloqueado) para que `S16A7`, `T30J7`, `TZXM7`, `TZX27` tengan variaciones `7D/1M/YTD` desde el primer día.
+- [ ] **Indicadores técnicos opcionales en `market_monitor.py`:** superponer `SMA 20/50/200`, bandas de Bollinger, RSI(14) y trailing stop `ATR(14)` directamente en el gráfico estilo broker.
+- [ ] **Panel de Alertas / Notificaciones Telegram o Email (0 tokens):** ejecutar al final de `daily_update.yml` para avisar únicamente cuando cambie el semáforo de carry (`VERDE ↔ AMARILLO ↔ ROJO`), se active una nueva señal `ROTAR`/`COMPRA`/`VENTA` en pares validados OOS, o `quality_audit` pase a `RED`.
+- [ ] **Sincronización automática de `data/litoral_macro.duckdb` en Windows:** agregar opción en `abrir_dashboard.bat` (o botón en pestaña 5) para refrescar la DB local desde `data/published/*.parquet` con 1 clic cuando `manifest.json` sea más reciente que el DuckDB local.
+- [ ] **Monitor de Dólar Futuro real:** incorporar CSV opcional `data/manual_rofex.csv` (ya contemplado en arquitectura) con implícitas TNA/TEA y brecha de tasas vs LECAPs.
+
+### Mediano Plazo (v6.0 — Profundidad Cuantitativa y Nuevas Clases de Activos)
+- [ ] **Universo CEDEARs y Bonos Corporativos (ONs USD):** sumar tabla `market_ons_daily` (YPF, Pampa, TGS, Vista, Telecom, Pan American) con curvas de crédito corporativo argentino vs soberanos USD (`spread corporativo - soberano`).
+- [ ] **Ampliación de `replay_lab.py`:**
+  - Guardar experimentos favoritos en JSON/DuckDB local para comparar múltiples corridas históricas.
+  - Agregar *slippage* configurable y cálculo de impuestos/comisiones diferenciadas por clase (bonos vs ADRs vs FX).
+  - Incorporar un benchmark **60/40 Argentina** (60% Soberanos USD / 40% ADRs USD) y **SPY**.
+- [ ] **Ampliación de `scenario_lab.py`:**
+  - **Análisis de sensibilidad 2D (heatmap):** matriz `ΔFX` vs `ΔTIR USD` para cualquier cartera.
+  - **Stress test histórico:** aplicar los shocks reales de episodios argentinos (`PASO 2019`, `COVID mar-2020`, `Crisis deuda jun-2022`, `Devaluación ago/dic-2023`, `Compresión 2024`) sobre la cartera vigente en 1 clic.
+  - **Optimización de frontera eficiente (Markowitz con contracción Ledoit-Wolf / Black-Litterman)** como herramienta estrictamente exploratoria.
+- [ ] **Ampliación del motor de ADRs USD:** probar si un enfoque **mean-reversion / value-momentum híbrido** o **ranking sectorial con neutralidad de beta a EMBI** mejora OOS frente a Equal-Weight B&H (validando estrictamente con walk-forward y sin curve-fitting).
+
+### Largo Plazo (v7.0 — Plataforma Institucional)
+- [ ] **Seguimiento de cartera real (Portfolio Tracker):** cargar tenencias reales (cantidad, precio promedio de compra, fecha), calcular P&L realizado/no realizado en USD y ARS reales, exposición por moneda/legislación/sector y alertas automáticas de stop `ATR(14)` y vencimientos de cupones/LECAPs.
+- [ ] **Calendario de eventos macro/mercado:** vencimientos de deuda Tesoro/LECAPs, licitaciones, pago de cupones soberanos, publicación de IPC INDEC, REM BCRA, reuniones Fed y balances trimestrales (`6-K`) de los 12 ADRs.
+- [ ] **Extracción documental incremental en `daily_update.yml`:** monitorear automáticamente nuevas Comunicaciones "A" del BCRA y filings `6-K`/`20-F` en SEC EDGAR (`YPF`, `GGAL`, `BMA`, `PAM`, `VIST`, `TGS`), manteniendo verificación estricta de citas textuales.
+- [ ] **API REST ligera (FastAPI opcional)** sobre los mismos Parquet/DuckDB para consumir precios, curvas y señales desde Excel/Power BI/Sheets.
+
+---
+
+## 6. Checklist y Comandos de Verificación para Futuros Agentes
+
+```bash
+# 1. Sincronizar repo (cuidando que GitHub Actions empuja data/published/ a main)
+git pull --rebase origin main
+
+# 2. Verificar que data_scripts/ esté intacto
+git diff --stat data_scripts/
+
+# 3. Correr barrido diario local + auditoría + exportación Parquet
+.venv/bin/python -m src.ops.update_all --daily
+.venv/bin/python -m src.ops.quality_audit
+
+# 4. Hidratar DB local desde los Parquet más recientes (sin tocar APIs)
+.venv/bin/python -c "from src.utils.db import get_connection, hydrate_db_from_parquet; c=get_connection(); print(hydrate_db_from_parquet(c)); c.close()"
+
+# 5. Correr suite completa de tests (debe pasar 100%)
+.venv/bin/pytest -v
+
+# 6. Antes de commit: limpiar churn .pyc y verificar que NO entren .duckdb ni cachés pesados
+git checkout -- data_scripts/
+git status --short
+```
+
+### Checklist obligatorio antes de cerrar cualquier nuevo Checkpoint
+1. Tests unitarios nuevos + test de **perturbación futura** (si toca modelos/señales).
+2. `.venv/bin/pytest -v` 100% en verde, pegando salida literal en `PROGRESS_LOG.md`.
+3. `data/published/` `< 3 MB` (si se re-exportó).
+4. Actualizar encabezado de `PROGRESS_LOG.md` y registrar hitos/decisiones en este **`escalamiento.md`** (y su copia de respaldo en Google Drive).
+5. `git push origin main` (si fue rechazado por commit automático de `daily_update.yml`, hacer `git fetch && git rebase origin/main && git push origin main`).
