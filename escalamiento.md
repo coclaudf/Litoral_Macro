@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-29` (Checkpoint 6.1 — Factores Globales `VIX/US10Y/DXY/WTI` + Semáforo Riesgo USD propio)
+> **Última actualización:** `2026-12-29` (Checkpoint 6.2 — Fundamentales SEC EDGAR `20-F` + Filtro Anti-Trampa de Valor + Corrección Replay Encadenado)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
@@ -110,7 +110,8 @@ Litoral_Macro/
 | Fix Windows #2 | `0db6c43` | `yfinance` convertido en import opcional en `src/ingestion/equities_adapter.py` con fallback automático al endpoint JSON público v8 de Yahoo. |
 | Fase 5.2 (CP 5.2) | `7b7b042` | Nuevo módulo **`src/models/market_monitor.py`** y página **"Monitor de Mercado & Comparador"** (tabla con cierres + `1D/7D/1M/YTD/1A` + `ruedas_hist` + fuente, gráfico histórico estilo broker con `1D..MAX`, línea/velas OHLC + volumen + conversión USD MEP, y comparador multi-activo Base 100 con correlación) + fecha de últimos cierres en sidebar + **`escalamiento.md`**. `64 passed`. |
 | Fase 6.0 (CP 6.0) | `2b7c8d9` | **Motor ADR USD Reversión Relativa 63d + Histéresis Top-4/7 + Tope Sectorial máx. 2 + Desacople del Semáforo Carry ARS** (con explicación técnica autoexplicada y sensibilidad `1,0%`). Replay `2025-12-31 → 2026-03-31` pasó de **`-5,33%` (DD `-15,0%`)** a **`+5,77%` (DD `-5,6%`, Sh `+1,41`)**. `64 passed`. |
-| **Fase 6.1 (CP 6.1)** | *(actual)* | **Factores Globales (`VIX, US10Y, DXY, WTI`) + Semáforo Propio de Riesgo USD (`usd_risk_engine.py`)** integrado en Tablero de Órdenes (4ta sub-pestaña), Replay Lab, Monitor de Mercado y `data/published/` (`1,281 MB`, 18/18 tickers OK). Overlay GD30D `Full +57,10%` (`DD -47,57%`) vs B&H `+42,75%` (`DD -51,81%`); Overlay ADRs EW `Full +197,88%` (`DD -71,87%`) vs B&H `+154,87%` (`DD -78,44%`). `67 passed`. |
+| Fase 6.1 (CP 6.1) | `467c645` | **Factores Globales (`VIX, US10Y, DXY, WTI`) + Semáforo Propio de Riesgo USD (`usd_risk_engine.py`)** integrado en Tablero de Órdenes (4ta sub-pestaña), Replay Lab, Monitor de Mercado y `data/published/` (`1,281 MB`, 18/18 tickers OK). Overlay GD30D `Full +57,10%` (`DD -47,57%`) vs B&H `+42,75%` (`DD -51,81%`); Overlay ADRs EW `Full +197,88%` (`DD -71,87%`) vs B&H `+154,87%` (`DD -78,44%`). `67 passed`. |
+| **Fase 6.2 (CP 6.2)** | *(actual)* | **Fundamentales SEC EDGAR `20-F/20-F/A` (`equity_fundamentals_sec`, 320 filas, 12/12 ADRs) + Filtro Anti-Trampa de Valor (`fundamentals_engine.py`) + Fix Replay Encadenado.** Mensual v6.2 `Full +412,29%` (`Sh +0,6693`), `OOS +395,56%` (`Sh +1,0424`), `YTD 2026 -28,97%` vs B&H `-26,41%`; Semanal v6.2 `OOS +398,73%` (`DD -47,50%`), `YTD 2026 -30,43%`. `EDN` marcada `TRAMPA_VALOR` (`DN/EBIT 10,5x, MgnOp 2,1%`). Corregido doble cobro en `model_usd` en `run_chained_experiment` y escalado automático del bloque USD por `usd_semaforo` (`1.0 / 0.70 / 0.35`). `data/published/` `1,307 MB` (`14` tablas). `73 passed`. |
 
 ---
 
@@ -127,6 +128,7 @@ Litoral_Macro/
 9. **Feriados AR `2019`/`2020`:** `api.argentinadatos.com/v1/feriados/{2019,2020}` responde HTTP 404 → fallback automático a 9 feriados nacionales fijos (2021–2026 cacheados en `data/holidays_ar_cache.json`).
 10. **Migraciones DuckDB vs Parquet:** `hydrate_db_from_parquet()` **siempre** inserta por intersección explícita de nombres de columna (`PRAGMA table_info` ∩ `DESCRIBE SELECT * FROM read_parquet`), nunca `SELECT *` posicional.
 11. **ADRs argentinos = Reversión relativa, NO momentum, y NO usar Semáforo Carry ARS:** sobre 90 cortes mensuales (`2019–2026`), el *IC Spearman* entre `ret_63d` pasado y futuro es **`-0,0998`** (negativo en `62,2%` de los meses; rezagados `+9,19%` vs ganadores `+5,12%`). Además, aplicar el semáforo de Carry ARS para recortar equity USD destruyó retorno (`+25,7%` vs `+206,0%`), porque mide riesgo de devaluación del peso, no de acciones en USD.
+12. **SEC EDGAR `companyfacts` (`merge_asof` y años comparativos):** cada `20-F` trae años comparativos bajo el mismo `filed_date`; en `attach_point_in_time_fundamentals()` se deduplica por `(symbol, filed_date)` conservando el `fiscal_end` más reciente y filtrando `fiscal_end >= cummax` para evitar que enmiendas `20-F/A` o comparativos viejos pisen el ejercicio vigente. Además las fechas deben castearse a `datetime64[ns]` antes de `merge_asof`.
 
 ---
 
@@ -142,7 +144,7 @@ Litoral_Macro/
 ### Mediano Plazo (v6.0 / v6.1 / v6.2 — Profundidad Cuantitativa y Fundamentales)
 - [x] **Motor ADR v6.0 Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial máx. 2 + Desacople Carry ARS** *(completado en CP 6.0; `Validada OOS` neto de `0,5%` y `1,0%`).*
 - [x] **v6.1 — Factores globales ex-ante (`VIX, US10Y, DXY, WTI`) y Semáforo Riesgo USD propio** *(completado en CP 6.1; seguro anticrisis fuerte en Full/IS, etiquetado honestamente `Referencia táctica / No supera B&H` en OOS bull 2024–2026).*
-- [ ] **v6.2 — Fundamentales trimestrales de ADRs (SEC EDGAR `6-K`/`20-F`):** agregar ratios de calidad y valuación (`EV/EBITDA`, `P/B`, `Deuda Neta/EBITDA`) como filtro anti-"trampa de valor" sobre la reversión técnica.
+- [x] **v6.2 — Fundamentales anuales SEC EDGAR (`20-F`/`20-F/A`) y filtro anti-"trampa de valor"** *(completado en CP 6.2; `12/12` ADRs, `320` filas, ratios invariantes a la moneda, mejora Mensual Full `+332,77% → +412,29%` y reduce MaxDD en ambos horizontes en OOS y YTD 2026. Queda como evolución futura sumar `6-K` trimestrales).*
 - [ ] **Universo CEDEARs y Bonos Corporativos (ONs USD):** sumar tabla `market_ons_daily` (YPF, Pampa, TGS, Vista, Telecom, Pan American) con curvas de crédito corporativo argentino vs soberanos USD (`spread corporativo - soberano`).
 - [ ] **Ampliación de `replay_lab.py`:**
   - Guardar experimentos favoritos en JSON/DuckDB local para comparar múltiples corridas históricas.

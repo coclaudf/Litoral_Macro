@@ -41,6 +41,7 @@ def test_replay_snapshot_strict_zero_lookahead(tmp_path: Path) -> None:
         "market_bonds_daily": ["fecha", "symbol"],
         "market_futures_daily": ["fecha", "contract"],
         "market_equities_daily": ["fecha", "symbol"],
+        "equity_fundamentals_sec": ["symbol", "fiscal_end", "filed_date"],
         "sectoral_monthly": ["fecha_ym"],
         "cammesa_demand_daily": ["fecha", "region"],
         "agent_extractions": ["doc_id"],
@@ -59,6 +60,7 @@ def test_replay_snapshot_strict_zero_lookahead(tmp_path: Path) -> None:
         c2.execute("UPDATE embi_daily SET embi_pbs = 5000.0 WHERE fecha > DATE '2024-06-28'")
         c2.execute("UPDATE market_bonds_daily SET close = close * 0.2 WHERE fecha > DATE '2024-06-28'")
         c2.execute("UPDATE market_equities_daily SET close = close * 5.0, adj_close = adj_close * 5.0 WHERE fecha > DATE '2024-06-28'")
+        c2.execute("UPDATE equity_fundamentals_sec SET roe = -2.0, operating_margin = -1.0, net_debt_to_ebit = 40.0 WHERE filed_date > DATE '2024-06-28'")
         c2.execute("UPDATE fundamentals_monthly SET rin_neta_tesoro_musd = -25000.0, resultado_primario_mm_ars = -9000000.0 WHERE fecha_disponible_rin > DATE '2024-06-28' OR fecha_disponible_fiscal > DATE '2024-06-28'")
 
         s1 = get_as_of_snapshot(c1, as_of)

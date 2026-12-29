@@ -1,7 +1,7 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 6.1 completado (Factores Globales `VIX/US10Y/DXY/WTI` + Semáforo Propio de Riesgo USD para Soberanos y ADRs). Listo para auditoría externa.
-> **Fecha:** 2026-12-28
+> **Estado actual:** Checkpoint 6.2 completado (Fundamentales SEC EDGAR 20-F + Filtro Anti-Trampa de Valor + Corrección Replay Encadenado). Listo para auditoría externa.
+> **Fecha:** 2026-12-29
 
 ---
 
@@ -1370,4 +1370,145 @@ tests/test_usd_risk_engine.py::test_usd_risk_score_zero_lookahead_and_bounds PAS
 tests/test_usd_risk_engine.py::test_usd_risk_monitor_summaries_and_monitor_integration PASSED [100%]
 
 ======================== 67 passed in 101.97s (0:01:41) ========================
+```
+
+---
+
+## 14. Checkpoint 6.2 — Fundamentales SEC EDGAR (`20-F`), Filtro Anti-Trampa de Valor y Corrección de Replay Encadenado
+
+### 14.1. Ingesta SEC EDGAR XBRL (`src/ingestion/sec_fundamentals_adapter.py` → `equity_fundamentals_sec`)
+- **Fuente oficial pública (sin credenciales ni mocks):** `company_tickers.json` + `data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json` (`User-Agent: LitoralMacroQuantResearch/1.0`, pausa `0.15s`).
+- **Cobertura:** **`12/12` ADRs OK, `failed: {}`, `320` filas** (`20-F` / `20-F/A`, `fiscal_end >= 2017-01-01`), conservando cada `(symbol, fiscal_end, filed_date)` real y sin mezclar monedas (`USD` vs `ARS`).
+- **Integración operativa:** agregada a `src/utils/db.py` (`14` tablas base), `src/ops/update_all.py` (`--monthly` / `--all`) y `src/ops/quality_audit.py`.
+
+#### Últimos estados `20-F` observables al `2026-12-29` (`src/models/fundamentals_engine.py`)
+| Symbol | Sector | Moneda | Cierre Fiscal | `filed_date` | ROE % | ROA % | Mgn Op % | CFO/Act % | PN/Act % | DN/EBIT | Score SEC | Bandera |
+| :--- | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `BBAR` | Bancos | ARS | 2024-12-31 | 2025-04-04 | 14,2 | 2,48 | — | 17,6 | 17,5 | — | 97,6 | `SOLIDA` |
+| `BMA` | Bancos | ARS | 2024-12-31 | 2025-04-21 | 8,0 | 2,25 | — | 13,8 | 27,9 | — | 78,9 | `SOLIDA` |
+| `CEPU` | Energía | ARS | 2024-12-31 | 2025-04-25 | 2,8 | 1,86 | 26,7 | 9,7 | 67,6 | 0,75 | 81,9 | `SOLIDA` |
+| `CRESY` | Agro | ARS | 2025-06-30 | 2025-10-24 | 4,3 | 1,89 | — | 3,0 | 43,5 | — | 49,8 | `NEUTRAL` |
+| **`EDN`** | Energía | ARS | 2024-12-31 | 2025-04-22 | 18,2 | 6,90 | **2,1** | 6,2 | 37,9 | **10,54** | 47,7 | **`TRAMPA_VALOR`** |
+| `GGAL` | Bancos | ARS | 2024-12-31 | 2025-04-28 | 26,8 | 5,00 | — | 10,8 | 18,6 | — | 100,0 | `SOLIDA` |
+| `LOMA` | Materiales | ARS | 2024-12-31 | 2025-04-29 | 19,4 | 10,92 | — | 8,9 | 56,3 | — | 100,0 | `SOLIDA` |
+| `PAM` | Energía | USD | 2024-12-31 | 2025-04-16 | 18,8 | 9,76 | 23,5 | 6,9 | 51,8 | 3,05 | 96,2 | `SOLIDA` |
+| `SUPV` | Bancos | ARS | 2024-12-31 | 2025-04-21 | 13,1 | 2,32 | 16,7 | 11,5 | 17,7 | — | 93,1 | `SOLIDA` |
+| `TGS` | Energía | ARS | 2024-12-31 | 2025-04-24 | 16,6 | 10,90 | 45,9 | 14,3 | 65,8 | 0,93 | 100,0 | `SOLIDA` |
+| `VIST` | Energía | USD | 2024-12-31 | 2025-04-09 | 29,5 | 11,28 | 38,0 | 22,7 | 38,3 | 1,09 | 94,4 | `SOLIDA` |
+| `YPF` | Energía | USD | 2025-12-31 | 2026-03-26 | -7,6 | -2,81 | 9,4 | 16,8 | 36,7 | 5,54 | 49,6 | `NEUTRAL` |
+
+- **Causalidad estricta:** `attach_point_in_time_fundamentals()` une con `merge_asof(..., direction="backward")` (`datetime64[ns]`, `filed_date <= fecha`) deduplicando años comparativos por `(symbol, filed_date)` y evitando retroceder `fiscal_end`. Validado con test de perturbación futura (`test_zero_lookahead_sec_future_perturbation` y `test_replay_snapshot_strict_zero_lookahead`).
+
+### 14.2. Comparativa Honesta ADRs USD: v6.2 (Filtro SEC) vs v6.0 (Sin Filtro) vs Equal-Weight B&H
+*(Costos explícitos `0,5%` y sensibilidad `1,0%` ida/vuelta; Sharpe `Rf_USD = 0%`, retornos aritméticos anualizados.)*
+
+| Variante | Full 19–26 | IS 19–22 | OOS 23–26 | **YTD 2026** | Full MaxDD | OOS MaxDD | YTD 2026 MaxDD | Trn/año (Full) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **v6.2 Mensual (SEC, 0,5%)** | **+412,29%** (`Sh +0,6693`) | **+7,16%** (`Sh +0,3458`) | +395,56% (`Sh +1,0424`) | **-28,97%** (`Sh -0,6677`) | **-74,49%** | -48,25% | -43,23% | 3,07x |
+| v6.0 Mensual (sin SEC, 0,5%) | +332,77% (`Sh +0,6222`) | -13,39% (`Sh +0,2570`) | **+418,00%** (`Sh +1,0251`) | -31,06% (`Sh -0,6813`) | -75,42% | -52,44% | -46,18% | 2,92x |
+| v6.2 Mensual (SEC, 1,0%) | +353,05% (`Sh +0,6399`) | +1,54% (`Sh +0,3214`) | +362,53% (`Sh +1,0072`) | -30,11% (`Sh -0,7080`) | -74,65% | -49,08% | -43,59% | 3,07x |
+| **v6.2 Semanal (SEC, 0,5%)** | +293,20% (`Sh +0,6032`) | -17,91% (`Sh +0,2328`) | **+398,73%** (`Sh +1,0241`) | **-30,43%** (`Sh -0,7295`) | -80,41% | **-47,50%** | **-43,14%** | 5,40x |
+| v6.0 Semanal (sin SEC, 0,5%) | +420,59% (`Sh +0,6639`) | +14,52% (`Sh +0,3817`) | +366,75% (`Sh +0,9759`) | -35,23% (`Sh -0,8058`) | -79,19% | -52,30% | -49,14% | 4,71x |
+| v6.2 Semanal (SEC, 1,0%) | +216,98% (`Sh +0,5527`) | -25,46% (`Sh +0,1900`) | +342,77% (`Sh +0,9645`) | -32,07% (`Sh -0,7887`) | -80,61% | -48,50% | -44,41% | 5,40x |
+| **Equal-Weight B&H USD** | +154,95% (`Sh +0,4981`) | -20,52% (`Sh +0,1932`) | +229,58% (`Sh +0,8355`) | **-26,41%** (`Sh -0,6593`) | -78,77% | -52,87% | -44,76% | — |
+
+- **Señales actuales (`2026-12-28`):** `EDN` (#1 más rezagada, `-28,08%`) queda bloqueada como `TRAMPA_VALOR` (`DN/EBIT 10,5x y MgnOp 2,1%`) → `VENTA`, liberando cupo para `VIST` (`SEC 94/100, SOLIDA`) junto con `YPF` (`NEUTRAL`), `CRESY` (`NEUTRAL`) y `SUPV` (`SOLIDA`).
+- **Lectura honesta de 2026:** todo el universo de ADRs argentinos tuvo un año bajista en USD (`Equal-Weight B&H = -26,41%`). El filtro SEC redujo pérdidas y MaxDD en **ambos** horizontes durante 2026 (`+2,09 pp` mensual y `+4,80 pp` semanal, `-6,00 pp` de MaxDD semanal) y mejoró el Sharpe OOS en ambos (`+1,0424` / `+1,0241`), pero **no vuelve positivo a un libro 100% long-only en un mercado bajista**.
+
+### 14.3. Correcciones en `src/models/replay_lab.py` (Replay Encadenado Oct–Dic 2026)
+1. **Fix de doble cobro de comisiones en `model_usd`:** en `run_chained_experiment()`, el benchmark del modelo pasaba `prev_w=None` en cada tramo semanal cobrando comisión de entrada completa cada semana (`-10,93%` vs `-8,59%` del usuario con los mismos pesos). Se propagó `prev_model_weights` / `end_model_weights` → ahora coinciden **exactamente** (`-8,63%` vs `-8,63%`, `cost_user_pct == cost_model_pct` en los 13 tramos).
+2. **Escalado automático por `usd_semaforo`:** `model_suggested_weights` escala el bloque de riesgo USD (`25%` Soberanos + `50%` ADRs) a `1,00` (`VERDE`), `0,70` (`AMARILLO` → `22,5%` `CASH_USD`) o `0,35` (`ROJO` → `48,75%` `CASH_USD`). En la semana `2026-11-12 → 2026-11-19` (`ScoreUSD=63,09`, `AMARILLO`), recortó la caída de **`-7,57%` → `-4,95%`**.
+3. **Verificación de otros tramos:** `2025-12-31 → 2026-03-31` se mantiene en **`+5,77%` USD** (`MaxDD -5,60%`, `Sh +1,4127`) vs Equal-Weight **`+0,78%`**.
+
+### 14.4. Dashboard, Auditoría y Snapshots `data/published/`
+- **Dashboard (`app/app_litoral_macro.py`):** nueva 5ta sub-pestaña `"Fundamentales SEC (20-F)"` en Tab 0, columnas `quality_score`/`fundamental_flag` en el detalle ADR y comparativo `v6.2` vs `v6.0` vs `B&H` con `YTD 2026`.
+- **`quality_audit.py`:** `YELLOW` (`0` críticas, `1` warning histórico `FX_MEP_OUTLIER_FLAGGED` protegido en `tc_mep_clean`).
+- **`data/published/`:** **`1,307 MB`, `14` tablas** (`< 3 MB`).
+
+### 14.5. Salida Real Completa de `.venv/bin/pytest -v` (Checkpoint 6.2)
+```text
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/antigravity/coclaudf/Litoral_Macro/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/antigravity/coclaudf/Litoral_Macro
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 73 items
+
+tests/test_bonds_curves.py::test_solve_ytm_par_bond_known_case PASSED    [  1%]
+tests/test_bonds_curves.py::test_solve_ytm_zero_coupon_annual_known_case PASSED [  2%]
+tests/test_bonds_curves.py::test_lecap_closed_form_s26f7 PASSED          [  4%]
+tests/test_bonds_curves.py::test_live_curves_end_to_end PASSED           [  5%]
+tests/test_bonds_curves.py::test_short_cer_curve_consistency_tzxm7_tzx27 PASSED [  6%]
+tests/test_calendar.py::test_weekend_and_holiday_detection PASSED        [  8%]
+tests/test_calendar.py::test_next_and_prev_business_day PASSED           [  9%]
+tests/test_calendar.py::test_range_and_add_business_days PASSED          [ 10%]
+tests/test_calendar.py::test_fixed_fallback_without_network PASSED       [ 12%]
+tests/test_carry_engine.py::test_badlar_to_tamar_splice PASSED           [ 13%]
+tests/test_carry_engine.py::test_transaction_cost_applied_on_switches PASSED [ 15%]
+tests/test_carry_engine.py::test_no_lookahead_bias_by_future_perturbation PASSED [ 16%]
+tests/test_carry_engine.py::test_carry_monitor_real_data_sanity PASSED   [ 17%]
+tests/test_carry_engine.py::test_fiscal_score_normalized_by_base_monetaria PASSED [ 19%]
+tests/test_carry_engine.py::test_fiscal_ma3_causal_smoothing PASSED      [ 20%]
+tests/test_cloud_snapshots.py::test_published_parquet_artifacts_exist_and_compact PASSED [ 21%]
+tests/test_cloud_snapshots.py::test_duckdb_parquet_roundtrip_hydration_offline PASSED [ 23%]
+tests/test_cloud_snapshots.py::test_streamlit_v5_signals_loader_and_cloud_flag PASSED [ 24%]
+tests/test_ingestion_integrity.py::test_all_tables_and_view_non_empty PASSED [ 26%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[bcra_daily-pk_cols0] PASSED [ 27%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[itcrm_daily-pk_cols1] PASSED [ 28%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[rem_monthly-pk_cols2] PASSED [ 30%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fx_daily-pk_cols3] PASSED [ 31%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[embi_daily-pk_cols4] PASSED [ 32%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[fundamentals_monthly-pk_cols5] PASSED [ 34%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_bonds_daily-pk_cols6] PASSED [ 35%]
+tests/test_ingestion_integrity.py::test_no_duplicate_primary_keys[market_futures_daily-pk_cols7] PASSED [ 36%]
+tests/test_ingestion_integrity.py::test_no_future_dates[bcra_daily] PASSED [ 38%]
+tests/test_ingestion_integrity.py::test_no_future_dates[itcrm_daily] PASSED [ 39%]
+tests/test_ingestion_integrity.py::test_no_future_dates[fx_daily] PASSED [ 41%]
+tests/test_ingestion_integrity.py::test_no_future_dates[embi_daily] PASSED [ 42%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_bonds_daily] PASSED [ 43%]
+tests/test_ingestion_integrity.py::test_no_future_dates[market_futures_daily] PASSED [ 45%]
+tests/test_ingestion_integrity.py::test_daily_granularity_in_2025_2026 PASSED [ 46%]
+tests/test_ingestion_integrity.py::test_required_phase1_series_coverage PASSED [ 47%]
+tests/test_ingestion_integrity.py::test_no_lookahead_bias_in_v_macro_daily PASSED [ 49%]
+tests/test_ingestion_integrity.py::test_value_sanity_and_anomaly_checks PASSED [ 50%]
+tests/test_ingestion_integrity.py::test_upsert_idempotency_isolated PASSED [ 52%]
+tests/test_ingestion_integrity.py::test_hygiene_business_days_mep_clean_rin_lag_and_futures PASSED [ 53%]
+tests/test_labs.py::test_replay_snapshot_strict_zero_lookahead PASSED    [ 54%]
+tests/test_labs.py::test_replay_experiment_accounting_costs_and_chaining PASSED [ 56%]
+tests/test_labs.py::test_scenario_lab_monotonicity_betas_and_waterfall_sum PASSED [ 57%]
+tests/test_labs.py::test_streamlit_tabs_6_and_7_helpers_smoke PASSED     [ 58%]
+tests/test_market_monitor.py::test_build_market_monitor_table_coverage_and_variations PASSED [ 60%]
+tests/test_market_monitor.py::test_get_asset_history_timeframes_ohlc_and_usd_conversion PASSED [ 61%]
+tests/test_market_monitor.py::test_compare_assets_base100_and_correlation PASSED [ 63%]
+tests/test_market_monitor.py::test_streamlit_market_monitor_smoke PASSED [ 64%]
+tests/test_ops_and_app.py::test_quality_audit_generates_json_and_md PASSED [ 65%]
+tests/test_ops_and_app.py::test_anomaly_cleaner_skips_without_alerts_and_diagnoses_with_alerts PASSED [ 67%]
+tests/test_ops_and_app.py::test_update_all_cli_parser PASSED             [ 68%]
+tests/test_ops_and_app.py::test_streamlit_app_smoke_import_and_data_loaders PASSED [ 69%]
+tests/test_sec_fundamentals.py::test_sec_fundamentals_coverage_and_integrity PASSED [ 71%]
+tests/test_sec_fundamentals.py::test_anti_trap_scoring_rules PASSED      [ 72%]
+tests/test_sec_fundamentals.py::test_zero_lookahead_sec_future_perturbation PASSED [ 73%]
+tests/test_sec_fundamentals.py::test_chained_experiment_no_double_fee_on_model_benchmark PASSED [ 75%]
+tests/test_sec_fundamentals.py::test_signals_suite_v62_exposes_ytd_2026_and_nofilter_comparison PASSED [ 76%]
+tests/test_sec_fundamentals.py::test_dashboard_app_imports_and_sec_helper PASSED [ 78%]
+tests/test_sectoral_and_agents.py::test_sectoral_tables_non_empty_and_unique PASSED [ 79%]
+tests/test_sectoral_and_agents.py::test_sectoral_series_coverage_and_lags PASSED [ 80%]
+tests/test_sectoral_and_agents.py::test_cammesa_demand_sanity PASSED     [ 82%]
+tests/test_sectoral_and_agents.py::test_agent_extractions_citations_verified PASSED [ 83%]
+tests/test_sectoral_and_agents.py::test_verify_citations_rejects_hallucinated_quote PASSED [ 84%]
+tests/test_signals_engine.py::test_market_equities_daily_coverage PASSED [ 86%]
+tests/test_signals_engine.py::test_sovereign_arb_no_lookahead_and_costs PASSED [ 87%]
+tests/test_signals_engine.py::test_adr_v60_mean_reversion_sector_cap_and_no_lookahead PASSED [ 89%]
+tests/test_signals_engine.py::test_pesos_homogeneous_benchmarks_and_no_lookahead PASSED [ 90%]
+tests/test_signals_engine.py::test_build_unified_signals_schema_and_validation_badges PASSED [ 91%]
+tests/test_smoke.py::test_core_imports PASSED                            [ 93%]
+tests/test_smoke.py::test_data_scripts_modules_importable PASSED         [ 94%]
+tests/test_smoke.py::test_duckdb_schema_and_idempotent_upsert PASSED     [ 95%]
+tests/test_usd_risk_engine.py::test_global_factors_present_and_clean PASSED [ 97%]
+tests/test_usd_risk_engine.py::test_usd_risk_score_zero_lookahead_and_bounds PASSED [ 98%]
+tests/test_usd_risk_engine.py::test_usd_risk_monitor_summaries_and_monitor_integration PASSED [100%]
+
+======================== 73 passed in 177.48s (0:02:57) ========================
 ```

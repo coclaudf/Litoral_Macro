@@ -30,6 +30,7 @@ from src.ingestion.fundamentals_adapter import ingest_fundamentals_monthly
 from src.ingestion.itcrm_rem_adapter import ingest_itcrm_rem
 from src.ingestion.market_bonds_futures import ingest_market_bonds_and_futures
 from src.ingestion.run_phase1 import populate_business_calendar
+from src.ingestion.sec_fundamentals_adapter import ingest_sec_fundamentals
 from src.ingestion.sectoral_adapter import fetch_cammesa_sadi_daily, ingest_sectoral_all
 from src.ops.quality_audit import LOGS_DIR, run_quality_audit
 from src.utils.calendar import preload_holidays
@@ -116,6 +117,7 @@ def run_update(
 
         if mode in ("monthly", "all"):
             _run_step(steps, errors, "fundamentals_monthly", lambda: ingest_fundamentals_monthly(con, ym_from="2018-01"), tolerant)
+            _run_step(steps, errors, "equity_fundamentals_sec", lambda: ingest_sec_fundamentals(con), tolerant)
             _run_step(
                 steps,
                 errors,

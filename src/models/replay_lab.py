@@ -264,9 +264,21 @@ def get_as_of_snapshot(con: duckdb.DuckDBPyConnection, as_of_date: date) -> Dict
                 "frente": f"ADR ({r['sector']})",
                 "activo": r["symbol"],
                 "accion": r["accion"],
+                "quality_score": r.get("quality_score"),
+                "fundamental_flag": r.get("fundamental_flag", "SIN_DATO"),
                 "detalle": r["explicacion_tecnica"],
             }
         )
+
+    # Escala del bloque de riesgo USD (25% Soberanos + 50% ADRs) según Semáforo USD Global
+    usd_sem = macro_info.get("usd_semaforo", "SIN_DATO")
+    if usd_sem == "ROJO":
+        usd_risk_scale = 0.35
+    elif usd_sem == "AMARILLO":
+        usd_risk_scale = 0.70
+    else:
+        usd_risk_scale = 1.00
+    macro_info["usd_risk_scale"] = usd_risk_scale
 
     # Cartera sugerida puramente causal a partir de las señales de `as_of_date`
     weights: Dict[str, float] = {}
@@ -275,11 +287,14 @@ def get_as_of_snapshot(con: duckdb.DuckDBPyConnection, as_of_date: date) -> Dict
     else:
         weights[pesos_pick] = weights.get(pesos_pick, 0.0) + 0.25
 
+    sov_budget = 0.25 * usd_risk_scale
     sov_pick = "AL30D" if al30_z60 > 1.5 else "GD30D"
-    weights[sov_pick] = weights.get(sov_pick, 0.0) + 0.25
+    weights[sov_pick] = weights.get(sov_pick, 0.0) + sov_budget
+    if 0.25 - sov_budget > 1e-6:
+        weights["CASH_USD"] = weights.get("CASH_USD", 0.0) + (0.25 - sov_budget)
 
     buy_adrs = df_adr[df_adr["accion"] == "COMPRA"]["symbol"].tolist() if not df_adr.empty else []
-    adr_budget = 0.50 * target_exp
+    adr_budget = 0.50 * target_exp * usd_risk_scale
     if buy_adrs and adr_budget > 0:
         w_each = adr_budget / len(buy_adrs)
         for s in buy_adrs:
@@ -464,6 +479,7 @@ def simulate_historical_experiment(
     weights_dict: Dict[str, float],
     tx_cost_roundtrip: float = 0.005,
     prev_weights: Optional[Dict[str, float]] = None,
+    prev_model_weights: Optional[Dict[str, float]] = None,
     include_exit_cost: bool = True,
 ) -> Dict[str, object]:
     """Simula una cartera experimental en USD entre `as_of_date` y `exit_date` neto de costos."""
@@ -480,8 +496,8 @@ def simulate_historical_experiment(
     eq_user, r_user, df_contrib, end_w, cost_user = _simulate_drifting_portfolio(
         ret_df, weights_dict, tx_cost_roundtrip=tx_cost_roundtrip, prev_w=prev_weights, include_exit_cost=include_exit_cost
     )
-    eq_model, r_model, _, _, cost_model = _simulate_drifting_portfolio(
-        ret_df, snap["model_suggested_weights"], tx_cost_roundtrip=tx_cost_roundtrip, prev_w=None, include_exit_cost=include_exit_cost
+    eq_model, r_model, _, end_model_w, cost_model = _simulate_drifting_portfolio(
+        ret_df, snap["model_suggested_weights"], tx_cost_roundtrip=tx_cost_roundtrip, prev_w=prev_model_weights, include_exit_cost=include_exit_cost
     )
     eq_ew, r_ew, _, _, _ = _simulate_drifting_portfolio(
         ret_df, ew_w, tx_cost_roundtrip=0.0, prev_w=ew_w, include_exit_cost=False
@@ -520,6 +536,7 @@ def simulate_historical_experiment(
         },
         "asset_contributions": df_contrib,
         "end_weights": end_w,
+        "end_model_weights": end_model_w,
         "model_suggested_weights": snap["model_suggested_weights"],
         "note_live_proxies": LIVE_PROXIES_NOTE,
     }
@@ -538,6 +555,7 @@ def run_chained_experiment(
         raise ValueError("Se requiere al menos un tramo en `steps`.")
 
     prev_w: Optional[Dict[str, float]] = None
+    prev_model_w: Optional[Dict[str, float]] = None
     eq_mult = 1.0
     model_mult = 1.0
     ew_mult = 1.0
@@ -553,6 +571,7 @@ def run_chained_experiment(
             weights_dict=st["weights"],
             tx_cost_roundtrip=tx_cost_roundtrip,
             prev_weights=prev_w,
+            prev_model_weights=prev_model_w,
             include_exit_cost=is_last,
         )
         c = res["equity_curve"].copy()
@@ -566,6 +585,7 @@ def run_chained_experiment(
         ew_mult = float(c["equal_weight_usd"].iloc[-1])
         curve_parts.append(c)
         prev_w = res["end_weights"]
+        prev_model_w = res["end_model_weights"]
 
         leg_summaries.append(
             {
@@ -575,6 +595,7 @@ def run_chained_experiment(
                 "ret_user_pct": round(res["metrics"]["user"]["retorno_acum"] * 100.0, 2),
                 "ret_model_pct": round(res["metrics"]["model"]["retorno_acum"] * 100.0, 2),
                 "cost_user_pct": res["metrics"]["user"]["cost_pct"],
+                "cost_model_pct": res["metrics"]["model"]["cost_pct"],
             }
         )
 

@@ -91,6 +91,38 @@ def run_quality_audit(
             if cnt == 0:
                 alerts.append({"severity": "CRITICAL", "code": "EMPTY_TABLE", "table": tbl, "message": f"Tabla {tbl} vacía."})
 
+        # 1b. Cobertura de fundamentales SEC EDGAR (20-F)
+        sec_cnt, sec_syms, sec_min_f, sec_max_f = con.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT symbol), MIN(filed_date), MAX(filed_date) FROM equity_fundamentals_sec"
+        ).fetchone()
+        freshness.append(
+            {
+                "table": "equity_fundamentals_sec",
+                "rows": int(sec_cnt),
+                "min_date": None if sec_min_f is None else str(sec_min_f),
+                "max_date": None if sec_max_f is None else str(sec_max_f),
+                "lag_days": None,
+            }
+        )
+        if sec_cnt == 0:
+            alerts.append(
+                {
+                    "severity": "WARNING",
+                    "code": "EMPTY_SEC_FUNDAMENTALS",
+                    "table": "equity_fundamentals_sec",
+                    "message": "Tabla equity_fundamentals_sec vacía (correr --monthly o ingest_sec_fundamentals).",
+                }
+            )
+        elif sec_syms < 10:
+            alerts.append(
+                {
+                    "severity": "WARNING",
+                    "code": "LOW_SEC_COVERAGE",
+                    "table": "equity_fundamentals_sec",
+                    "message": f"Solo {sec_syms}/12 ADRs con estados 20-F en equity_fundamentals_sec.",
+                }
+            )
+
         # 2. Outliers FX y uso de fallback en últimos 30 días
         flagged_rows = con.execute(
             """

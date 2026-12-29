@@ -193,6 +193,38 @@ SCHEMA_DDL: List[str] = [
         PRIMARY KEY (fecha, symbol)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS equity_fundamentals_sec (
+        symbol VARCHAR,
+        cik VARCHAR,
+        sector VARCHAR,
+        form VARCHAR,
+        fiscal_end DATE,
+        filed_date DATE,
+        currency VARCHAR,
+        revenue DOUBLE,
+        operating_profit DOUBLE,
+        net_income DOUBLE,
+        cfo DOUBLE,
+        assets DOUBLE,
+        liabilities DOUBLE,
+        equity DOUBLE,
+        cash DOUBLE,
+        borrowings DOUBLE,
+        da_expense DOUBLE,
+        shares_outstanding DOUBLE,
+        roe DOUBLE,
+        roa DOUBLE,
+        operating_margin DOUBLE,
+        cfo_to_assets DOUBLE,
+        equity_to_assets DOUBLE,
+        net_debt_to_ebit DOUBLE,
+        debt_to_equity DOUBLE,
+        fuente VARCHAR,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (symbol, fiscal_end, filed_date)
+    )
+    """,
 ]
 
 BASE_TABLES: List[str] = [
@@ -206,6 +238,7 @@ BASE_TABLES: List[str] = [
     "market_bonds_daily",
     "market_futures_daily",
     "market_equities_daily",
+    "equity_fundamentals_sec",
     "sectoral_monthly",
     "cammesa_demand_daily",
     "agent_extractions",

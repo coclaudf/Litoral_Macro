@@ -30,6 +30,7 @@ from src.agents.anomaly_cleaner import run_anomaly_cleaner
 from src.agents.doc_extractor import _extract_bcra_deterministic, parse_pdf_pages
 from src.models.bonds_curves import BONCER_SPECS, LECAP_BONCAP_SPECS, run_live_curves
 from src.models.carry_engine import compute_realized_carry, run_carry_monitor
+from src.models.fundamentals_engine import get_point_in_time_fundamentals
 from src.models.market_monitor import (
     TIMEFRAME_OPTIONS,
     build_market_monitor_table,
@@ -730,7 +731,9 @@ def render_replay_lab_page() -> None:
     st.header("Laboratorio Histórico (Máquina del Tiempo)")
     st.caption(
         "Simulación estrictamente causal (*point-in-time / as-of*): al posicionarte en una rueda pasada "
-        "solo se muestra información observable al cierre de ese día (respetando rezagos RIN y fiscal)."
+        "solo se muestra información observable al cierre de ese día (respetando rezagos RIN, fiscal y `filed_date` SEC 20-F). "
+        "La cartera sugerida escala automáticamente el bloque de riesgo USD (`25%` Soberanos + `50%` ADRs) a `CASH_USD` "
+        "cuando el **Semáforo Riesgo USD Global** está en `AMARILLO` (`70%`) o `ROJO` (`35%`)."
     )
     st.info(LIVE_PROXIES_NOTE)
 

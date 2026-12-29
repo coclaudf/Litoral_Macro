@@ -33,6 +33,7 @@ from src.models.carry_engine import (
     load_business_day_panel,
     splice_ars_benchmark_rate,
 )
+from src.models.fundamentals_engine import attach_point_in_time_fundamentals
 
 SOV_PAIRS: List[Tuple[str, str]] = [
     ("AL30D", "GD30D"),
@@ -520,6 +521,7 @@ def prepare_adr_features(
         feat_frames.append(g)
 
     df_feat = pd.concat(feat_frames, ignore_index=True).sort_values(["fecha", "symbol"]).reset_index(drop=True)
+    df_feat = attach_point_in_time_fundamentals(con, df_feat, as_of_date=as_of_date)
 
     # Amplitud diaria causal (# ADRs arriba de SMA50, informativa)
     breadth = (
@@ -553,17 +555,25 @@ def backtest_adr_rotation(
     hold_top_n: int = 7,
     max_per_sector: int = 2,
     round_trip_cost: float = 0.005,
+    use_fundamental_filter: bool = True,
 ) -> Tuple[pd.DataFrame, Dict[str, dict]]:
-    """Backtest causal v6.0 de ADRs USD: Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial.
+    """Backtest causal v6.2 de ADRs USD: Reversión Relativa 63d + Histéresis 4/7 + Tope Sectorial + Filtro SEC.
 
     - Ranking causal al cierre de `t-1`: ordena ADRs por `ret_63d` **ascendente** (más rezagado = #1).
-    - **Permanencia (`MANTENER`):** retiene posiciones actuales cuyo ranking contrarian sea `<= hold_top_n` (7).
+    - Si `use_fundamental_filter=True`, excluye ADRs con `fundamental_flag == 'TRAMPA_VALOR'`
+      (evaluados estrictamente con `filed_date <= prev_d`). `SIN_DATO` no se bloquea.
+    - **Permanencia (`MANTENER`):** retiene posiciones actuales cuyo ranking contrarian sea `<= hold_top_n` (7)
+      y que no estén marcadas como `TRAMPA_VALOR` (si el filtro está activo).
     - **Entrada (`COMPRA`):** completa cupos hasta `entry_top_n` (4) desde el más rezagado hacia arriba
       respetando el tope sectorial (`max_per_sector = 2` por sector).
     - Asignación equitativa (`target_exposure / len(held)`), neta de costos transaccionales explícitos.
     """
     px_ret = df_feat.pivot(index="fecha", columns="symbol", values="ret_1d").fillna(0.0).sort_index()
     r63_piv = df_feat.pivot(index="fecha", columns="symbol", values="ret_63d").sort_index()
+    if "fundamental_flag" in df_feat.columns:
+        flag_piv = df_feat.pivot(index="fecha", columns="symbol", values="fundamental_flag").sort_index()
+    else:
+        flag_piv = pd.DataFrame("SIN_DATO", index=px_ret.index, columns=px_ret.columns)
     sec_map = df_feat.drop_duplicates("symbol").set_index("symbol")["sector"].to_dict()
 
     dates = list(px_ret.index)
@@ -581,22 +591,26 @@ def backtest_adr_rotation(
         if i > 0 and (i - 1) % rebalance_step == 0:
             prev_d = dates[i - 1]
             rp = r63_piv.loc[prev_d].dropna().sort_values(ascending=True)  # más rezagado = #1
+            flags_prev = flag_piv.loc[prev_d] if prev_d in flag_piv.index else pd.Series("SIN_DATO", index=syms)
             if not rp.empty:
                 ranks = {sym: r_idx + 1 for r_idx, sym in enumerate(rp.index)}
                 target_exp = float(exp_s.loc[prev_d])
 
-                # 1. Permanencia con banda de histéresis Top-7
-                kept = [s for s in held if ranks.get(s, 999) <= hold_top_n]
+                def _is_blocked(sym: str) -> bool:
+                    return use_fundamental_filter and str(flags_prev.get(sym, "SIN_DATO")) == "TRAMPA_VALOR"
+
+                # 1. Permanencia con banda de histéresis Top-7 (y sin trampa de valor)
+                kept = [s for s in held if ranks.get(s, 999) <= hold_top_n and not _is_blocked(s)]
                 sec_cnt: Dict[str, int] = {}
                 for s in kept:
                     sc = sec_map.get(s, "ADR")
                     sec_cnt[sc] = sec_cnt.get(sc, 0) + 1
 
-                # 2. Entradas desde los más rezagados respetando tope sectorial máx. 2
+                # 2. Entradas desde los más rezagados respetando tope sectorial máx. 2 y filtro SEC
                 for s in rp.index:
                     if len(kept) >= entry_top_n:
                         break
-                    if s in kept:
+                    if s in kept or _is_blocked(s):
                         continue
                     sc = sec_map.get(s, "ADR")
                     if sec_cnt.get(sc, 0) >= max_per_sector:
@@ -647,6 +661,7 @@ def backtest_adr_rotation(
         ("full_2019_2026", bt["fecha"].min(), bt["fecha"].max()),
         ("in_sample_2019_2022", date(2019, 1, 1), date(2022, 12, 31)),
         ("out_of_sample_2023_2026", date(2023, 1, 1), bt["fecha"].max()),
+        ("ytd_2026", date(2026, 1, 1), bt["fecha"].max()),
     ]
     summary: Dict[str, dict] = {
         "strategy_net": _split_periods_metrics(bt, "ret_net", "eq_net", splits, hit_step=rebalance_step),
@@ -656,6 +671,7 @@ def backtest_adr_rotation(
             "last_target_exposure": round(float(exp_s.iloc[-1]), 2),
             "max_per_sector": max_per_sector,
             "lookback_days": 63,
+            "use_fundamental_filter": use_fundamental_filter,
         },
     }
     return bt, summary
@@ -669,8 +685,9 @@ def _build_adr_snapshot_signals(
     entry_top_n: int = 4,
     hold_top_n: int = 7,
     max_per_sector: int = 2,
+    use_fundamental_filter: bool = True,
 ) -> pd.DataFrame:
-    """Genera señales ADR v6.0 coherentes en ambos horizontes (Reversión 63d + Tope Sectorial)."""
+    """Genera señales ADR v6.2 coherentes en ambos horizontes (Reversión 63d + Tope Sectorial + Filtro SEC)."""
     last_date = df_feat["fecha"].max()
     last_macro = macro_df[macro_df["fecha"] <= last_date].iloc[-1]
     target_exp = float(last_macro["target_exposure"])
@@ -682,14 +699,20 @@ def _build_adr_snapshot_signals(
     snap = snap.sort_values("ret_63d", ascending=True, na_position="last").reset_index(drop=True)
     snap["rank_global"] = np.arange(1, len(snap) + 1)
 
-    # Selección canónica Top-4 con tope sectorial máx. 2
+    # Selección canónica Top-4 con tope sectorial máx. 2 y filtro Anti-Trampa SEC
     buy_set: set[str] = set()
     sec_slot_map: Dict[str, str] = {}
     blocked_by_cap: set[str] = set()
+    blocked_by_trap: set[str] = set()
     sec_cnt: Dict[str, int] = {}
     for _, r in snap.iterrows():
         sym = r["symbol"]
         sc = r["sector"]
+        f_flag = str(r.get("fundamental_flag", "SIN_DATO"))
+        if use_fundamental_filter and f_flag == "TRAMPA_VALOR":
+            blocked_by_trap.add(sym)
+            sec_slot_map[sym] = "trampa SEC"
+            continue
         if pd.isna(r["ret_63d"]):
             sec_slot_map[sym] = "s/d"
             continue
@@ -723,25 +746,32 @@ def _build_adr_snapshot_signals(
             stop_v = float(r["trailing_stop_usd"]) if pd.notna(r["trailing_stop_usd"]) else np.nan
             md = float(r["mom_dual"]) if pd.notna(r["mom_dual"]) else np.nan
             trend_ok = bool(r["trend_ok"]) if pd.notna(r["trend_ok"]) else False
+            q_score = float(r["quality_score"]) if pd.notna(r.get("quality_score")) else np.nan
+            f_flag = str(r.get("fundamental_flag", "SIN_DATO"))
+            f_res = str(r.get("resumen_fundamental", "Sin datos SEC 20-F"))
             r63_txt = "n/a" if pd.isna(r63) else f"{r63*100:+.1f}%"
             stop_txt = "n/a" if pd.isna(stop_v) else f"USD {stop_v:.2f}"
 
-            if sym in buy_set:
+            if sym in blocked_by_trap:
+                accion = "VENTA"
+                conv = 80
+                expl = f"Bloqueada por Trampa de Valor ({f_res}) | ret63d={r63_txt} (#{rk})"
+            elif sym in buy_set:
                 accion = "COMPRA"
                 conv = int(min(92, max(62, 78 - (rk - 1) * 3)))
-                expl = f"Rezagado #{rk} (ret63d={r63_txt}) | {sc} ({sec_slot_map[sym]}) | Stop ATR14={stop_txt}"
+                expl = f"Rezagado #{rk} (ret63d={r63_txt}) | {sc} ({sec_slot_map[sym]}) | {f_res} | Stop ATR14={stop_txt}"
             elif sym in blocked_by_cap:
                 accion = "MANTENER"
                 conv = 58
-                expl = f"Rezagado #{rk} (ret63d={r63_txt}) | {sc} {sec_slot_map[sym]} (evita sobreconcentración)"
+                expl = f"Rezagado #{rk} (ret63d={r63_txt}) | {sc} {sec_slot_map[sym]} | {f_res}"
             elif rk <= hold_top_n or (sym in held_set and rk <= hold_top_n):
                 accion = "MANTENER"
                 conv = 55 if sym in held_set else 50
-                expl = f"Banda Top-{hold_top_n} #{rk} (ret63d={r63_txt}) | {sc} | Stop ATR14={stop_txt}"
+                expl = f"Banda Top-{hold_top_n} #{rk} (ret63d={r63_txt}) | {f_res} | Stop ATR14={stop_txt}"
             else:
                 accion = "VENTA"
                 conv = int(min(90, max(58, 55 + (rk - hold_top_n) * 6)))
-                expl = f"Sobreextendido #{rk} (ret63d={r63_txt}) | Fuera Top-{hold_top_n} (rotar a rezagados)"
+                expl = f"Sobreextendido #{rk} (ret63d={r63_txt}) | Fuera Top-{hold_top_n} | {f_res}"
 
             sig_rows.append(
                 {
@@ -758,6 +788,11 @@ def _build_adr_snapshot_signals(
                     "trend_ok": trend_ok,
                     "atr_14": None if pd.isna(r["atr_14"]) else round(float(r["atr_14"]), 2),
                     "trailing_stop_usd": None if pd.isna(stop_v) else round(stop_v, 2),
+                    "quality_score": None if pd.isna(q_score) else round(q_score, 1),
+                    "fundamental_flag": f_flag,
+                    "resumen_fundamental": f_res,
+                    "fiscal_end": None if pd.isna(r.get("fiscal_end")) else str(r.get("fiscal_end")),
+                    "filed_date": None if pd.isna(r.get("filed_date")) else str(r.get("filed_date")),
                     "accion": accion,
                     "conviccion": conv,
                     "explicacion_tecnica": expl,
@@ -769,12 +804,36 @@ def _build_adr_snapshot_signals(
     return pd.DataFrame(sig_rows)
 
 
-def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
+def run_adr_signals_suite(
+    con: duckdb.DuckDBPyConnection,
+    use_fundamental_filter: bool = True,
+) -> Dict[str, object]:
     df_feat, macro_df = prepare_adr_features(con)
-    bt_w, sum_w = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, max_per_sector=2, round_trip_cost=0.005)
-    bt_m, sum_m = backtest_adr_rotation(df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2, round_trip_cost=0.005)
-    _, sum_w_10 = backtest_adr_rotation(df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, max_per_sector=2, round_trip_cost=0.010)
-    _, sum_m_10 = backtest_adr_rotation(df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2, round_trip_cost=0.010)
+    bt_w, sum_w = backtest_adr_rotation(
+        df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, max_per_sector=2,
+        round_trip_cost=0.005, use_fundamental_filter=use_fundamental_filter,
+    )
+    bt_m, sum_m = backtest_adr_rotation(
+        df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2,
+        round_trip_cost=0.005, use_fundamental_filter=use_fundamental_filter,
+    )
+    _, sum_w_10 = backtest_adr_rotation(
+        df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, max_per_sector=2,
+        round_trip_cost=0.010, use_fundamental_filter=use_fundamental_filter,
+    )
+    _, sum_m_10 = backtest_adr_rotation(
+        df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2,
+        round_trip_cost=0.010, use_fundamental_filter=use_fundamental_filter,
+    )
+    # Comparativo transparente v6.0 (sin filtro fundamental SEC)
+    _, sum_w_nofilter = backtest_adr_rotation(
+        df_feat, macro_df, rebalance_step=5, entry_top_n=4, hold_top_n=7, max_per_sector=2,
+        round_trip_cost=0.005, use_fundamental_filter=False,
+    )
+    _, sum_m_nofilter = backtest_adr_rotation(
+        df_feat, macro_df, rebalance_step=21, entry_top_n=4, hold_top_n=7, max_per_sector=2,
+        round_trip_cost=0.005, use_fundamental_filter=False,
+    )
 
     sig_df = _build_adr_snapshot_signals(
         df_feat,
@@ -784,6 +843,7 @@ def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
         entry_top_n=4,
         hold_top_n=7,
         max_per_sector=2,
+        use_fundamental_filter=use_fundamental_filter,
     )
 
     return {
@@ -794,6 +854,9 @@ def run_adr_signals_suite(con: duckdb.DuckDBPyConnection) -> Dict[str, object]:
         "summary_monthly": sum_m,
         "summary_weekly_10": sum_w_10,
         "summary_monthly_10": sum_m_10,
+        "summary_weekly_v60_nofilter": sum_w_nofilter,
+        "summary_monthly_v60_nofilter": sum_m_nofilter,
+        "use_fundamental_filter": use_fundamental_filter,
         "target_exposure": sum_m["meta"]["last_target_exposure"],
     }
 
