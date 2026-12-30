@@ -112,7 +112,8 @@ def _match_dl_and_synthetics(
         out["dl_days"] = int(dr["days_to_maturity"])
         out["dl_tir_pct"] = round(float(dr["tir_dl_pct"]), 2)
     if not futs_df.empty:
-        idx_f = (futs_df["days_to_maturity"] - target_days).abs().idxmin()
+        ref_days = int(out.get("dl_days") or target_days)
+        idx_f = (futs_df["days_to_maturity"] - ref_days).abs().idxmin()
         fr = futs_df.loc[idx_f]
         out["dlr_contract"] = str(fr["contract"])
         out["dlr_days"] = int(fr["days_to_maturity"])
@@ -133,6 +134,8 @@ def _match_dl_and_synthetics(
             net_diff_bps = gross_diff_bps - t3_drag_bps - tx_cost_2leg_bps
             net_inv_dir = inv_dir - (t3_drag_bps + tx_cost_2leg_bps) / 10_000.0
             net_inv_tea = ((1.0 + max(net_inv_dir, -0.99)) ** (365.0 / d_eff) - 1.0) * 100.0
+            # Salto discreto adicional del A3500 (por encima del crawl) en T-3 que borra el premio neto
+            be_jump_t3_pct = max(0.0, net_diff_bps / 100.0)
             out["horizonte_calc_dias"] = d_eff
             out["lecap_dir_pct"] = round(lec_dir * 100.0, 3)
             out["sintetico_inverso_dir_bruto_pct"] = round(inv_dir * 100.0, 3)
@@ -141,6 +144,7 @@ def _match_dl_and_synthetics(
             out["friction_2leg_bps"] = round(tx_cost_2leg_bps, 1)
             out["spread_inv_neto_dir_bps"] = round(net_diff_bps, 1)
             out["sintetico_inverso_ars_neto_tea_pct"] = round(net_inv_tea, 2)
+            out["breakeven_salto_t3_pct"] = round(be_jump_t3_pct, 2)
     if "dl_tir_pct" in out and "tea_sintetica_usd_pct" in out:
         out["spread_dl_vs_sintetico_bps"] = round((out["dl_tir_pct"] - out["tea_sintetica_usd_pct"]) * 100.0, 0)
     return out
@@ -275,12 +279,14 @@ def decide_pesos_rotation(
     if "sintetico_inverso_ars_tea_pct" in match and "spread_inv_neto_dir_bps" in match:
         net_bps = match["spread_inv_neto_dir_bps"]
         short_warn = " [NO RECOMENDABLE en <60d: evaluar recién en 90–180d]" if target_days < 60 else ""
+        be_jump = match.get("breakeven_salto_t3_pct", 0.0)
+        jump_note = f" | BE salto A3500 en T-3: +{be_jump:.2f}%" if net_bps > 0 else ""
         verdict = "supera neto" if net_bps > 0 else "pierde neto"
         por_que.append(
             f"Sintético inverso ARS ({match['dl_symbol']} + venta {match['dlr_contract']}, {match['horizonte_calc_dias']}d): "
             f"bruto {match['spread_inv_bruto_dir_bps']:+.1f} pb dir. (~{match['sintetico_inverso_ars_tea_pct']:.2f}% TEA), "
             f"menos fixing T-3 ({match['fixing_t3_drag_bps']:.1f} pb) y costos 2 patas ({match['friction_2leg_bps']:.0f} pb) "
-            f"= **{net_bps:+.1f} pb dir. neto** (~{match['sintetico_inverso_ars_neto_tea_pct']:.2f}% TEA — {verdict} vs {match['lecap_symbol']}){short_warn}."
+            f"= **{net_bps:+.1f} pb dir. neto** (~{match['sintetico_inverso_ars_neto_tea_pct']:.2f}% TEA — {verdict} vs {match['lecap_symbol']}){jump_note}{short_warn}."
         )
 
     riesgo = (
@@ -343,8 +349,16 @@ def decide_legislation_arb(
         accion = "MANTENER"
         resumen = f"Spreads AL-GD en rango normal (mayor desvío: {al_s}/{gd_s} Z60={z60:+.2f}, Z120={z120:+.2f})."
 
+    # Estimación de ganancia bruta de precio por reversión a media 60d vs 0.50% costo i/v
+    _md_map = {"2030": 1.6, "2035": 4.4, "2038": 3.8, "2041": 4.9}
+    md_approx = _md_map.get(str(best.get("pair", "")), 4.0)
+    rev_bps = abs(sp_bps - m60)
+    exp_px_gain_pct = (rev_bps / 10_000.0) * md_approx * 100.0
+    tir_cost_bps = (0.005 / md_approx) * 10_000.0
+
     por_que = [
         f"Par más desviado: {al_s}/{gd_s} en {sp_bps:+.1f} pb vs media 60d ({m60:+.1f} pb) y 120d ({m120:+.1f} pb) — {horiz_note}.",
+        f"Spread objetivo de reversión (60d): {m60:+.0f} pb (~{exp_px_gain_pct:.2f}% ganancia bruta en precio con ModDur ≈{md_approx:.1f} vs 0.50% costo i/v ≈ {tir_cost_bps:.0f} pb de TIR).",
         " · ".join(f"{r['pair']}: {r['spread_actual_bps']:+.0f} pb (Z60={r['zscore_60d']:+.2f}, Z120={r['zscore_120d']:+.2f})" for r in sp_ctx),
     ]
     riesgo = "En escenarios de reestructuración o estrés legal extremo, Ley NY (GD) suele ofrecer mayor protección jurídica; considerar costos transaccionales (~0.5% i/v)."
@@ -356,7 +370,17 @@ def decide_legislation_arb(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"par_destacado": f"{al_s}/{gd_s}", "spread_bps": sp_bps, "z60": z60, "z120": z120, "confirmado_120d": same_sign, "pares": sp_ctx},
+        datos_clave={
+            "par_destacado": f"{al_s}/{gd_s}",
+            "spread_bps": sp_bps,
+            "target_spread_60d_bps": round(m60, 1),
+            "exp_reversion_gain_pct": round(exp_px_gain_pct, 2),
+            "tir_cost_50bps_equiv_bps": round(tir_cost_bps, 1),
+            "z60": z60,
+            "z120": z120,
+            "confirmado_120d": same_sign,
+            "pares": sp_ctx,
+        },
         estado_validacion="Validada OOS",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa("Arbitraje AL vs GD", accion, resumen, por_que, as_of),
@@ -401,7 +425,7 @@ def decide_sovereign_duration(
     if dsge_scenarios:
         por_que.append(f"Con {len(dsge_scenarios)} escenarios DSGE cargados, el tramo largo amplifica tanto compresión como quita -25% en cola.")
 
-    riesgo = "Si EMBI comprime sostenidamente debajo de 500 pb, los bonos largos superan al tramo corto. Invalidación: cambio de régimen en Riesgo USD."
+    riesgo = "Si EMBI comprime sostenidamente debajo de 500 pb, los bonos largos superan al tramo corto. Riesgo de reinversión en GD30D: amortiza capital fuerte en ene/jul 2027, haciendo caer rápido su ModDur real. Invalidación: cambio de régimen en Riesgo USD."
     return DecisionCard(
         decision_id="Q3_SOVEREIGN_DURATION",
         categoria="Dólares",
@@ -452,7 +476,7 @@ def decide_usd_fixed_income_ladder(
     if prov_med is not None:
         por_que.append(f"Alternativa subsoberana: Provinciales USD (n={len(provs)}) TIR mediana {prov_med:.2f}%.")
 
-    riesgo = "No comparar TIR de Bopreal S1 (con PUT fiscal) contra ONs o soberanos. En estrés macro severo, spreads corporativos y provinciales se amplían."
+    riesgo = "No comparar TIR de Bopreal S1 (con PUT fiscal) contra ONs o soberanos. En ONs Ley NY, verificar lámina mínima (USD 1.000–10.000) y spreads secundarios (1–1,5 pts en BYMA). En estrés macro severo, spreads corporativos y provinciales se amplían."
     return DecisionCard(
         decision_id="Q4_USD_LADDER",
         categoria="Dólares",
@@ -579,7 +603,7 @@ def decide_corporate_funding(
         if has_mav
         else "Sin CSV manual de Cheques SGR MAV (`data/manual_mav_cheques.csv`); no se inventan valores."
     )
-    riesgo = "Caución requiere aforo/garantías en ALyC; el adelanto CC cobra impuestos/comisiones adicionales no reflejados en TNA."
+    riesgo = "**Requiere cartera de títulos propia (~115–125% de aforo)** para tomar Caución BYMA (no es crédito a sola firma). Ventaja fiscal: intereses de Caución **exentos de IVA** (con derechos + arancel ALyC) vs Adelanto CC gravado con IVA (21%/10,5%) y comisiones fuera de la TNA."
     return DecisionCard(
         decision_id="Q6_CORPORATE_FUNDING",
         categoria="PyME",
@@ -620,7 +644,7 @@ def decide_adr_quick_view(
         f"Trampas de valor excluidas por SEC 20-F: {', '.join(traps) or 'Ninguna'}.",
         "Gestión de riesgo: trailing stop ATR(14) obligatorio y escalado por semáforo Riesgo USD.",
     ]
-    riesgo = "Los ADRs argentinos tienen alta beta a riesgo país y shocks globales; el trailing stop ATR(14) no protege contra gaps de apertura (risk-on/off overnight). No superar ponderación asignada al perfil."
+    riesgo = "Los ADRs argentinos tienen alta beta a riesgo país y shocks globales: en eventos risk-off locales caen juntos sin importar el sector (correlación beta-Argentina). El trailing stop ATR(14) no protege contra gaps de apertura (risk-on/off overnight). No superar ponderación asignada al perfil."
     return DecisionCard(
         decision_id="Q7_ADR_QUICK_VIEW",
         categoria="Equity",
@@ -733,9 +757,11 @@ def decide_fx_hedge_instrument(
     if "sintetico_inverso_ars_tea_pct" in match and "spread_inv_neto_dir_bps" in match:
         net_bps = match["spread_inv_neto_dir_bps"]
         short_warn = " [NO RECOMENDABLE en <60d]" if tenor_days < 60 else ""
+        be_jump = match.get("breakeven_salto_t3_pct", 0.0)
+        jump_note = f" | BE salto A3500 en T-3: +{be_jump:.2f}%" if net_bps > 0 else ""
         por_que.append(
             f"Sintético inverso ARS ({match['dl_symbol']} + venta {match['dlr_contract']}): "
-            f"bruto {match['spread_inv_bruto_dir_bps']:+.1f} pb dir., neto de fixing T-3 ({match['fixing_t3_drag_bps']:.1f} pb) y costos 2 patas ({match['friction_2leg_bps']:.0f} pb) = {net_bps:+.1f} pb dir.{short_warn}."
+            f"bruto {match['spread_inv_bruto_dir_bps']:+.1f} pb dir., neto de fixing T-3 ({match['fixing_t3_drag_bps']:.1f} pb) y costos 2 patas ({match['friction_2leg_bps']:.0f} pb) = {net_bps:+.1f} pb dir.{jump_note}{short_warn}."
         )
 
     riesgo = (
@@ -799,16 +825,21 @@ def decide_fx_channel_and_timing(
     itcrm_pct = _pct_rank(df["itcrm_base_2015"], itcrm_now) if itcrm_now is not None else None
     brecha_pct = (brecha_raw * 100.0) if brecha_raw is not None else 0.0
     canje_pct = (canje_raw * 100.0) if canje_raw is not None else 0.0
+    brecha_mep_pct = (
+        ((1.0 + brecha_raw) / (1.0 + canje_raw) - 1.0) * 100.0
+        if (brecha_raw is not None and canje_raw is not None and (1.0 + canje_raw) != 0.0)
+        else 0.0
+    )
 
     accion = "COBERTURA" if (itcrm_pct is not None and itcrm_pct < 20.0) else "MONITOREAR"
     resumen = (
-        f"ITCRM en {itcrm_now:.1f} (percentil {itcrm_pct:.0f}% desde 2019), brecha CCL {brecha_pct:.2f}% y canje CCL/MEP {canje_pct:.2f}%."
+        f"ITCRM en {itcrm_now:.1f} (percentil {itcrm_pct:.0f}% desde 2019), brecha CCL {brecha_pct:.2f}%, canje CCL/MEP {canje_pct:.2f}% y MEP/A3500 {brecha_mep_pct:+.2f}%."
         if itcrm_now is not None
-        else f"Brecha CCL {brecha_pct:.2f}% y canje CCL/MEP {canje_pct:.2f}%."
+        else f"Brecha CCL {brecha_pct:.2f}%, canje CCL/MEP {canje_pct:.2f}% y MEP/A3500 {brecha_mep_pct:+.2f}%."
     )
     por_que = [
         f"Tipo de cambio real multilateral (Dic-2015=100): {itcrm_now:.2f} al {itcrm_dt} (percentil {itcrm_pct:.1f}% de 2019–actual)." if itcrm_now is not None else "ITCRM sin dato reciente.",
-        f"Brecha CCL/A3500: {brecha_pct:.2f}% (al {brecha_dt}) | Canje CCL/MEP limpio: {canje_pct:.2f}% (al {canje_dt}).",
+        f"Brecha CCL/A3500: {brecha_pct:.2f}% (al {brecha_dt}) | Canje CCL/MEP limpio: {canje_pct:.2f}% (al {canje_dt}) | MEP/A3500 implícito: {brecha_mep_pct:+.2f}%.",
         "Canje > 5% sugiere fricción externa / demanda de giro al exterior; operar vía MEP si no se requiere cable.",
     ]
     riesgo = "El ITCRM puede permanecer apreciado durante períodos prolongados si ingresan flujos de capitales o superávit comercial/energético."
@@ -820,7 +851,16 @@ def decide_fx_channel_and_timing(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"itcrm": None if itcrm_now is None else round(itcrm_now, 2), "itcrm_date": itcrm_dt, "itcrm_percentile": itcrm_pct, "brecha_ccl_pct": round(brecha_pct, 2), "brecha_date": brecha_dt, "canje_ccl_mep_pct": round(canje_pct, 2), "canje_date": canje_dt},
+        datos_clave={
+            "itcrm": None if itcrm_now is None else round(itcrm_now, 2),
+            "itcrm_date": itcrm_dt,
+            "itcrm_percentile": itcrm_pct,
+            "brecha_ccl_pct": round(brecha_pct, 2),
+            "brecha_date": brecha_dt,
+            "canje_ccl_mep_pct": round(canje_pct, 2),
+            "canje_date": canje_dt,
+            "brecha_mep_a3500_pct": round(brecha_mep_pct, 2),
+        },
         estado_validacion="Valuación relativa",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa("Dólar Real y Canje", accion, resumen, por_que, as_of),

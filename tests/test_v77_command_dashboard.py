@@ -142,6 +142,28 @@ def test_quick_decisions_v773_execution_frictions() -> None:
         for k in ("costo_ars_dir_pct", "costo_usd_dir_pct", "be_deval_dir_pct"):
             assert k in q12_30.datos_clave
             assert q12_30.datos_clave[k] > 0.0
+
+        # v7.7.4 checks
+        q1_300 = decide_pesos_rotation(con, target_days_or_symbol=300)
+        assert q1_300.datos_clave["dl_symbol"] == "D30N7"
+        assert q1_300.datos_clave["dlr_contract"] == "DLR_2027-11"
+        assert q1_300.datos_clave["dl_days"] == q1_300.datos_clave["dlr_days"]
+        assert q1_90.datos_clave["breakeven_salto_t3_pct"] == pytest.approx(0.50, abs=0.05)
+
+        from src.models.quick_decisions import (
+            decide_corporate_funding,
+            decide_fx_channel_and_timing,
+            decide_legislation_arb,
+        )
+
+        q2 = decide_legislation_arb(con)
+        assert "exp_reversion_gain_pct" in q2.datos_clave
+        assert "tir_cost_50bps_equiv_bps" in q2.datos_clave
+        q6 = decide_corporate_funding(con, tenor_days=30)
+        assert "exentos de IVA" in q6.riesgo_e_invalidacion
+        assert "115–125% de aforo" in q6.riesgo_e_invalidacion
+        q10 = decide_fx_channel_and_timing(con)
+        assert "brecha_mep_a3500_pct" in q10.datos_clave
     finally:
         con.close()
 
