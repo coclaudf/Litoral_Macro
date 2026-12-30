@@ -160,8 +160,10 @@ def test_quick_decisions_v773_execution_frictions() -> None:
         assert "exp_reversion_gain_pct" in q2.datos_clave
         assert "tir_cost_50bps_equiv_bps" in q2.datos_clave
         q6 = decide_corporate_funding(con, tenor_days=30)
-        assert "exentos de IVA" in q6.riesgo_e_invalidacion
         assert "115–125% de aforo" in q6.riesgo_e_invalidacion
+        assert q6.datos_clave["ahorro_cft_neto_ars"] is not None
+        assert q6.datos_clave["adelanto_cft_tna_pct"] > q6.datos_clave["adelanto_cc_tna_pct"]
+        assert q6.datos_clave["caucion_cft_tna_pct"] > q6.datos_clave["caucion_tna_pct"]
         q10 = decide_fx_channel_and_timing(con)
         assert "brecha_mep_a3500_pct" in q10.datos_clave
     finally:

@@ -559,12 +559,14 @@ def compare_two_assets_decision(
     )
 
 
-# 6. Financiamiento PyME en Pesos (con matching real de plazo para Caución BYMA)
+# 6. Financiamiento PyME en Pesos (con matching real de plazo para Caución BYMA + CFT neto)
 def decide_corporate_funding(
     con: duckdb.DuckDBPyConnection,
     amount_ars: float = 50_000_000.0,
     tenor_days: int = 30,
     as_of_date: Optional[date] = None,
+    iva_rate_pct: float = 21.0,
+    caucion_fee_tna_pct: float = 1.5,
 ) -> DecisionCard:
     as_of = _get_as_of_str(con, as_of_date)
     mm = compute_corporate_funding_cost_table(con)
@@ -587,12 +589,54 @@ def decide_corporate_funding(
 
     por_que: List[str] = [f"Referencia pasiva TAMAR TNA: {tamar:.2f}% | REM 12m: {rem_12:.2f}%."]
     costo_ahorro_ars = None
+    ahorro_cft_neto_ars = None
+    adel_total_ars = None
+    cauc_total_ars = None
+    adel_cft_tna_pct = None
+    cauc_cft_tna_pct = None
+    adel_iva_ars = None
+    cauc_fee_ars = None
+
     if c_tna is not None and a_tna is not None:
         spread_pb = (a_tna - c_tna) * 100.0
-        costo_ahorro_ars = round(amount_ars * ((a_tna - c_tna) / 100.0) * (tenor_days / 365.0), 0)
+        fac = tenor_days / 365.0
+        adel_int_ars = amount_ars * (a_tna / 100.0) * fac
+        adel_iva_ars = adel_int_ars * (iva_rate_pct / 100.0)
+        adel_total_ars = adel_int_ars + adel_iva_ars
+        adel_cft_tna_pct = a_tna * (1.0 + iva_rate_pct / 100.0)
+
+        cauc_int_ars = amount_ars * (c_tna / 100.0) * fac
+        cauc_fee_ars = amount_ars * (caucion_fee_tna_pct / 100.0) * fac
+        cauc_total_ars = cauc_int_ars + cauc_fee_ars
+        cauc_cft_tna_pct = c_tna + caucion_fee_tna_pct
+
+        costo_ahorro_ars = round(adel_int_ars - cauc_int_ars, 0)
+        ahorro_cft_neto_ars = round(adel_total_ars - cauc_total_ars, 0)
+        cft_spread_pb = (adel_cft_tna_pct - cauc_cft_tna_pct) * 100.0
+
         accion = "PREFERIR"
-        resumen = f"A {tenor_days}d, priorizar Caución BYMA {c_bucket} ({c_tna:.2f}% TNA) vs Adelanto CC ({a_tna:.2f}% TNA; ahorro ~{spread_pb:.0f} pb ≈ ${costo_ahorro_ars:,.0f})."
-        por_que.append(f"Adelanto CC Empresas (BCRA ID 145): {a_tna:.2f}% TNA vs Caución ARS {c_bucket}: {c_tna:.2f}% TNA.")
+        if ahorro_cft_neto_ars >= 0:
+            resumen = (
+                f"A {tenor_days}d, priorizar Caución BYMA {c_bucket} ({c_tna:.2f}% TNA / {cauc_cft_tna_pct:.2f}% CFT neto) "
+                f"vs Adelanto CC ({a_tna:.2f}% TNA / {adel_cft_tna_pct:.2f}% CFT c/IVA; ahorro neto ≈ ${ahorro_cft_neto_ars:,.0f})."
+            )
+        else:
+            resumen = (
+                f"A {tenor_days}d, los costos de Caución ({cauc_cft_tna_pct:.2f}% CFT neto) superan al Adelanto CC "
+                f"({adel_cft_tna_pct:.2f}% CFT c/IVA; sobrecosto ≈ ${abs(ahorro_cft_neto_ars):,.0f})."
+            )
+        por_que.append(
+            f"Adelanto CC (BCRA ID 145): {a_tna:.2f}% TNA (${adel_int_ars:,.0f}) + IVA {iva_rate_pct:.1f}% (${adel_iva_ars:,.0f}) "
+            f"= **${adel_total_ars:,.0f}** ({adel_cft_tna_pct:.2f}% CFT TNA)."
+        )
+        por_que.append(
+            f"Caución ARS {c_bucket} (exenta IVA): {c_tna:.2f}% TNA (${cauc_int_ars:,.0f}) + arancel ALyC/derechos {caucion_fee_tna_pct:.2f}% TNA (${cauc_fee_ars:,.0f}) "
+            f"= **${cauc_total_ars:,.0f}** ({cauc_cft_tna_pct:.2f}% CFT TNA)."
+        )
+        por_que.append(
+            f"Ahorro bruto por TNA: {spread_pb:.0f} pb (${costo_ahorro_ars:,.0f}) | "
+            f"**Ahorro neto CFT (caja): {cft_spread_pb:.0f} pb (${ahorro_cft_neto_ars:,.0f})**."
+        )
     else:
         accion = "MONITOREAR"
         resumen = "Comparar tasas activas bancarias vs caución según disponibilidad de garantías."
@@ -603,7 +647,11 @@ def decide_corporate_funding(
         if has_mav
         else "Sin CSV manual de Cheques SGR MAV (`data/manual_mav_cheques.csv`); no se inventan valores."
     )
-    riesgo = "**Requiere cartera de títulos propia (~115–125% de aforo)** para tomar Caución BYMA (no es crédito a sola firma). Ventaja fiscal: intereses de Caución **exentos de IVA** (con derechos + arancel ALyC) vs Adelanto CC gravado con IVA (21%/10,5%) y comisiones fuera de la TNA."
+    riesgo = (
+        "**Requiere cartera de títulos propia (~115–125% de aforo)** para tomar Caución BYMA (no es crédito a sola firma). "
+        f"El CFT neto asume IVA {iva_rate_pct:.1f}% no recuperado en caja sobre Adelanto CC y arancel/derechos {caucion_fee_tna_pct:.2f}% TNA en Caución "
+        "(si la empresa descarga IVA crédito fiscal inmediatamente en ventas, mirar más cerca de la TNA bruta; tampoco incluye impuesto al cheque ni sellos)."
+    )
     return DecisionCard(
         decision_id="Q6_CORPORATE_FUNDING",
         categoria="PyME",
@@ -612,7 +660,23 @@ def decide_corporate_funding(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"amount_ars": amount_ars, "tenor_days": tenor_days, "caucion_bucket": c_bucket, "caucion_tna_pct": c_tna, "adelanto_cc_tna_pct": a_tna, "ahorro_estimado_ars": costo_ahorro_ars, "tamar_tna_pct": tamar, "mav_loaded": has_mav},
+        datos_clave={
+            "amount_ars": amount_ars,
+            "tenor_days": tenor_days,
+            "caucion_bucket": c_bucket,
+            "caucion_tna_pct": c_tna,
+            "adelanto_cc_tna_pct": a_tna,
+            "iva_rate_pct": iva_rate_pct,
+            "caucion_fee_tna_pct": caucion_fee_tna_pct,
+            "adelanto_cft_tna_pct": None if adel_cft_tna_pct is None else round(adel_cft_tna_pct, 2),
+            "caucion_cft_tna_pct": None if cauc_cft_tna_pct is None else round(cauc_cft_tna_pct, 2),
+            "adelanto_total_ars": None if adel_total_ars is None else round(adel_total_ars, 0),
+            "caucion_total_ars": None if cauc_total_ars is None else round(cauc_total_ars, 0),
+            "ahorro_estimado_ars": costo_ahorro_ars,
+            "ahorro_cft_neto_ars": ahorro_cft_neto_ars,
+            "tamar_tna_pct": tamar,
+            "mav_loaded": has_mav,
+        },
         estado_validacion="Comparación financiera",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa(f"Financiamiento PyME ({tenor_days}d)", accion, resumen, por_que, as_of),
