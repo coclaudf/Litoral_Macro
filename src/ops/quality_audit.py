@@ -251,6 +251,82 @@ def run_quality_audit(
                     "message": f"Documentos con citas no verificadas: {unverified}",
                 }
             )
+
+        # 6. Recordatorios de informes esporádicos o sin cronograma fijo (CP 7.7)
+        sporadic_checks = [
+            (
+                "debt_maturity_schedule",
+                "SELECT MAX(cutoff_date) FROM debt_maturity_schedule",
+                130,
+                "Revisar si salió nuevo informe trimestral de Deuda Pública (argentina.gob.ar/economia/finanzas/datos-trimestrales-de-la-deuda).",
+            ),
+            (
+                "bcra_balance_weekly",
+                "SELECT MAX(fecha) FROM bcra_balance_weekly",
+                21,
+                "Revisar si salió nuevo Estado Resumido Semanal del BCRA (bcra.gob.ar/estados-resumidos-activos-pasivos-semanales/).",
+            ),
+            (
+                "fundamentals_monthly",
+                "SELECT MAX(fecha_ym) FROM fundamentals_monthly WHERE intereses_capitalizados_mm_ars IS NOT NULL",
+                65,
+                "Revisar si salió nuevo PDF mensual de Operaciones de Deuda Pública en OPC (opc.gob.ar/operaciones-de-deuda-publica/).",
+            ),
+            (
+                "equity_fundamentals_sec",
+                "SELECT MAX(filed_date) FROM equity_fundamentals_sec",
+                180,
+                "Revisar si salieron nuevos filings SEC 20-F / 6-K de los 12 ADRs.",
+            ),
+            (
+                "agent_extractions",
+                "SELECT MAX(filing_date) FROM agent_extractions WHERE doc_id LIKE 'BCRA_%'",
+                90,
+                "Revisar manualmente si BCRA publicó nuevos comunicados sobre Swap China, REPO o BOPREAL.",
+            ),
+        ]
+        for tbl, sql, max_age_days, hint in sporadic_checks:
+            try:
+                raw_max = con.execute(sql).fetchone()[0]
+                if raw_max is None:
+                    alerts.append(
+                        {
+                            "severity": "WARNING",
+                            "code": "SPORADIC_CHECK_REMINDER",
+                            "table": tbl,
+                            "message": f"Sin fecha registrada. {hint}",
+                        }
+                    )
+                    continue
+                if isinstance(raw_max, str) and len(raw_max) == 7:
+                    dt_max = date(int(raw_max[:4]), int(raw_max[5:7]), 28)
+                elif isinstance(raw_max, datetime):
+                    dt_max = raw_max.date()
+                else:
+                    dt_max = raw_max
+                age = (reference_date - dt_max).days
+                if age > max_age_days:
+                    alerts.append(
+                        {
+                            "severity": "WARNING",
+                            "code": "SPORADIC_CHECK_REMINDER",
+                            "table": tbl,
+                            "message": f"Último dato: {raw_max} ({age}d > {max_age_days}d). {hint}",
+                        }
+                    )
+            except Exception:
+                pass
+
+        mav_csv = PROJECT_ROOT / "data" / "manual_mav_cheques.csv"
+        if not mav_csv.exists():
+            alerts.append(
+                {
+                    "severity": "WARNING",
+                    "code": "SPORADIC_CHECK_REMINDER",
+                    "table": "market_money_rates_daily",
+                    "message": "Sin data/manual_mav_cheques.csv: revisar si querés cargar tasas de Cheques SGR / Pagarés MAV.",
+                }
+            )
     finally:
         con.close()
 

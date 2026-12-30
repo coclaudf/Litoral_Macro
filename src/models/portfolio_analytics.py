@@ -503,6 +503,16 @@ def build_desk_alerts(
                         "detail": crit[0].get("message", "Revisar pestaña Gobernanza / Auditoría."),
                     }
                 )
+            spor = [a for a in qr.get("alerts", []) if a.get("code") == "SPORADIC_CHECK_REMINDER"]
+            if spor:
+                alerts.append(
+                    {
+                        "severity": "BAJA",
+                        "code": "SPORADIC_CHECK_REMINDER",
+                        "title": f"{len(spor)} informe(s) esporádico(s) para revisar",
+                        "detail": spor[0].get("message", "Revisar Gobernanza → Calidad y Auditoría."),
+                    }
+                )
         except Exception:
             pass
 

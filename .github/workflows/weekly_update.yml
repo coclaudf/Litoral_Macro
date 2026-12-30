@@ -1,0 +1,75 @@
+name: Weekly Monthly+Docs Update (0 Tokens)
+
+on:
+  schedule:
+    # Todos los viernes 23:00 UTC (20:00 ART, post-cierre y después del job diario 22:30 UTC)
+    - cron: "0 23 * * 5"
+  workflow_dispatch:
+
+concurrency:
+  group: litoral-macro-data-update
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update-monthly-and-docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run monthly update (tolerant to partial source blocks)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          python -m src.ops.update_all --monthly --tolerant
+
+      - name: Run docs and BCRA events update (tolerant)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          python -m src.ops.update_all --docs --tolerant
+
+      - name: Run quality audit (incl. sporadic report reminders)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          python -m src.ops.quality_audit
+
+      - name: Upload audit logs as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-quality-audit-logs
+          path: data/logs/
+          if-no-files-found: ignore
+
+      - name: Commit and push updated Parquet snapshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/published/
+          if git diff --cached --quiet; then
+            echo "Sin cambios nuevos en data/published/."
+            exit 0
+          fi
+          git commit -m "chore(data): actualización semanal mensual+docs $(date -u +%Y-%m-%d)"
+          git pull --rebase --autostash origin main
+          git push origin main
