@@ -166,6 +166,18 @@ def test_quick_decisions_v773_execution_frictions() -> None:
         assert q6.datos_clave["caucion_cft_tna_pct"] > q6.datos_clave["caucion_tna_pct"]
         q10 = decide_fx_channel_and_timing(con)
         assert "brecha_mep_a3500_pct" in q10.datos_clave
+
+        # v7.7.6 execution guardrails
+        be = q1_30.datos_clave["banda_ejecucion"]
+        assert be["px_max_vs_dlr_neto"] < be["px_max_vs_dlr_bruto"]
+        assert be["px_max_vs_tamar_neto"] < be["px_max_vs_tamar_bruto"]
+        assert be["px_max_vs_caucion30_neto"] > be["px_max_vs_tamar_neto"]
+        assert be["tna_min_pf_30d_equiv_neto"] > 0.0
+        assert "banda_be_cer_max_pct" in q1_90.datos_clave
+        assert q1_90.datos_clave["banda_be_fija_min_pct"] > q1_90.datos_clave["banda_be_cer_max_pct"]
+        assert q2.datos_clave["entry_low_60d_bps"] < q2.datos_clave["entry_high_60d_bps"]
+        assert q6.datos_clave["caucion_tna_max_breakeven"] > q6.datos_clave["caucion_tna_pct"]
+        assert q9_30.datos_clave["tir_dl_min_vs_usd_2pct"] == pytest.approx(3.50, abs=0.01)
     finally:
         con.close()
 

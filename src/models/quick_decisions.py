@@ -156,6 +156,8 @@ def decide_pesos_rotation(
     amount_ars: float = 10_000_000.0,
     target_days_or_symbol: Any = 120,
     as_of_date: Optional[date] = None,
+    retail_letter_fee_tna_pct: float = 1.5,
+    retail_caucion_fee_tna_pct: float = 2.0,
 ) -> DecisionCard:
     as_of = _get_as_of_str(con, as_of_date)
     curves = run_live_curves(con, use_byma_fallback=False)
@@ -208,6 +210,50 @@ def decide_pesos_rotation(
         if not short_lec.empty:
             rango_tea = f"{short_lec['tea_lecap_pct'].min():.2f}%–{short_lec['tea_lecap_pct'].max():.2f}%"
             por_que.append(f"Curva LECAP corta (<60d, n={len(short_lec)}): {rango_tea} TEA.")
+        # Banda de ejecución / precios máximos de entrada (evita pagar caro intradía)
+        try:
+            mm = compute_corporate_funding_cost_table(con)
+            tamar_tna = float(mm.get("tamar_tna_pct") or 0.0)
+            rdf = mm.get("rates_df", pd.DataFrame())
+            c30_df = rdf[(rdf["instrument_type"] == "CAUCION_ARS") & (rdf["tenor_bucket"] == "30d")] if not rdf.empty else pd.DataFrame()
+            c30_tna = float(c30_df["tna_pct"].iloc[0]) if not c30_df.empty else tamar_tna
+            d_mat = max(1, int(pick["days_to_maturity"]))
+            payoff = float(pick["final_payoff"])
+            px_ref = float(pick["price"])
+            fee_dir = (retail_letter_fee_tna_pct / 100.0) * (d_mat / 365.0)
+            tamar_dir = (tamar_tna / 100.0) * (d_mat / 365.0)
+            c30_net_dir = max(0.0, (c30_tna - retail_caucion_fee_tna_pct) / 100.0) * (d_mat / 365.0)
+            dlr_tea_ref = float(pick["tea_futuro_interp_pct"])
+            dlr_dir = (1.0 + dlr_tea_ref / 100.0) ** (d_mat / 365.0) - 1.0
+
+            px_max_tamar_b = round(payoff / (1.0 + tamar_dir), 2)
+            px_max_tamar_n = round(payoff / (1.0 + tamar_dir + fee_dir), 2)
+            px_max_c30_n = round(payoff / (1.0 + c30_net_dir + fee_dir), 2)
+            px_max_dlr_b = round(payoff / (1.0 + dlr_dir), 2)
+            px_max_dlr_n = round(payoff / (1.0 + dlr_dir + fee_dir), 2)
+            net_ret_dir = (payoff / px_ref - 1.0) - fee_dir
+            tna_min_pf = round(net_ret_dir * (365.0 / d_mat) * 100.0, 2)
+
+            datos["banda_ejecucion"] = {
+                "symbol": str(pick["symbol"]),
+                "precio_cierre_ref": round(px_ref, 3),
+                "final_payoff": round(payoff, 2),
+                "retail_letter_fee_tna_pct": retail_letter_fee_tna_pct,
+                "retail_caucion_fee_tna_pct": retail_caucion_fee_tna_pct,
+                "px_max_vs_tamar_bruto": px_max_tamar_b,
+                "px_max_vs_tamar_neto": px_max_tamar_n,
+                "px_max_vs_caucion30_neto": px_max_c30_n,
+                "px_max_vs_dlr_bruto": px_max_dlr_b,
+                "px_max_vs_dlr_neto": px_max_dlr_n,
+                "tna_min_pf_30d_equiv_neto": tna_min_pf,
+            }
+            por_que.append(
+                f"Límite máx. de entrada en {pick['symbol']} (cierre ${px_ref:.2f}): "
+                f"**${px_max_c30_n:.2f}** vs Caución 30d neta | **${px_max_tamar_n:.2f}** vs TAMAR (neto {retail_letter_fee_tna_pct:.1f}% TNA; bruto ${px_max_tamar_b:.2f}) | "
+                f"**${px_max_dlr_n:.2f}** vs DLR (bruto ${px_max_dlr_b:.2f}). Si opera arriba, preferir PF 30d ≥ **{tna_min_pf:.1f}% TNA** o MM."
+            )
+        except Exception:
+            pass
     elif bucket == "largo_gt_240d" and not boncer_df.empty:
         long_cer = boncer_df[boncer_df["days_to_mat"] > 240].sort_values("days_to_mat")
         cer_pick = long_cer.iloc[0] if not long_cer.empty else boncer_df.iloc[-1]
@@ -237,6 +283,8 @@ def decide_pesos_rotation(
         nom_sym = str(row["nearest_nominal"])
         nom_tea = float(row["nominal_tea_interp"]) * 100.0
         cer_real = float(row["boncer_tir_real"]) * 100.0
+        be_cer_max = round(rem_m - 0.15, 2)
+        be_nom_min = round(rem_m + 0.25, 2)
         datos.update(
             {
                 "boncer_ref": boncer_sym,
@@ -245,6 +293,8 @@ def decide_pesos_rotation(
                 "diff_vs_rem_pp": round(diff_pp, 2),
                 "nominal_tea_pct": round(nom_tea, 2),
                 "boncer_tir_real_pct": round(cer_real, 2),
+                "banda_be_cer_max_pct": be_cer_max,
+                "banda_be_fija_min_pct": be_nom_min,
             }
         )
         if diff_pp < -0.15:
@@ -257,6 +307,7 @@ def decide_pesos_rotation(
             accion = "MANTENER"
             resumen = f"Tramo {target_days}d equilibrado entre {nom_sym} ({nom_tea:.2f}% TEA) y {boncer_sym} (CER+{cer_real:.2f}%): diff vs REM {diff_pp:+.2f} pp."
         por_que.append(f"Inflación breakeven {boncer_sym}/{nom_sym}: {be_m:.2f}% m/m vs REM promedio {rem_m:.2f}% m/m (diferencial {diff_pp:+.2f} pp).")
+        por_que.append(f"Banda de decisión: {boncer_sym} si BE < **{be_cer_max:.2f}% m/m** | neutral entre {be_cer_max:.2f}%–{be_nom_min:.2f}% | {nom_sym} si BE > **{be_nom_min:.2f}% m/m**.")
         por_que.append(f"Devengamiento directo: {nom_sym} rinde {nom_tea:.2f}% TEA nominal vs {boncer_sym} CER + {cer_real:.2f}% real.")
     else:
         accion = "MONITOREAR"
@@ -355,12 +406,17 @@ def decide_legislation_arb(
     rev_bps = abs(sp_bps - m60)
     exp_px_gain_pct = (rev_bps / 10_000.0) * md_approx * 100.0
     tir_cost_bps = (0.005 / md_approx) * 10_000.0
+    sd60_bps = abs(sp_bps - m60) / abs(z60) if abs(z60) > 1e-6 else None
+    entry_low_bps = round(m60 - 1.25 * sd60_bps, 1) if sd60_bps is not None else None
+    entry_high_bps = round(m60 + 1.25 * sd60_bps, 1) if sd60_bps is not None else None
 
     por_que = [
         f"Par más desviado: {al_s}/{gd_s} en {sp_bps:+.1f} pb vs media 60d ({m60:+.1f} pb) y 120d ({m120:+.1f} pb) — {horiz_note}.",
         f"Spread objetivo de reversión (60d): {m60:+.0f} pb (~{exp_px_gain_pct:.2f}% ganancia bruta en precio con ModDur ≈{md_approx:.1f} vs 0.50% costo i/v ≈ {tir_cost_bps:.0f} pb de TIR).",
-        " · ".join(f"{r['pair']}: {r['spread_actual_bps']:+.0f} pb (Z60={r['zscore_60d']:+.2f}, Z120={r['zscore_120d']:+.2f})" for r in sp_ctx),
     ]
+    if entry_low_bps is not None and entry_high_bps is not None:
+        por_que.append(f"Banda neutral 60d (±1,25σ): {entry_low_bps:+.0f} a {entry_high_bps:+.0f} pb (no rotar si en pantalla ya volvió dentro de esa banda).")
+    por_que.append(" · ".join(f"{r['pair']}: {r['spread_actual_bps']:+.0f} pb (Z60={r['zscore_60d']:+.2f}, Z120={r['zscore_120d']:+.2f})" for r in sp_ctx))
     riesgo = "En escenarios de reestructuración o estrés legal extremo, Ley NY (GD) suele ofrecer mayor protección jurídica; considerar costos transaccionales (~0.5% i/v)."
     return DecisionCard(
         decision_id="Q2_LEGISLATION_ARB",
@@ -374,6 +430,8 @@ def decide_legislation_arb(
             "par_destacado": f"{al_s}/{gd_s}",
             "spread_bps": sp_bps,
             "target_spread_60d_bps": round(m60, 1),
+            "entry_low_60d_bps": entry_low_bps,
+            "entry_high_60d_bps": entry_high_bps,
             "exp_reversion_gain_pct": round(exp_px_gain_pct, 2),
             "tir_cost_50bps_equiv_bps": round(tir_cost_bps, 1),
             "z60": z60,
@@ -613,6 +671,7 @@ def decide_corporate_funding(
         costo_ahorro_ars = round(adel_int_ars - cauc_int_ars, 0)
         ahorro_cft_neto_ars = round(adel_total_ars - cauc_total_ars, 0)
         cft_spread_pb = (adel_cft_tna_pct - cauc_cft_tna_pct) * 100.0
+        caucion_tna_max_be = round(adel_cft_tna_pct - caucion_fee_tna_pct, 2)
 
         accion = "PREFERIR"
         if ahorro_cft_neto_ars >= 0:
@@ -635,9 +694,11 @@ def decide_corporate_funding(
         )
         por_que.append(
             f"Ahorro bruto por TNA: {spread_pb:.0f} pb (${costo_ahorro_ars:,.0f}) | "
-            f"**Ahorro neto CFT (caja): {cft_spread_pb:.0f} pb (${ahorro_cft_neto_ars:,.0f})**."
+            f"**Ahorro neto CFT (caja): {cft_spread_pb:.0f} pb (${ahorro_cft_neto_ars:,.0f})** | "
+            f"Tasa máx. para tomar Caución: **{caucion_tna_max_be:.2f}% TNA**."
         )
     else:
+        caucion_tna_max_be = None
         accion = "MONITOREAR"
         resumen = "Comparar tasas activas bancarias vs caución según disponibilidad de garantías."
 
@@ -665,6 +726,7 @@ def decide_corporate_funding(
             "tenor_days": tenor_days,
             "caucion_bucket": c_bucket,
             "caucion_tna_pct": c_tna,
+            "caucion_tna_max_breakeven": caucion_tna_max_be,
             "adelanto_cc_tna_pct": a_tna,
             "iva_rate_pct": iva_rate_pct,
             "caucion_fee_tna_pct": caucion_fee_tna_pct,
@@ -766,7 +828,7 @@ def decide_usd_cash_deployment(
         por_que.append(f"Bopreal S4B strip sin PUT (BPB8D): {bpb_tir:.2f}% USD.")
     if on_med is not None:
         por_que.append(f"ONs corporativas primera línea: TIR mediana {on_med:.2f}% (menor volatilidad que soberanos largos).")
-    riesgo = "No mezclar USD local (MEP/Caución USD) con USD cable (SHV/offshore) sin descontar costo de canje CCL/MEP ni comisiones. ONs y Bopreales suman riesgo crediticio."
+    riesgo = "No mezclar USD local (MEP/Caución USD) con USD cable (SHV/offshore) sin descontar costo de canje CCL/MEP ni comisiones. En USD corto, verificar que la Caución USD rinda **neto > 2,0% TNA** después del arancel de la ALyC (si no, una caja remunerada USD bonificada ≤ USD 10k rinde más con liquidez inmediata). ONs y Bopreales suman riesgo crediticio."
     return DecisionCard(
         decision_id="Q8_USD_CASH_DEPLOYMENT",
         categoria="Dólares",
@@ -828,6 +890,12 @@ def decide_fx_hedge_instrument(
             f"bruto {match['spread_inv_bruto_dir_bps']:+.1f} pb dir., neto de fixing T-3 ({match['fixing_t3_drag_bps']:.1f} pb) y costos 2 patas ({match['friction_2leg_bps']:.0f} pb) = {net_bps:+.1f} pb dir.{jump_note}{short_warn}."
         )
 
+    tir_dl_min_usd2 = round(2.0 + 1.5, 2)  # 2.0% ref caja USD + 1.5% TNA arancel letras retail
+    if "dl_symbol" in match:
+        por_que.append(
+            f"Piso de conveniencia en {match['dl_symbol']}: no pagar por debajo de **TIR {tir_dl_min_usd2:.2f}%** USD oficial "
+            f"(neto de ~1,5% TNA arancel retail vs caja remunerada USD 2,0% TNA)."
+        )
     riesgo = (
         "Tanto DLR como Dollar-Linked cubren dólar oficial A3500 (no brecha MEP/A3500). "
         "Chequear profundidad de puntas en DL cortos (p. ej. D29E7) antes de cargar órdenes grandes; "
@@ -841,7 +909,7 @@ def decide_fx_hedge_instrument(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"tenor_days": tenor_days, "dl_liquid_count": int(len(dl_liq)), **match},
+        datos_clave={"tenor_days": tenor_days, "dl_liquid_count": int(len(dl_liq)), "tir_dl_min_vs_usd_2pct": tir_dl_min_usd2, **match},
         estado_validacion="Comparación financiera",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa(f"Cobertura FX Oficial ({tenor_days}d)", accion, resumen, por_que, as_of),
