@@ -87,8 +87,15 @@ def _match_dl_and_synthetics(
     lecap_be: pd.DataFrame,
     dl_liq: pd.DataFrame,
     futs_df: pd.DataFrame,
+    tx_cost_2leg_bps: float = 20.0,
 ) -> Dict[str, Any]:
-    """Cruza por plazo el futuro DLR, la LECAP/BONCAP sintética USD y el Dollar-Linked líquido."""
+    """Cruza por plazo el futuro DLR, la LECAP/BONCAP sintética USD y el Dollar-Linked líquido.
+
+    Incluye fricciones reales de ejecución (v7.7.3):
+    - Retorno directo de bolsillo en `target_days` (evita ilusión óptica de la TEA en plazos cortos).
+    - Descalce estimado de fixing `T-3` vs `T` entre LELINK y DLR (3 ruedas × crawling diario implícito).
+    - Sobrecosto operativo de 2 patas + bid-ask + derechos A3 (`tx_cost_2leg_bps`, default 20 pb directos).
+    """
     out: Dict[str, Any] = {}
     if not lecap_be.empty:
         idx_l = (lecap_be["days_to_maturity"] - target_days).abs().idxmin()
@@ -112,9 +119,28 @@ def _match_dl_and_synthetics(
         out["dlr_tna_pct"] = round(float(fr["tna_implicita_pct"]), 2)
         out["dlr_tea_pct"] = round(float(fr["tea_implicita_pct"]), 2)
     if "dl_tir_pct" in out and "dlr_tea_pct" in out:
-        # Sintético inverso ARS = comprar DL puro + vender futuro DLR (bruto antes de costos/márgenes)
         inv_tea = ((1.0 + out["dl_tir_pct"] / 100.0) * (1.0 + out["dlr_tea_pct"] / 100.0) - 1.0) * 100.0
         out["sintetico_inverso_ars_tea_pct"] = round(inv_tea, 2)
+        # Retorno directo bruto y neto en el plazo real de la operación
+        d_eff = max(1, int(out.get("dl_days") or target_days))
+        if "lecap_tea_pct" in out:
+            lec_dir = (1.0 + out["lecap_tea_pct"] / 100.0) ** (d_eff / 365.0) - 1.0
+            inv_dir = (1.0 + inv_tea / 100.0) ** (d_eff / 365.0) - 1.0
+            gross_diff_bps = (inv_dir - lec_dir) * 10_000.0
+            # Drag estimado de fixing T-3 (3 ruedas hábiles de deslizamiento cambiario sin cobertura)
+            daily_crawl = (1.0 + out["dlr_tea_pct"] / 100.0) ** (1.0 / 252.0) - 1.0
+            t3_drag_bps = ((1.0 + daily_crawl) ** 3 - 1.0) * 10_000.0
+            net_diff_bps = gross_diff_bps - t3_drag_bps - tx_cost_2leg_bps
+            net_inv_dir = inv_dir - (t3_drag_bps + tx_cost_2leg_bps) / 10_000.0
+            net_inv_tea = ((1.0 + max(net_inv_dir, -0.99)) ** (365.0 / d_eff) - 1.0) * 100.0
+            out["horizonte_calc_dias"] = d_eff
+            out["lecap_dir_pct"] = round(lec_dir * 100.0, 3)
+            out["sintetico_inverso_dir_bruto_pct"] = round(inv_dir * 100.0, 3)
+            out["spread_inv_bruto_dir_bps"] = round(gross_diff_bps, 1)
+            out["fixing_t3_drag_bps"] = round(t3_drag_bps, 1)
+            out["friction_2leg_bps"] = round(tx_cost_2leg_bps, 1)
+            out["spread_inv_neto_dir_bps"] = round(net_diff_bps, 1)
+            out["sintetico_inverso_ars_neto_tea_pct"] = round(net_inv_tea, 2)
     if "dl_tir_pct" in out and "tea_sintetica_usd_pct" in out:
         out["spread_dl_vs_sintetico_bps"] = round((out["dl_tir_pct"] - out["tea_sintetica_usd_pct"]) * 100.0, 0)
     return out
@@ -246,11 +272,15 @@ def decide_pesos_rotation(
                 f"Sintético USD ({match['lecap_symbol']} + DLR = {match['tea_sintetica_usd_pct']:.2f}% TEA) "
                 f"vs Dollar-Linked {match['dl_symbol']} ({match['dl_tir_pct']:.2f}% TIR)."
             )
-    if "sintetico_inverso_ars_tea_pct" in match and "lecap_tea_pct" in match:
-        inv_sp = round((match["sintetico_inverso_ars_tea_pct"] - match["lecap_tea_pct"]) * 100.0, 0)
+    if "sintetico_inverso_ars_tea_pct" in match and "spread_inv_neto_dir_bps" in match:
+        net_bps = match["spread_inv_neto_dir_bps"]
+        short_warn = " [NO RECOMENDABLE en <60d: evaluar recién en 90–180d]" if target_days < 60 else ""
+        verdict = "supera neto" if net_bps > 0 else "pierde neto"
         por_que.append(
-            f"Sintético inverso ARS ({match['dl_symbol']} largo + venta {match['dlr_contract']}): "
-            f"~{match['sintetico_inverso_ars_tea_pct']:.2f}% TEA bruta ({inv_sp:+.0f} pb vs {match['lecap_symbol']}, sujeto a márgenes diarios A3/Rofex)."
+            f"Sintético inverso ARS ({match['dl_symbol']} + venta {match['dlr_contract']}, {match['horizonte_calc_dias']}d): "
+            f"bruto {match['spread_inv_bruto_dir_bps']:+.1f} pb dir. (~{match['sintetico_inverso_ars_tea_pct']:.2f}% TEA), "
+            f"menos fixing T-3 ({match['fixing_t3_drag_bps']:.1f} pb) y costos 2 patas ({match['friction_2leg_bps']:.0f} pb) "
+            f"= **{net_bps:+.1f} pb dir. neto** (~{match['sintetico_inverso_ars_neto_tea_pct']:.2f}% TEA — {verdict} vs {match['lecap_symbol']}){short_warn}."
         )
 
     riesgo = (
@@ -489,7 +519,7 @@ def compare_two_assets_decision(
         por_que = ["Al menos uno de los dos activos no tiene ruedas suficientes en la ventana elegida."]
         datos = {"sym_a": sym_a, "sym_b": sym_b, "horizon": horizon}
 
-    riesgo = "El desempeño histórico no garantiza retornos futuros; evaluar duration, liquidez y riesgo emisor antes de ejecutar."
+    riesgo = "Salvedad: en bonos amortizables (AL/GD, DICP, TX28), compare_assets() mide variación de precio crudo; verificar Total Return con cupones/amortizaciones en Mesas de Mercado. El desempeño pasado no garantiza retornos futuros."
     return DecisionCard(
         decision_id="Q5_COMPARE_TWO_ASSETS",
         categoria="Mano a Mano",
@@ -590,7 +620,7 @@ def decide_adr_quick_view(
         f"Trampas de valor excluidas por SEC 20-F: {', '.join(traps) or 'Ninguna'}.",
         "Gestión de riesgo: trailing stop ATR(14) obligatorio y escalado por semáforo Riesgo USD.",
     ]
-    riesgo = "Los ADRs argentinos tienen alta beta a riesgo país y shocks globales; no superar ponderación asignada al perfil."
+    riesgo = "Los ADRs argentinos tienen alta beta a riesgo país y shocks globales; el trailing stop ATR(14) no protege contra gaps de apertura (risk-on/off overnight). No superar ponderación asignada al perfil."
     return DecisionCard(
         decision_id="Q7_ADR_QUICK_VIEW",
         categoria="Equity",
@@ -648,7 +678,7 @@ def decide_usd_cash_deployment(
         por_que.append(f"Bopreal S4B strip sin PUT (BPB8D): {bpb_tir:.2f}% USD.")
     if on_med is not None:
         por_que.append(f"ONs corporativas primera línea: TIR mediana {on_med:.2f}% (menor volatilidad que soberanos largos).")
-    riesgo = "Caución USD tiene bajo riesgo de precio pero reinversión mensual; ONs y Bopreales incorporan riesgo crediticio."
+    riesgo = "No mezclar USD local (MEP/Caución USD) con USD cable (SHV/offshore) sin descontar costo de canje CCL/MEP ni comisiones. ONs y Bopreales suman riesgo crediticio."
     return DecisionCard(
         decision_id="Q8_USD_CASH_DEPLOYMENT",
         categoria="Dólares",
@@ -700,10 +730,19 @@ def decide_fx_hedge_instrument(
         por_que.append(f"Dollar-Linked líquido más cercano: {match['dl_symbol']} ({match['dl_days']}d, TIR {match['dl_tir_pct']:.2f}% USD oficial; excluye DE7D/D10Y7 ilíquidos).")
     if "tea_sintetica_usd_pct" in match:
         por_que.append(f"Sintético USD ({match['lecap_symbol']} + DLR): {match['tea_sintetica_usd_pct']:.2f}% TEA USD (inmoviliza márgenes diarios en A3/Rofex).")
-    if "sintetico_inverso_ars_tea_pct" in match:
-        por_que.append(f"Operación inversa (Sintético ARS = {match['dl_symbol']} + venta {match['dlr_contract']}): ~{match['sintetico_inverso_ars_tea_pct']:.2f}% TEA bruta.")
+    if "sintetico_inverso_ars_tea_pct" in match and "spread_inv_neto_dir_bps" in match:
+        net_bps = match["spread_inv_neto_dir_bps"]
+        short_warn = " [NO RECOMENDABLE en <60d]" if tenor_days < 60 else ""
+        por_que.append(
+            f"Sintético inverso ARS ({match['dl_symbol']} + venta {match['dlr_contract']}): "
+            f"bruto {match['spread_inv_bruto_dir_bps']:+.1f} pb dir., neto de fixing T-3 ({match['fixing_t3_drag_bps']:.1f} pb) y costos 2 patas ({match['friction_2leg_bps']:.0f} pb) = {net_bps:+.1f} pb dir.{short_warn}."
+        )
 
-    riesgo = "Tanto DLR como Dollar-Linked cubren dólar oficial A3500: no cubren una eventual apertura de la brecha MEP/A3500."
+    riesgo = (
+        "Tanto DLR como Dollar-Linked cubren dólar oficial A3500 (no brecha MEP/A3500). "
+        "Chequear profundidad de puntas en DL cortos (p. ej. D29E7) antes de cargar órdenes grandes; "
+        "en plazos <60d el descalce de fixing T-3 vs T evapora el spread del sintético."
+    )
     return DecisionCard(
         decision_id="Q9_FX_HEDGE",
         categoria="Cobertura & FX",
@@ -880,20 +919,31 @@ def decide_ars_vs_usd_funding_and_working_capital(
         dlr_contract = str(futs.loc[idx_f, "contract"])
         dlr_tea = float(futs.loc[idx_f, "tea_implicita_pct"])
 
+    costo_ars_dir_pct = ((1.0 + tea_ars / 100.0) ** (tenor_days / 365.0) - 1.0) * 100.0
+    costo_usd_dir_pct = ((1.0 + tea_usd / 100.0) ** (tenor_days / 365.0) - 1.0) * 100.0
+    be_deval_dir_pct = ((1.0 + costo_ars_dir_pct / 100.0) / (1.0 + costo_usd_dir_pct / 100.0) - 1.0) * 100.0
+    dlr_dir_pct = (
+        ((1.0 + dlr_tea / 100.0) ** (tenor_days / 365.0) - 1.0) * 100.0
+        if dlr_tea is not None
+        else None
+    )
+
     if dlr_tea is not None and be_deval < dlr_tea:
         accion = "PREFERIR"
-        resumen = f"A {tenor_days}d conviene fondeo ARS ({tea_ars:.2f}% TEA): breakeven FX {be_deval:.2f}% anual < DLR {dlr_contract} ({dlr_tea:.2f}%)."
+        resumen = f"A {tenor_days}d conviene fondeo ARS ({tea_ars:.2f}% TEA / {costo_ars_dir_pct:.2f}% directo): breakeven FX {be_deval:.2f}% anual < DLR {dlr_contract} ({dlr_tea:.2f}%)."
     else:
         accion = "PREFERIR"
-        resumen = f"A {tenor_days}d, evaluar fondeo USD ({tea_usd:.2f}% TEA) solo con ingresos en dólares: breakeven FX {be_deval:.2f}% anual."
+        resumen = f"A {tenor_days}d, evaluar fondeo USD ({tea_usd:.2f}% TEA / {costo_usd_dir_pct:.2f}% directo) solo con ingresos en dólares: breakeven FX {be_deval:.2f}% anual."
 
     por_que = [
-        f"Costo efectivo anual ARS (Adelanto CC): {tea_ars:.2f}% TEA vs Caución USD {usd_bucket}: {tea_usd:.2f}% TEA.",
-        f"Devaluación breakeven anualizada: {be_deval:.2f}% (si el dólar sube más que eso, gana haberse financiado en pesos).",
+        f"Costo efectivo ARS (Adelanto CC): {tea_ars:.2f}% TEA ({costo_ars_dir_pct:.2f}% directo en {tenor_days}d) vs Caución USD {usd_bucket}: {tea_usd:.2f}% TEA ({costo_usd_dir_pct:.2f}% directo).",
+        f"Devaluación breakeven: {be_deval_dir_pct:.2f}% directa en {tenor_days}d ({be_deval:.2f}% anualizada); si el dólar sube más que eso, gana haberse financiado en pesos.",
     ]
-    if dlr_tea is not None:
-        por_que.append(f"Comparado contra {dlr_contract} ({dlr_tea:.2f}% TEA implícita): diferencial {be_deval - dlr_tea:+.2f} pp.")
-    riesgo = "Si la empresa factura exclusivamente en ARS, tomar deuda en USD crea descalce de moneda frente a un salto cambiario."
+    if dlr_tea is not None and dlr_dir_pct is not None:
+        por_que.append(
+            f"Comparado contra {dlr_contract} ({dlr_tea:.2f}% TEA / {dlr_dir_pct:.2f}% directo a {tenor_days}d): diferencial {(be_deval_dir_pct - dlr_dir_pct) * 100:+.0f} pb directos ({be_deval - dlr_tea:+.2f} pp TEA)."
+        )
+    riesgo = "Si la empresa factura exclusivamente en ARS, tomar deuda en USD crea descalce de moneda frente a un salto cambiario. En plazos cortos, sellos, comisiones de renovación y aforos pesan más al anualizar en TEA que la tasa nominal."
     return DecisionCard(
         decision_id="Q12_ARS_VS_USD_FUNDING",
         categoria="PyME",
@@ -902,7 +952,18 @@ def decide_ars_vs_usd_funding_and_working_capital(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"tenor_days": tenor_days, "tea_ars_pct": round(tea_ars, 2), "tea_usd_pct": round(tea_usd, 2), "breakeven_deval_anual_pct": round(be_deval, 2), "dlr_contract": dlr_contract, "dlr_tea_implicita_pct": dlr_tea},
+        datos_clave={
+            "tenor_days": tenor_days,
+            "tea_ars_pct": round(tea_ars, 2),
+            "tea_usd_pct": round(tea_usd, 2),
+            "costo_ars_dir_pct": round(costo_ars_dir_pct, 3),
+            "costo_usd_dir_pct": round(costo_usd_dir_pct, 3),
+            "be_deval_dir_pct": round(be_deval_dir_pct, 3),
+            "breakeven_deval_anual_pct": round(be_deval, 2),
+            "dlr_contract": dlr_contract,
+            "dlr_tea_implicita_pct": dlr_tea,
+            "dlr_dir_implicita_pct": None if dlr_dir_pct is None else round(dlr_dir_pct, 3),
+        },
         estado_validacion="Comparación financiera",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa(f"Fondeo ARS vs USD ({tenor_days}d)", accion, resumen, por_que, as_of),

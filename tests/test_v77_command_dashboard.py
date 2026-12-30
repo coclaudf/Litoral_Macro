@@ -109,6 +109,43 @@ def test_quick_decisions_v771_tenor_and_bugfixes() -> None:
         con.close()
 
 
+def test_quick_decisions_v773_execution_frictions() -> None:
+    from src.models.quick_decisions import (
+        decide_ars_vs_usd_funding_and_working_capital,
+        decide_fx_hedge_instrument,
+        decide_pesos_rotation,
+    )
+
+    con = duckdb.connect(str(DEFAULT_DB_PATH), read_only=True)
+    try:
+        q1_30 = decide_pesos_rotation(con, target_days_or_symbol=30)
+        q1_90 = decide_pesos_rotation(con, target_days_or_symbol=90)
+        q9_30 = decide_fx_hedge_instrument(con, tenor_days=30)
+        q9_90 = decide_fx_hedge_instrument(con, tenor_days=90)
+        q12_30 = decide_ars_vs_usd_funding_and_working_capital(con, tenor_days=30)
+
+        for c in (q1_30, q1_90, q9_30, q9_90):
+            dk = c.datos_clave
+            assert dk["fixing_t3_drag_bps"] > 0.0
+            assert dk["friction_2leg_bps"] == pytest.approx(20.0, abs=0.1)
+            assert "spread_inv_neto_dir_bps" in dk
+            assert "sintetico_inverso_ars_neto_tea_pct" in dk
+            assert dk["spread_inv_neto_dir_bps"] == pytest.approx(
+                dk["spread_inv_bruto_dir_bps"] - dk["fixing_t3_drag_bps"] - dk["friction_2leg_bps"],
+                abs=0.2,
+            )
+
+        assert any("NO RECOMENDABLE en <60d" in b for b in q1_30.por_que)
+        assert any("NO RECOMENDABLE en <60d" in b for b in q9_30.por_que)
+        assert q1_30.datos_clave["spread_inv_neto_dir_bps"] < q1_30.datos_clave["spread_inv_bruto_dir_bps"]
+
+        for k in ("costo_ars_dir_pct", "costo_usd_dir_pct", "be_deval_dir_pct"):
+            assert k in q12_30.datos_clave
+            assert q12_30.datos_clave[k] > 0.0
+    finally:
+        con.close()
+
+
 def test_portfolio_analytics_metrics_heatmap_rolldown_and_alerts() -> None:
     idx = pd.date_range("2024-01-01", periods=300, freq="B")
     rng = np.random.default_rng(7)
