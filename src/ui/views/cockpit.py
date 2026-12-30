@@ -129,11 +129,17 @@ def render_cockpit_view(con: duckdb.DuckDBPyConnection, ctx: Dict[str, Any]) -> 
 
         cards = build_all_12_decisions(con, as_of_date=as_of)
         # Reemplazar tarjetas parametrizadas con inputs del usuario
+        from src.models.quick_decisions import (
+            decide_ars_vs_usd_funding_and_working_capital,
+            decide_sovereign_duration,
+        )
         cards[0] = decide_pesos_rotation(con, amount_ars=amt_ars, target_days_or_symbol=tenor_d, as_of_date=as_of)
+        cards[2] = decide_sovereign_duration(con, tenor_months=max(1, tenor_d // 30), as_of_date=as_of)
         cards[4] = compare_two_assets_decision(con, sym_a=sym_a.strip().upper(), sym_b=sym_b.strip().upper(), horizon="1A", as_of_date=as_of)
         cards[5] = decide_corporate_funding(con, amount_ars=amt_ars, tenor_days=tenor_d, as_of_date=as_of)
         cards[7] = decide_usd_cash_deployment(con, amount_usd=amt_usd, tenor_months=max(1, tenor_d // 30), as_of_date=as_of)
         cards[8] = decide_fx_hedge_instrument(con, amount_usd=amt_usd, tenor_days=tenor_d, as_of_date=as_of)
+        cards[11] = decide_ars_vs_usd_funding_and_working_capital(con, amount_ars=amt_ars, tenor_days=tenor_d, as_of_date=as_of)
 
         filtered = cards if (not sel_cat or sel_cat == "Todas") else [c for c in cards if c.categoria == sel_cat]
         cols = st.columns(2)

@@ -77,6 +77,38 @@ def test_quick_decisions_zero_lookahead_fx_channel() -> None:
     assert c1.as_of_date == "2025-06-30"
 
 
+def test_quick_decisions_v771_tenor_and_bugfixes() -> None:
+    from src.models.quick_decisions import (
+        compare_two_assets_decision,
+        decide_historical_stress_check,
+        decide_pesos_rotation,
+    )
+
+    con = duckdb.connect(str(DEFAULT_DB_PATH), read_only=True)
+    try:
+        q30 = decide_pesos_rotation(con, target_days_or_symbol=30)
+        q90 = decide_pesos_rotation(con, target_days_or_symbol=90)
+        q300 = decide_pesos_rotation(con, target_days_or_symbol=300)
+        assert q30.datos_clave["tramo_plazo"] == "corto_<60d"
+        assert q90.datos_clave["tramo_plazo"] == "medio_60_240d"
+        assert q300.datos_clave["tramo_plazo"] == "largo_gt_240d"
+        assert "spread_dl_vs_sintetico_bps" in q90.datos_clave
+        assert "sintetico_inverso_ars_tea_pct" in q90.datos_clave
+
+        q5 = compare_two_assets_decision(con, "GD30D", "AL30D", horizon="1A")
+        assert "ret_a_pct" in q5.datos_clave and "ret_b_pct" in q5.datos_clave
+
+        q10 = decide_fx_channel_and_timing(con)
+        assert q10.datos_clave["brecha_ccl_pct"] > 0.0
+        assert q10.datos_clave["canje_ccl_mep_pct"] > 0.0
+
+        q11 = decide_historical_stress_check(con)
+        assert q11.datos_clave["peor_episodio"] is not None
+        assert sum(1 for e in q11.datos_clave["episodios"] if e["ret_usd_pct"] is not None) >= 3
+    finally:
+        con.close()
+
+
 def test_portfolio_analytics_metrics_heatmap_rolldown_and_alerts() -> None:
     idx = pd.date_range("2024-01-01", periods=300, freq="B")
     rng = np.random.default_rng(7)

@@ -1,9 +1,10 @@
-"""Motor determinístico (0 tokens) de 12 Respuestas Rápidas Explicadas (`DecisionCard`).
+"""Motor determinístico (0 tokens) de 12 Respuestas Rápidas Explicadas (`DecisionCard`) — v7.7.1.
 
 Todas las funciones leen exclusivamente datos reales de DuckDB (respetando causalidad
-estricta `fecha <= as_of_date`), nunca inventan valores ni usan mocks, y devuelven un
-`DecisionCard` serializable listo para mostrar en el Tablero de Comando, exportar en
-Client Memo HTML o reenviar por WhatsApp.
+estricta `fecha <= as_of_date`), nunca inventan valores ni usan mocks, incorporan
+segmentación real por plazo/horizonte donde aplica (incluyendo desarbitraje `DL` vs.
+`Sintético USD` y `Sintético inverso ARS` en `Q1` y `Q9`), y devuelven un `DecisionCard`
+serializable listo para el Tablero de Comando, Client Memo HTML o WhatsApp.
 """
 
 from __future__ import annotations
@@ -11,10 +12,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from datetime import date
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import duckdb
-import numpy as np
 import pandas as pd
 
 from src.models.bonds_curves import (
@@ -24,7 +24,7 @@ from src.models.bonds_curves import (
     run_live_curves,
 )
 from src.models.carry_engine import run_carry_monitor
-from src.models.market_monitor import build_market_monitor_table, compare_assets
+from src.models.market_monitor import compare_assets
 from src.models.money_market import compute_corporate_funding_cost_table
 from src.models.replay_lab import simulate_historical_experiment
 from src.models.scenario_lab import get_latest_spot_anchor, get_rem_avg_monthly_pct
@@ -53,7 +53,7 @@ class DecisionCard:
 
 
 def _fmt_wa(title: str, accion: str, resumen: str, bullets: List[str], as_of: str) -> str:
-    b_txt = "\n".join(f"• {b}" for b in bullets[:3])
+    b_txt = "\n".join(f"• {b}" for b in bullets[:4])
     return f"*{title}* ({as_of})\nAcción: *{accion}*\n{resumen}\n{b_txt}\n_{LEGAL_FOOTER}_"
 
 
@@ -71,7 +71,56 @@ def _get_as_of_str(con: duckdb.DuckDBPyConnection, as_of_date: Optional[date] = 
     return str(spot.get("spot_date") or date.today())
 
 
-# 1. Rotación en Pesos (LECAP/BONCAP vs BONCER vs Sintético USD)
+def _resolve_target_days(target_days_or_symbol: Any, lecap_df: pd.DataFrame, default_days: int = 120) -> int:
+    if isinstance(target_days_or_symbol, (int, float)) and not math.isnan(float(target_days_or_symbol)):
+        return max(1, int(target_days_or_symbol))
+    if isinstance(target_days_or_symbol, str) and not lecap_df.empty:
+        sym = target_days_or_symbol.strip().upper()
+        match = lecap_df[lecap_df["symbol"] == sym]
+        if not match.empty and "days_to_maturity" in match.columns:
+            return int(match["days_to_maturity"].iloc[0])
+    return default_days
+
+
+def _match_dl_and_synthetics(
+    target_days: int,
+    lecap_be: pd.DataFrame,
+    dl_liq: pd.DataFrame,
+    futs_df: pd.DataFrame,
+) -> Dict[str, Any]:
+    """Cruza por plazo el futuro DLR, la LECAP/BONCAP sintética USD y el Dollar-Linked líquido."""
+    out: Dict[str, Any] = {}
+    if not lecap_be.empty:
+        idx_l = (lecap_be["days_to_maturity"] - target_days).abs().idxmin()
+        lr = lecap_be.loc[idx_l]
+        out["lecap_symbol"] = str(lr["symbol"])
+        out["lecap_days"] = int(lr["days_to_maturity"])
+        out["lecap_tea_pct"] = round(float(lr["tea_lecap_pct"]), 2)
+        out["tea_fut_interp_pct"] = round(float(lr["tea_futuro_interp_pct"]), 2)
+        out["tea_sintetica_usd_pct"] = round(float(lr["tea_sintetica_usd_pct"]), 2)
+    if not dl_liq.empty:
+        idx_d = (dl_liq["days_to_maturity"] - target_days).abs().idxmin()
+        dr = dl_liq.loc[idx_d]
+        out["dl_symbol"] = str(dr["symbol"])
+        out["dl_days"] = int(dr["days_to_maturity"])
+        out["dl_tir_pct"] = round(float(dr["tir_dl_pct"]), 2)
+    if not futs_df.empty:
+        idx_f = (futs_df["days_to_maturity"] - target_days).abs().idxmin()
+        fr = futs_df.loc[idx_f]
+        out["dlr_contract"] = str(fr["contract"])
+        out["dlr_days"] = int(fr["days_to_maturity"])
+        out["dlr_tna_pct"] = round(float(fr["tna_implicita_pct"]), 2)
+        out["dlr_tea_pct"] = round(float(fr["tea_implicita_pct"]), 2)
+    if "dl_tir_pct" in out and "dlr_tea_pct" in out:
+        # Sintético inverso ARS = comprar DL puro + vender futuro DLR (bruto antes de costos/márgenes)
+        inv_tea = ((1.0 + out["dl_tir_pct"] / 100.0) * (1.0 + out["dlr_tea_pct"] / 100.0) - 1.0) * 100.0
+        out["sintetico_inverso_ars_tea_pct"] = round(inv_tea, 2)
+    if "dl_tir_pct" in out and "tea_sintetica_usd_pct" in out:
+        out["spread_dl_vs_sintetico_bps"] = round((out["dl_tir_pct"] - out["tea_sintetica_usd_pct"]) * 100.0, 0)
+    return out
+
+
+# 1. Rotación en Pesos (segmentada en 3 tramos reales: <60d, 60-240d, >240d + DL vs Sintético)
 def decide_pesos_rotation(
     con: duckdb.DuckDBPyConnection,
     amount_ars: float = 10_000_000.0,
@@ -81,15 +130,77 @@ def decide_pesos_rotation(
     as_of = _get_as_of_str(con, as_of_date)
     curves = run_live_curves(con, use_byma_fallback=False)
     be_df = curves.get("breakeven_inflation", pd.DataFrame())
+    boncer_df = curves.get("boncer", pd.DataFrame())
     fxb = compute_fx_futures_and_carry_breakeven(con, curves=curves)
     lecap_be = fxb.get("lecap_breakeven_df", pd.DataFrame())
+    futs_df = fxb.get("futures_curve_df", pd.DataFrame())
+    if not futs_df.empty:
+        futs_df = futs_df[futs_df["days_to_maturity"] >= 7].reset_index(drop=True)
+    cdc = compute_credit_and_dl_curves(con, curves=curves)
+    dl_df = cdc.get("dollar_linked_df", pd.DataFrame())
+    dl_liq = dl_df[dl_df["volume"].fillna(0) > 0].reset_index(drop=True) if not dl_df.empty else pd.DataFrame()
     rem_m = get_rem_avg_monthly_pct(con)
 
-    por_que: List[str] = []
-    datos: Dict[str, Any] = {"amount_ars": amount_ars, "rem_mensual_pct": round(rem_m, 2)}
+    target_days = _resolve_target_days(target_days_or_symbol, lecap_be, default_days=120)
+    match = _match_dl_and_synthetics(target_days, lecap_be, dl_liq, futs_df)
 
-    if not be_df.empty:
-        row = be_df.iloc[0]
+    if target_days < 60:
+        bucket = "corto_<60d"
+        bucket_lbl = f"< 60d (Tesorería / {target_days}d)"
+    elif target_days <= 240:
+        bucket = "medio_60_240d"
+        bucket_lbl = f"60–240d (1S-2027 / {target_days}d)"
+    else:
+        bucket = "largo_gt_240d"
+        bucket_lbl = f"> 240d (Cruce electoral / {target_days}d)"
+
+    por_que: List[str] = []
+    datos: Dict[str, Any] = {
+        "amount_ars": amount_ars,
+        "target_days": target_days,
+        "tramo_plazo": bucket,
+        "rem_mensual_pct": round(rem_m, 2),
+        **match,
+    }
+
+    if bucket == "corto_<60d" and not lecap_be.empty:
+        short_lec = lecap_be[lecap_be["days_to_maturity"] <= 60]
+        pick = short_lec.loc[(short_lec["days_to_maturity"] - target_days).abs().idxmin()] if not short_lec.empty else lecap_be.iloc[0]
+        accion = "PREFERIR"
+        resumen = (
+            f"Tramo corto ({target_days}d): priorizar {pick['symbol']} ({pick['days_to_maturity']}d, "
+            f"{pick['tea_lecap_pct']:.2f}% TEA) como cash management; evitar duration CER en caja corta."
+        )
+        por_que.append(
+            f"En < 60 días no conviene asumir volatilidad de precio de BONCER (`TZXM7` vence en ~91d); "
+            f"{pick['symbol']} rinde {pick['tea_lecap_pct']:.2f}% TEA directo."
+        )
+        if not short_lec.empty:
+            rango_tea = f"{short_lec['tea_lecap_pct'].min():.2f}%–{short_lec['tea_lecap_pct'].max():.2f}%"
+            por_que.append(f"Curva LECAP corta (<60d, n={len(short_lec)}): {rango_tea} TEA.")
+    elif bucket == "largo_gt_240d" and not boncer_df.empty:
+        long_cer = boncer_df[boncer_df["days_to_mat"] > 240].sort_values("days_to_mat")
+        cer_pick = long_cer.iloc[0] if not long_cer.empty else boncer_df.iloc[-1]
+        c_tir = float(cer_pick["tir_real"]) * 100.0
+        dl_long = dl_liq[dl_liq["days_to_maturity"] > 200] if not dl_liq.empty else pd.DataFrame()
+        dl_txt = (
+            f" vs {dl_long.iloc[0]['symbol']} (DL {dl_long.iloc[0]['tir_dl_pct']:.2f}% USD oficial)"
+            if not dl_long.empty
+            else ""
+        )
+        accion = "PREFERIR"
+        resumen = (
+            f"Tramo largo ({target_days}d): priorizar cobertura real/cambiaria con {cer_pick['symbol']} "
+            f"(CER + {c_tir:.2f}% real){dl_txt} ante riesgo de cruce electoral."
+        )
+        por_que.append(f"BONCER largo {cer_pick['symbol']} ({int(cer_pick['days_to_mat'])}d): CER + {c_tir:.2f}% real (ModDur {float(cer_pick['mod_duration']):.2f}).")
+        if not futs_df.empty:
+            far_f = futs_df.iloc[-1]
+            por_que.append(f"Futuro largo {far_f['contract']} ({int(far_f['days_to_maturity'])}d) descuenta {far_f['tea_implicita_pct']:.2f}% TEA de devaluación (prima electoral).")
+        datos.update({"boncer_ref": str(cer_pick["symbol"]), "boncer_tir_real_pct": round(c_tir, 2)})
+    elif not be_df.empty:
+        idx_be = (be_df["boncer_days"] - target_days).abs().idxmin()
+        row = be_df.loc[idx_be]
         diff_pp = float(row["diff_vs_rem_pp"])
         be_m = float(row["breakeven_mensual"]) * 100.0
         boncer_sym = str(row["boncer_symbol"])
@@ -108,13 +219,13 @@ def decide_pesos_rotation(
         )
         if diff_pp < -0.15:
             accion = "ROTAR"
-            resumen = f"Preferir {boncer_sym} (CER) sobre {nom_sym}: breakeven {be_m:.2f}% m/m está {abs(diff_pp):.2f} pp debajo del REM ({rem_m:.2f}%)."
+            resumen = f"Tramo {target_days}d — Preferir {boncer_sym} (CER) sobre {nom_sym}: breakeven {be_m:.2f}% m/m está {abs(diff_pp):.2f} pp debajo del REM ({rem_m:.2f}%)."
         elif diff_pp > 0.25:
             accion = "PREFERIR"
-            resumen = f"Preferir {nom_sym} (tasa fija {nom_tea:.2f}% TEA): inflación implícita {be_m:.2f}% m/m supera al REM ({rem_m:.2f}%) en {diff_pp:+.2f} pp."
+            resumen = f"Tramo {target_days}d — Preferir {nom_sym} (tasa fija {nom_tea:.2f}% TEA): breakeven {be_m:.2f}% m/m supera al REM ({rem_m:.2f}%) en {diff_pp:+.2f} pp."
         else:
             accion = "MANTENER"
-            resumen = f"Tramo equilibrado entre {nom_sym} ({nom_tea:.2f}% TEA) y {boncer_sym} (CER+{cer_real:.2f}%): diff vs REM {diff_pp:+.2f} pp."
+            resumen = f"Tramo {target_days}d equilibrado entre {nom_sym} ({nom_tea:.2f}% TEA) y {boncer_sym} (CER+{cer_real:.2f}%): diff vs REM {diff_pp:+.2f} pp."
         por_que.append(f"Inflación breakeven {boncer_sym}/{nom_sym}: {be_m:.2f}% m/m vs REM promedio {rem_m:.2f}% m/m (diferencial {diff_pp:+.2f} pp).")
         por_que.append(f"Devengamiento directo: {nom_sym} rinde {nom_tea:.2f}% TEA nominal vs {boncer_sym} CER + {cer_real:.2f}% real.")
     else:
@@ -122,18 +233,34 @@ def decide_pesos_rotation(
         resumen = "Sin pares comparables LECAP/BONCER suficientes en el corte actual."
         por_que.append("La tabla breakeven_inflation no arrojó pares activos en esta fecha.")
 
-    if not lecap_be.empty:
-        lr = lecap_be.iloc[min(4, len(lecap_be) - 1)]
-        sint = float(lr["tea_sintetica_usd_pct"])
-        datos["ejemplo_sintetico_ticker"] = str(lr["symbol"])
-        datos["tea_sintetica_usd_a3500_pct"] = round(sint, 2)
-        por_que.append(f"Tasa sintética USD cubierta con futuro DLR (base oficial A3500) en {lr['symbol']}: {sint:.2f}% TEA (ingreso por MEP suma riesgo de brecha).")
+    # Desarbitraje Sintético USD vs Dollar-Linked puro + Sintético inverso ARS
+    if "tea_sintetica_usd_pct" in match and "dl_tir_pct" in match:
+        sp = match["spread_dl_vs_sintetico_bps"]
+        if sp > 50:
+            por_que.append(
+                f"Desarbitraje FX ({target_days}d): Sintético USD ({match['lecap_symbol']} + DLR = {match['tea_sintetica_usd_pct']:.2f}% TEA) "
+                f"rinde {sp:+.0f} pb MENOS que el Dollar-Linked puro {match['dl_symbol']} ({match['dl_tir_pct']:.2f}% TIR oficial A3500)."
+            )
+        else:
+            por_que.append(
+                f"Sintético USD ({match['lecap_symbol']} + DLR = {match['tea_sintetica_usd_pct']:.2f}% TEA) "
+                f"vs Dollar-Linked {match['dl_symbol']} ({match['dl_tir_pct']:.2f}% TIR)."
+            )
+    if "sintetico_inverso_ars_tea_pct" in match and "lecap_tea_pct" in match:
+        inv_sp = round((match["sintetico_inverso_ars_tea_pct"] - match["lecap_tea_pct"]) * 100.0, 0)
+        por_que.append(
+            f"Sintético inverso ARS ({match['dl_symbol']} largo + venta {match['dlr_contract']}): "
+            f"~{match['sintetico_inverso_ars_tea_pct']:.2f}% TEA bruta ({inv_sp:+.0f} pb vs {match['lecap_symbol']}, sujeto a márgenes diarios A3/Rofex)."
+        )
 
-    riesgo = "Un shock desinflacionario mayor al esperado favorece tasa fija sobre CER; un salto cambiario penaliza el carry en pesos medido en USD MEP."
+    riesgo = (
+        "Un shock desinflacionario favorece tasa fija sobre CER; un salto cambiario penaliza el carry en pesos medido en USD MEP. "
+        "Tanto DLR como Dollar-Linked cubren tipo de cambio oficial A3500 (no brecha MEP/A3500) y el sintético inverso exige liquidez para diferencias diarias."
+    )
     return DecisionCard(
         decision_id="Q1_PESOS_ROTATION",
         categoria="Pesos",
-        titulo="¿LECAP/BONCAP, BONCER o sintético USD?",
+        titulo=f"¿LECAP/BONCAP, BONCER o sintético USD? ({bucket_lbl})",
         accion_sugerida=accion,
         resumen_ejecutivo=resumen,
         por_que=por_que,
@@ -141,11 +268,11 @@ def decide_pesos_rotation(
         datos_clave=datos,
         estado_validacion="Validada OOS",
         as_of_date=as_of,
-        whatsapp_text=_fmt_wa("Rotación en Pesos", accion, resumen, por_que, as_of),
+        whatsapp_text=_fmt_wa(f"Rotación en Pesos ({bucket_lbl})", accion, resumen, por_que, as_of),
     )
 
 
-# 2. Arbitraje de Legislación AL vs GD
+# 2. Arbitraje de Legislación AL vs GD (doble ventana táctica 60d + posicional 120d)
 def decide_legislation_arb(
     con: duckdb.DuckDBPyConnection,
     as_of_date: Optional[date] = None,
@@ -168,23 +295,27 @@ def decide_legislation_arb(
 
     best = max(sp_ctx, key=lambda x: abs(float(x.get("zscore_60d") or 0.0)))
     z60 = float(best.get("zscore_60d") or 0.0)
+    z120 = float(best.get("zscore_120d") or 0.0)
     sp_bps = float(best.get("spread_actual_bps") or 0.0)
     m60 = float(best.get("media_60d_bps") or 0.0)
+    m120 = float(best.get("media_120d_bps") or 0.0)
     al_s, gd_s = best["al_symbol"], best["gd_symbol"]
+    same_sign = (z60 * z120) > 0 and abs(z120) >= 0.75
+    horiz_note = "confirmado en 60d y 120d" if same_sign else "solo señal táctica 60d (120d neutral)"
 
     if z60 >= 1.25:
         accion = "ROTAR"
-        resumen = f"Spread {al_s}/{gd_s} abierto ({sp_bps:+.1f} pb, Z-60d={z60:+.2f}): táctica favorable a rotar {gd_s} → {al_s}."
+        resumen = f"Spread {al_s}/{gd_s} abierto ({sp_bps:+.1f} pb, Z60={z60:+.2f}, Z120={z120:+.2f}): rotar {gd_s} → {al_s} ({horiz_note})."
     elif z60 <= -1.25:
         accion = "ROTAR"
-        resumen = f"Spread {al_s}/{gd_s} comprimido ({sp_bps:+.1f} pb, Z-60d={z60:+.2f}): preferir protección legal en {gd_s} (rotar {al_s} → {gd_s})."
+        resumen = f"Spread {al_s}/{gd_s} comprimido ({sp_bps:+.1f} pb, Z60={z60:+.2f}, Z120={z120:+.2f}): preferir protección legal en {gd_s} ({horiz_note})."
     else:
         accion = "MANTENER"
-        resumen = f"Spreads AL-GD en rango estadístico normal (mayor desvío: {al_s}/{gd_s} Z-60d={z60:+.2f})."
+        resumen = f"Spreads AL-GD en rango normal (mayor desvío: {al_s}/{gd_s} Z60={z60:+.2f}, Z120={z120:+.2f})."
 
     por_que = [
-        f"Par más desviado: {al_s}/{gd_s} en {sp_bps:+.1f} pb vs media 60d ({m60:+.1f} pb) y 120d ({best['media_120d_bps']:+.1f} pb).",
-        " · ".join(f"{r['pair']}: {r['spread_actual_bps']:+.0f} pb (Z60={r['zscore_60d']:+.2f})" for r in sp_ctx),
+        f"Par más desviado: {al_s}/{gd_s} en {sp_bps:+.1f} pb vs media 60d ({m60:+.1f} pb) y 120d ({m120:+.1f} pb) — {horiz_note}.",
+        " · ".join(f"{r['pair']}: {r['spread_actual_bps']:+.0f} pb (Z60={r['zscore_60d']:+.2f}, Z120={r['zscore_120d']:+.2f})" for r in sp_ctx),
     ]
     riesgo = "En escenarios de reestructuración o estrés legal extremo, Ley NY (GD) suele ofrecer mayor protección jurídica; considerar costos transaccionales (~0.5% i/v)."
     return DecisionCard(
@@ -195,17 +326,18 @@ def decide_legislation_arb(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"par_destacado": f"{al_s}/{gd_s}", "spread_bps": sp_bps, "z60": z60, "pares": sp_ctx},
+        datos_clave={"par_destacado": f"{al_s}/{gd_s}", "spread_bps": sp_bps, "z60": z60, "z120": z120, "confirmado_120d": same_sign, "pares": sp_ctx},
         estado_validacion="Validada OOS",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa("Arbitraje AL vs GD", accion, resumen, por_que, as_of),
     )
 
 
-# 3. Duration Soberana USD (Corto vs Medio/Largo)
+# 3. Duration Soberana USD (con sensibilidad al horizonte en meses)
 def decide_sovereign_duration(
     con: duckdb.DuckDBPyConnection,
     dsge_scenarios: Optional[List[Dict[str, Any]]] = None,
+    tenor_months: int = 12,
     as_of_date: Optional[date] = None,
 ) -> DecisionCard:
     as_of = _get_as_of_str(con, as_of_date)
@@ -222,40 +354,40 @@ def decide_sovereign_duration(
     l_tir = float(long_r["tir"].iloc[0]) * 100.0 if not long_r.empty else 0.0
     l_md = float(long_r["mod_duration"].iloc[0]) if not long_r.empty else 0.0
 
-    if sem_usd == "VERDE":
+    if tenor_months < 6 or sem_usd == "ROJO":
+        accion = "EVITAR" if sem_usd == "ROJO" else "PREFERIR"
+        resumen = f"Horizonte {tenor_months}m / Riesgo USD {sem_usd} ({score_usd:.1f}): limitar exposición a tramo corto (GD30D/AL30D, ModDur {s_md:.2f})."
+    elif sem_usd == "VERDE":
         accion = "PREFERIR"
-        resumen = f"Riesgo USD en VERDE ({score_usd:.1f}): curva permite sumar convexidad selectiva en tramo medio/largo (AL35D/AL41D, ModDur {l_md:.2f})."
-    elif sem_usd == "AMARILLO":
-        accion = "PREFERIR"
-        resumen = f"Riesgo USD en AMARILLO ({score_usd:.1f}): priorizar tramo corto defensivo (GD30D/AL30D, ModDur {s_md:.2f}) con menor sensibilidad a shocks."
+        resumen = f"Horizonte {tenor_months}m / Riesgo USD VERDE ({score_usd:.1f}): sumar convexidad selectiva en tramo medio/largo (AL35D/AL41D, ModDur {l_md:.2f})."
     else:
-        accion = "EVITAR"
-        resumen = f"Riesgo USD en ROJO ({score_usd:.1f}): evitar duration larga (ModDur {l_md:.2f}) y refugiar en caja USD o corto plazo."
+        accion = "PREFERIR"
+        resumen = f"Horizonte {tenor_months}m / Riesgo USD AMARILLO ({score_usd:.1f}): priorizar tramo corto defensivo (GD30D/AL30D, ModDur {s_md:.2f})."
 
     por_que = [
-        f"GD30D rinde {s_tir:.2f}% (ModDur {s_md:.2f}) vs AL41D {l_tir:.2f}% (ModDur {l_md:.2f}): diferencia de TIR {l_tir - s_tir:+.2f} pp por +{l_md - s_md:.2f} años de duration.",
-        f"Semáforo Riesgo USD/Global actual: {sem_usd} ({score_usd:.1f}/100, EMBI {usd_r.get('embi_pbs')} pb, US10Y {usd_r.get('us10y')}%).",
+        f"GD30D rinde {s_tir:.2f}% (ModDur {s_md:.2f}) vs AL41D {l_tir:.2f}% (ModDur {l_md:.2f}): +{l_tir - s_tir:.2f} pp de TIR por +{l_md - s_md:.2f} años de duration.",
+        f"Semáforo Riesgo USD/Global: {sem_usd} ({score_usd:.1f}/100, EMBI {usd_r.get('embi_pbs')} pb, US10Y {usd_r.get('us10y')}%).",
     ]
     if dsge_scenarios:
         por_que.append(f"Con {len(dsge_scenarios)} escenarios DSGE cargados, el tramo largo amplifica tanto compresión como quita -25% en cola.")
 
-    riesgo = "Si EMBI comprime sostenidamente por debajo de 500 pb, los bonos largos superan holgadamente al tramo corto. Invalidación: cambio de régimen en Riesgo USD."
+    riesgo = "Si EMBI comprime sostenidamente debajo de 500 pb, los bonos largos superan al tramo corto. Invalidación: cambio de régimen en Riesgo USD."
     return DecisionCard(
         decision_id="Q3_SOVEREIGN_DURATION",
         categoria="Dólares",
-        titulo="¿Duration corta (GD30D) o larga (GD35D/AL41D)?",
+        titulo=f"¿Duration corta (GD30D) o larga (GD35D/AL41D)? ({tenor_months}m)",
         accion_sugerida=accion,
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"gd30d_tir_pct": round(s_tir, 2), "gd30d_md": round(s_md, 2), "al41d_tir_pct": round(l_tir, 2), "al41d_md": round(l_md, 2), "usd_semaforo": sem_usd, "usd_risk_score": round(score_usd, 2)},
+        datos_clave={"tenor_months": tenor_months, "gd30d_tir_pct": round(s_tir, 2), "gd30d_md": round(s_md, 2), "al41d_tir_pct": round(l_tir, 2), "al41d_md": round(l_md, 2), "usd_semaforo": sem_usd, "usd_risk_score": round(score_usd, 2)},
         estado_validacion="Valuación relativa",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa("Duration Soberana USD", accion, resumen, por_que, as_of),
     )
 
 
-# 4. Escalera de Renta Fija USD (T-Bills / ONs / Bopreales / Provinciales / Soberanos)
+# 4. Escalera de Renta Fija USD (3 escalones de plazo)
 def decide_usd_fixed_income_ladder(
     con: duckdb.DuckDBPyConnection,
     as_of_date: Optional[date] = None,
@@ -275,22 +407,22 @@ def decide_usd_fixed_income_ladder(
 
     accion = "PREFERIR"
     resumen = (
-        f"Armar escalera defensiva: liquidez SHV/UST ({ust:.2f}%) + ONs USD primera línea "
-        f"(mediana {on_med:.2f}%, +{on_sp_ust:.0f} pb vs UST) + BPB8D strip ({bpb_tir:.2f}%)."
+        f"Escalera en 3 tramos: <3m SHV/UST ({ust:.2f}%) · 6–24m BPB8D strip ({bpb_tir:.2f}%) · "
+        f"24–72m ONs USD ({on_med:.2f}%, +{on_sp_ust:.0f} pb vs UST)."
         if (on_med is not None and bpb_tir is not None and on_sp_ust is not None)
         else f"Base libre de riesgo UST 10Y en {ust:.2f}%; revisar cobertura de crédito USD."
     )
     por_que = [
-        f"Referencia libre de riesgo UST 10Y: {ust:.2f}%.",
+        f"Escalón 1 (<3 meses, liquidez): SHV / UST 10Y ref. ({ust:.2f}%) y Caución USD BYMA.",
     ]
-    if on_med is not None:
-        por_que.append(f"ONs Corporativas USD (n={len(ons)}): TIR mediana {on_med:.2f}% (spread mediano vs UST {on_sp_ust:+.0f} pb, muy por debajo del riesgo soberano).")
     if bpb_tir is not None:
-        por_que.append(f"Bopreal S4B strip sin PUT (BPB8D): {bpb_tir:.2f}% USD. Serie 1 (BPA7D..BPC7D) muestra TIR negativa por opción PUT impositivo no modelada.")
+        por_que.append(f"Escalón 2 (6–24 meses): Bopreal S4B strip sin PUT (BPB8D) en {bpb_tir:.2f}% USD (Serie 1 tiene PUT fiscal no modelado).")
+    if on_med is not None:
+        por_que.append(f"Escalón 3 (24–72 meses): ONs Corporativas USD (n={len(ons)}) TIR mediana {on_med:.2f}% ({on_sp_ust:+.0f} pb vs UST).")
     if prov_med is not None:
-        por_que.append(f"Provinciales USD de referencia (n={len(provs)}): TIR mediana {prov_med:.2f}%.")
+        por_que.append(f"Alternativa subsoberana: Provinciales USD (n={len(provs)}) TIR mediana {prov_med:.2f}%.")
 
-    riesgo = "No comparar TIR de Bopreal S1 (con PUT fiscal) contra ONs o soberanos. En estrés macro severo, spreads corporativos y provinciales tienden a abrirse."
+    riesgo = "No comparar TIR de Bopreal S1 (con PUT fiscal) contra ONs o soberanos. En estrés macro severo, spreads corporativos y provinciales se amplían."
     return DecisionCard(
         decision_id="Q4_USD_LADDER",
         categoria="Dólares",
@@ -306,7 +438,7 @@ def decide_usd_fixed_income_ladder(
     )
 
 
-# 5. Comparador universal dos activos
+# 5. Comparador universal dos activos (fix firma real `in_usd=True` y `corr_matrix`)
 def compare_two_assets_decision(
     con: duckdb.DuckDBPyConnection,
     sym_a: str = "GD30D",
@@ -316,9 +448,9 @@ def compare_two_assets_decision(
 ) -> DecisionCard:
     as_of = _get_as_of_str(con, as_of_date)
     try:
-        comp = compare_assets(con, [sym_a, sym_b], timeframe=horizon, currency_mode="USD")
+        comp = compare_assets(con, [sym_a, sym_b], timeframe=horizon, in_usd=True)
         stats = comp.get("summary_df", pd.DataFrame())
-        corr_df = comp.get("corr_df", pd.DataFrame())
+        corr_df = comp.get("corr_matrix", pd.DataFrame())
     except Exception:
         stats = pd.DataFrame()
         corr_df = pd.DataFrame()
@@ -329,17 +461,28 @@ def compare_two_assets_decision(
         ret_b = float(rb.get("retorno_pct", 0.0))
         vol_a = float(ra.get("vol_anual_pct", 0.0))
         vol_b = float(rb.get("vol_anual_pct", 0.0))
+        sh_a = float(ra.get("sharpe_rf0", 0.0))
+        sh_b = float(rb.get("sharpe_rf0", 0.0))
         winner = str(ra.get("activo")) if ret_a >= ret_b else str(rb.get("activo"))
         corr_v = float(corr_df.iloc[0, 1]) if (not corr_df.empty and corr_df.shape == (2, 2)) else None
         accion = "PREFERIR"
-        resumen = f"En ventana {horizon}, {winner} lideró en retorno ({max(ret_a, ret_b):+.2f}% vs {min(ret_a, ret_b):+.2f}%)."
+        resumen = f"En ventana {horizon} (USD), {winner} lideró en retorno ({max(ret_a, ret_b):+.2f}% vs {min(ret_a, ret_b):+.2f}%)."
         por_que = [
-            f"{ra['activo']}: retorno {ret_a:+.2f}%, volatilidad {vol_a:.2f}% anual.",
-            f"{rb['activo']}: retorno {ret_b:+.2f}%, volatilidad {vol_b:.2f}% anual.",
+            f"{ra['activo']}: retorno {ret_a:+.2f}%, vol {vol_a:.2f}% anual, Sharpe {sh_a:.2f}, MaxDD {float(ra.get('max_dd_pct', 0.0)):.2f}%.",
+            f"{rb['activo']}: retorno {ret_b:+.2f}%, vol {vol_b:.2f}% anual, Sharpe {sh_b:.2f}, MaxDD {float(rb.get('max_dd_pct', 0.0)):.2f}%.",
         ]
         if corr_v is not None and not math.isnan(corr_v):
             por_que.append(f"Correlación diaria entre {sym_a} y {sym_b} en {horizon}: {corr_v:+.2f}.")
-        datos = {"sym_a": sym_a, "sym_b": sym_b, "horizon": horizon, "ret_a_pct": round(ret_a, 2), "ret_b_pct": round(ret_b, 2), "corr": None if corr_v is None else round(corr_v, 3)}
+        datos = {
+            "sym_a": sym_a,
+            "sym_b": sym_b,
+            "horizon": horizon,
+            "ret_a_pct": round(ret_a, 2),
+            "ret_b_pct": round(ret_b, 2),
+            "sharpe_a": round(sh_a, 2),
+            "sharpe_b": round(sh_b, 2),
+            "corr": None if corr_v is None else round(corr_v, 3),
+        }
     else:
         accion = "MONITOREAR"
         resumen = f"Historia superpuesta insuficiente entre {sym_a} y {sym_b} en horizonte {horizon}."
@@ -358,11 +501,11 @@ def compare_two_assets_decision(
         datos_clave=datos,
         estado_validacion="Comparación financiera",
         as_of_date=as_of,
-        whatsapp_text=_fmt_wa(f"{sym_a} vs {sym_b}", accion, resumen, por_que, as_of),
+        whatsapp_text=_fmt_wa(f"{sym_a} vs {sym_b} ({horizon})", accion, resumen, por_que, as_of),
     )
 
 
-# 6. Financiamiento PyME en Pesos
+# 6. Financiamiento PyME en Pesos (con matching real de plazo para Caución BYMA)
 def decide_corporate_funding(
     con: duckdb.DuckDBPyConnection,
     amount_ars: float = 50_000_000.0,
@@ -375,20 +518,27 @@ def decide_corporate_funding(
     if not df.empty and "bcra_variable_id" in df.columns:
         df = df[~df["bcra_variable_id"].isin([13, 14])].copy()
 
-    cauc_ars = df[(df["instrument_type"] == "CAUCION_ARS") & (df["tenor_bucket"].isin(["7d", "30d"]))] if not df.empty else pd.DataFrame()
+    target_bucket = "1d" if tenor_days <= 2 else ("7d" if tenor_days <= 14 else "30d")
+    cauc_all = df[df["instrument_type"] == "CAUCION_ARS"] if not df.empty else pd.DataFrame()
+    cauc_match = cauc_all[cauc_all["tenor_bucket"] == target_bucket] if not cauc_all.empty else pd.DataFrame()
+    if cauc_match.empty:
+        cauc_match = cauc_all
     adel = df[df["instrument_type"] == "ADELANTO_CC"] if not df.empty else pd.DataFrame()
     tamar = float(mm.get("tamar_tna_pct") or 0.0)
     rem_12 = float(mm.get("rem_12m_pct") or 0.0)
 
-    c_tna = float(cauc_ars["tna_pct"].min()) if not cauc_ars.empty else None
+    c_tna = float(cauc_match["tna_pct"].iloc[0]) if not cauc_match.empty else None
+    c_bucket = str(cauc_match["tenor_bucket"].iloc[0]) if not cauc_match.empty else target_bucket
     a_tna = float(adel["tna_pct"].iloc[0]) if not adel.empty else None
 
     por_que: List[str] = [f"Referencia pasiva TAMAR TNA: {tamar:.2f}% | REM 12m: {rem_12:.2f}%."]
+    costo_ahorro_ars = None
     if c_tna is not None and a_tna is not None:
         spread_pb = (a_tna - c_tna) * 100.0
+        costo_ahorro_ars = round(amount_ars * ((a_tna - c_tna) / 100.0) * (tenor_days / 365.0), 0)
         accion = "PREFERIR"
-        resumen = f"Priorizar caución bursátil BYMA ({c_tna:.2f}% TNA) frente a adelanto en cuenta corriente ({a_tna:.2f}% TNA; ahorro ~{spread_pb:.0f} pb)."
-        por_que.append(f"Adelanto CC Empresas (BCRA ID 145): {a_tna:.2f}% TNA vs Caución ARS más barata: {c_tna:.2f}% TNA.")
+        resumen = f"A {tenor_days}d, priorizar Caución BYMA {c_bucket} ({c_tna:.2f}% TNA) vs Adelanto CC ({a_tna:.2f}% TNA; ahorro ~{spread_pb:.0f} pb ≈ ${costo_ahorro_ars:,.0f})."
+        por_que.append(f"Adelanto CC Empresas (BCRA ID 145): {a_tna:.2f}% TNA vs Caución ARS {c_bucket}: {c_tna:.2f}% TNA.")
     else:
         accion = "MONITOREAR"
         resumen = "Comparar tasas activas bancarias vs caución según disponibilidad de garantías."
@@ -403,19 +553,19 @@ def decide_corporate_funding(
     return DecisionCard(
         decision_id="Q6_CORPORATE_FUNDING",
         categoria="PyME",
-        titulo="¿Cómo financiar capital de trabajo en pesos?",
+        titulo=f"¿Cómo financiar ${amount_ars / 1e6:,.0f}M ARS a {tenor_days}d?",
         accion_sugerida=accion,
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"amount_ars": amount_ars, "tenor_days": tenor_days, "caucion_min_tna_pct": c_tna, "adelanto_cc_tna_pct": a_tna, "tamar_tna_pct": tamar, "mav_loaded": has_mav},
+        datos_clave={"amount_ars": amount_ars, "tenor_days": tenor_days, "caucion_bucket": c_bucket, "caucion_tna_pct": c_tna, "adelanto_cc_tna_pct": a_tna, "ahorro_estimado_ars": costo_ahorro_ars, "tamar_tna_pct": tamar, "mav_loaded": has_mav},
         estado_validacion="Comparación financiera",
         as_of_date=as_of,
-        whatsapp_text=_fmt_wa("Financiamiento PyME ARS", accion, resumen, por_que, as_of),
+        whatsapp_text=_fmt_wa(f"Financiamiento PyME ({tenor_days}d)", accion, resumen, por_que, as_of),
     )
 
 
-# 7. Vista rápida ADRs USD (v6.2 + SEC 20-F)
+# 7. Vista rápida ADRs USD (doble horizonte: semanal táctico + mensual posicional)
 def decide_adr_quick_view(
     con: duckdb.DuckDBPyConnection,
     as_of_date: Optional[date] = None,
@@ -424,17 +574,19 @@ def decide_adr_quick_view(
     uni = build_unified_signals(con)
     adr_df = uni.get("adrs", {}).get("latest_signals", pd.DataFrame())
     w_df = adr_df[adr_df["horizonte"] == "semanal_tactico"] if (not adr_df.empty and "horizonte" in adr_df.columns) else adr_df
-    compras = sorted(w_df[w_df["accion"] == "COMPRA"]["symbol"].tolist()) if not w_df.empty else []
+    m_df = adr_df[adr_df["horizonte"] == "mensual_posicional"] if (not adr_df.empty and "horizonte" in adr_df.columns) else pd.DataFrame()
+    compras_w = sorted(w_df[w_df["accion"] == "COMPRA"]["symbol"].tolist()) if not w_df.empty else []
+    compras_m = sorted(m_df[m_df["accion"] == "COMPRA"]["symbol"].tolist()) if not m_df.empty else []
     traps = sorted(w_df[w_df["fundamental_flag"] == "TRAMPA_VALOR"]["symbol"].tolist()) if ("fundamental_flag" in w_df.columns and not w_df.empty) else []
 
-    accion = "PREFERIR" if compras else "ESPERAR"
+    accion = "PREFERIR" if compras_w else "ESPERAR"
     resumen = (
-        f"Selección táctica v6.2 (reversión 63d + filtro SEC 20-F): {', '.join(compras)}."
-        if compras
+        f"Táctica 1–3m (semanal): {', '.join(compras_w)} | Posicional (mensual): {', '.join(compras_m) or 'Ninguno'}."
+        if compras_w
         else "Sin señales de COMPRA activas en ADRs bajo filtros vigentes."
     )
     por_que = [
-        f"Activos con señal COMPRA semanal: {', '.join(compras) or 'Ninguno'} (tope sectorial máx. 2).",
+        f"COMPRA semanal (1–3m): {', '.join(compras_w) or 'Ninguno'} | COMPRA mensual: {', '.join(compras_m) or 'Ninguno'} (tope sectorial máx. 2).",
         f"Trampas de valor excluidas por SEC 20-F: {', '.join(traps) or 'Ninguna'}.",
         "Gestión de riesgo: trailing stop ATR(14) obligatorio y escalado por semáforo Riesgo USD.",
     ]
@@ -442,19 +594,19 @@ def decide_adr_quick_view(
     return DecisionCard(
         decision_id="Q7_ADR_QUICK_VIEW",
         categoria="Equity",
-        titulo="¿Qué ADRs argentinos priorizar y cuáles evitar?",
+        titulo="¿Qué ADRs priorizar (1–3m vs. posicional)?",
         accion_sugerida=accion,
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"compras": compras, "trampas_valor_sec": traps, "universo_n": int(len(w_df))},
+        datos_clave={"compras_semanal": compras_w, "compras_mensual": compras_m, "trampas_valor_sec": traps, "universo_n": int(len(w_df))},
         estado_validacion="Referencia táctica",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa("ADRs USD v6.2", accion, resumen, por_que, as_of),
     )
 
 
-# 8. Despliegue de caja en USD ociosa
+# 8. Despliegue de caja en USD ociosa (3 escalones: <=3m, 4-12m, >12m)
 def decide_usd_cash_deployment(
     con: duckdb.DuckDBPyConnection,
     amount_usd: float = 100_000.0,
@@ -468,25 +620,35 @@ def decide_usd_cash_deployment(
     c_usd_tna = float(c_usd_30["tna_pct"].iloc[0]) if not c_usd_30.empty else 0.0
     cdc = compute_credit_and_dl_curves(con)
     ust = float(cdc.get("ust_10y_pct") or 5.0)
-    ons = cdc.get("credit_df", pd.DataFrame())
-    ons_only = ons[ons["segment"] == "on_corporativa_usd"] if not ons.empty else pd.DataFrame()
+    cdf = cdc.get("credit_df", pd.DataFrame())
+    ons_only = cdf[cdf["segment"] == "on_corporativa_usd"] if not cdf.empty else pd.DataFrame()
+    bpb8 = cdf[cdf["symbol"] == "BPB8D"] if not cdf.empty else pd.DataFrame()
     on_med = float(ons_only["tir_pct"].median()) if not ons_only.empty else None
+    bpb_tir = float(bpb8["tir_pct"].iloc[0]) if not bpb8.empty else None
 
+    accion = "PREFERIR"
     if tenor_months <= 3:
-        accion = "PREFERIR"
-        resumen = f"Para {tenor_months} meses, evitar USD ocioso (0%): estacionar en SHV/T-Bills (~{ust:.2f}% ref.) o Caución USD 30d ({c_usd_tna:.2f}% TNA)."
-    else:
-        accion = "PREFERIR"
+        resumen = f"Plazo corto ({tenor_months}m): evitar USD ocioso (0%); estacionar en SHV/T-Bills (~{ust:.2f}% ref.) o Caución USD 30d ({c_usd_tna:.2f}% TNA)."
+    elif tenor_months <= 12:
         resumen = (
-            f"Para {tenor_months} meses, combinar base líquida SHV/Caución USD ({c_usd_tna:.2f}%) con ONs corporativas USD ({on_med:.2f}% mediana)."
+            f"Plazo medio ({tenor_months}m): base líquida SHV/Caución USD ({c_usd_tna:.2f}%) + BPB8D strip ({bpb_tir:.2f}%)."
+            if bpb_tir is not None
+            else f"Plazo medio ({tenor_months}m): priorizar liquidez USD remunerada ({c_usd_tna:.2f}%)."
+        )
+    else:
+        resumen = (
+            f"Plazo >12m ({tenor_months}m): combinar base líquida ({c_usd_tna:.2f}%) con escalera de ONs USD primera línea ({on_med:.2f}% mediana)."
             if on_med is not None
-            else f"Para {tenor_months} meses, priorizar liquidez USD remunerada (Caución 30d {c_usd_tna:.2f}%)."
+            else f"Plazo >12m ({tenor_months}m): escalonar en crédito USD de primera línea."
         )
     por_que = [
-        f"Costo de oportunidad del dólar ocioso (0%): vs Caución USD 30d BYMA ({c_usd_tna:.2f}% TNA) y UST 10Y ref. ({ust:.2f}%).",
-        f"Escalonar con ONs corporativas primera línea (TIR mediana {on_med:.2f}%) mejora tasa sin asumir duration soberana larga." if on_med else "Evaluar ONs de primera línea según liquidez en rueda.",
+        f"Costo de oportunidad del dólar ocioso (0%): Caución USD 30d BYMA ({c_usd_tna:.2f}% TNA) y UST 10Y ref. ({ust:.2f}%).",
     ]
-    riesgo = "Caución USD tiene bajo riesgo de precio pero reinversión mensual; las ONs incorporan riesgo crediticio corporativo y spread de mercado."
+    if bpb_tir is not None:
+        por_que.append(f"Bopreal S4B strip sin PUT (BPB8D): {bpb_tir:.2f}% USD.")
+    if on_med is not None:
+        por_que.append(f"ONs corporativas primera línea: TIR mediana {on_med:.2f}% (menor volatilidad que soberanos largos).")
+    riesgo = "Caución USD tiene bajo riesgo de precio pero reinversión mensual; ONs y Bopreales incorporan riesgo crediticio."
     return DecisionCard(
         decision_id="Q8_USD_CASH_DEPLOYMENT",
         categoria="Dólares",
@@ -495,14 +657,14 @@ def decide_usd_cash_deployment(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"amount_usd": amount_usd, "tenor_months": tenor_months, "caucion_usd_30d_tna_pct": round(c_usd_tna, 2), "ust_10y_pct": round(ust, 2), "on_median_tir_pct": on_med},
+        datos_clave={"amount_usd": amount_usd, "tenor_months": tenor_months, "caucion_usd_30d_tna_pct": round(c_usd_tna, 2), "ust_10y_pct": round(ust, 2), "bpb8d_tir_pct": bpb_tir, "on_median_tir_pct": on_med},
         estado_validacion="Comparación financiera",
         as_of_date=as_of,
-        whatsapp_text=_fmt_wa("Caja USD Ociosa", accion, resumen, por_que, as_of),
+        whatsapp_text=_fmt_wa(f"Caja USD Ociosa ({tenor_months}m)", accion, resumen, por_que, as_of),
     )
 
 
-# 9. Instrumento de cobertura cambiaria (DL vs Futuros DLR vs Sintético)
+# 9. Cobertura FX oficial (3-way match exacto por plazo: DLR vs DL líquido vs Sintético USD vs Inverso ARS)
 def decide_fx_hedge_instrument(
     con: duckdb.DuckDBPyConnection,
     amount_usd: float = 100_000.0,
@@ -510,34 +672,38 @@ def decide_fx_hedge_instrument(
     as_of_date: Optional[date] = None,
 ) -> DecisionCard:
     as_of = _get_as_of_str(con, as_of_date)
-    fxb = compute_fx_futures_and_carry_breakeven(con)
+    curves = run_live_curves(con, use_byma_fallback=False)
+    fxb = compute_fx_futures_and_carry_breakeven(con, curves=curves)
     futs = fxb.get("futures_curve_df", pd.DataFrame())
-    futs = futs[futs["days_to_maturity"] >= 7] if not futs.empty else pd.DataFrame()
-    cdc = compute_credit_and_dl_curves(con)
+    futs = futs[futs["days_to_maturity"] >= 7].reset_index(drop=True) if not futs.empty else pd.DataFrame()
+    lecap_be = fxb.get("lecap_breakeven_df", pd.DataFrame())
+    cdc = compute_credit_and_dl_curves(con, curves=curves)
     dl = cdc.get("dollar_linked_df", pd.DataFrame())
-    dl_liq = dl[dl["volume"].fillna(0) > 0] if not dl.empty else pd.DataFrame()
+    dl_liq = dl[dl["volume"].fillna(0) > 0].reset_index(drop=True) if not dl.empty else pd.DataFrame()
 
-    tna_dlr = None
-    c_pick = None
-    if not futs.empty:
-        idx = (futs["days_to_maturity"] - tenor_days).abs().idxmin()
-        fr = futs.loc[idx]
-        c_pick = str(fr["contract"])
-        tna_dlr = float(fr["tna_implicita_pct"])
-
-    dl_tir = float(dl_liq["tir_dl_pct"].median()) if not dl_liq.empty else None
+    match = _match_dl_and_synthetics(tenor_days, lecap_be, dl_liq, futs)
     accion = "COBERTURA"
-    resumen = (
-        f"Cubrir base oficial A3500 con {c_pick} ({tna_dlr:.2f}% TNA implícita) o Dollar-Linked líquidos (TIR DL mediana {dl_tir:.2f}%)."
-        if (tna_dlr is not None and dl_tir is not None)
-        else "Evaluar futuros DLR líquidos (vto >= 7d) para cubrir exposición al tipo de cambio oficial."
-    )
-    por_que = [
-        f"Futuro DLR más cercano a {tenor_days}d: {c_pick} ({tna_dlr:.2f}% TNA implícita, requiere margen diario)." if c_pick else "Sin contrato DLR cercano.",
-        f"Letras Dollar-Linked líquidas (vol > 0, n={len(dl_liq)}): excluye DE7D/D10Y7 por iliquidez.",
-        "Tanto DLR como Dollar-Linked cubren dólar oficial A3500: no cubren una eventual apertura de la brecha MEP/A3500.",
-    ]
-    riesgo = "En escenarios de estrés con ampliación de brecha cambiaria, el acceso vía MEP puede diferir significativamente del dólar oficial A3500."
+    if "dl_symbol" in match and "tea_sintetica_usd_pct" in match and match.get("spread_dl_vs_sintetico_bps", 0) > 50:
+        resumen = (
+            f"A {tenor_days}d, preferir Dollar-Linked directo {match['dl_symbol']} ({match['dl_tir_pct']:.2f}% TIR oficial) "
+            f"sobre Sintético USD {match['lecap_symbol']} + DLR ({match['tea_sintetica_usd_pct']:.2f}% TEA; +{match['spread_dl_vs_sintetico_bps']:.0f} pb)."
+        )
+    elif "dlr_contract" in match:
+        resumen = f"Cubrir base oficial A3500 con {match['dlr_contract']} ({match['dlr_tna_pct']:.2f}% TNA implícita) o Dollar-Linked líquido."
+    else:
+        resumen = "Evaluar futuros DLR líquidos (vto >= 7d) para cubrir exposición al tipo de cambio oficial."
+
+    por_que: List[str] = []
+    if "dlr_contract" in match:
+        por_que.append(f"Futuro DLR más cercano a {tenor_days}d: {match['dlr_contract']} ({match['dlr_days']}d, {match['dlr_tna_pct']:.2f}% TNA / {match['dlr_tea_pct']:.2f}% TEA implícita).")
+    if "dl_symbol" in match:
+        por_que.append(f"Dollar-Linked líquido más cercano: {match['dl_symbol']} ({match['dl_days']}d, TIR {match['dl_tir_pct']:.2f}% USD oficial; excluye DE7D/D10Y7 ilíquidos).")
+    if "tea_sintetica_usd_pct" in match:
+        por_que.append(f"Sintético USD ({match['lecap_symbol']} + DLR): {match['tea_sintetica_usd_pct']:.2f}% TEA USD (inmoviliza márgenes diarios en A3/Rofex).")
+    if "sintetico_inverso_ars_tea_pct" in match:
+        por_que.append(f"Operación inversa (Sintético ARS = {match['dl_symbol']} + venta {match['dlr_contract']}): ~{match['sintetico_inverso_ars_tea_pct']:.2f}% TEA bruta.")
+
+    riesgo = "Tanto DLR como Dollar-Linked cubren dólar oficial A3500: no cubren una eventual apertura de la brecha MEP/A3500."
     return DecisionCard(
         decision_id="Q9_FX_HEDGE",
         categoria="Cobertura & FX",
@@ -546,14 +712,14 @@ def decide_fx_hedge_instrument(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"dlr_contract": c_pick, "dlr_tna_pct": tna_dlr, "dl_liquid_count": int(len(dl_liq)), "dl_median_tir_pct": dl_tir},
+        datos_clave={"tenor_days": tenor_days, "dl_liquid_count": int(len(dl_liq)), **match},
         estado_validacion="Comparación financiera",
         as_of_date=as_of,
-        whatsapp_text=_fmt_wa("Cobertura FX Oficial", accion, resumen, por_que, as_of),
+        whatsapp_text=_fmt_wa(f"Cobertura FX Oficial ({tenor_days}d)", accion, resumen, por_que, as_of),
     )
 
 
-# 10. Canal cambiario y timing (A3500, MEP, CCL, Canje, ITCRM percentil)
+# 10. Canal cambiario y timing (fix: último dato NO nulo por columna)
 def decide_fx_channel_and_timing(
     con: duckdb.DuckDBPyConnection,
     as_of_date: Optional[date] = None,
@@ -581,18 +747,30 @@ def decide_fx_channel_and_timing(
             estado_validacion="Valuación relativa",
             as_of_date=as_of,
         )
-    last = df.iloc[-1]
-    itcrm_now = float(last["itcrm_base_2015"]) if pd.notna(last["itcrm_base_2015"]) else float(df["itcrm_base_2015"].dropna().iloc[-1])
-    itcrm_pct = _pct_rank(df["itcrm_base_2015"], itcrm_now)
-    brecha_pct = float(last["brecha_ccl"]) * 100.0 if pd.notna(last["brecha_ccl"]) else 0.0
-    canje_pct = float(last["canje_ccl_mep_clean"]) * 100.0 if pd.notna(last["canje_ccl_mep_clean"]) else 0.0
+
+    def _last_valid(col: str) -> Tuple[Optional[float], Optional[str]]:
+        s = df[["fecha", col]].dropna()
+        if s.empty:
+            return None, None
+        return float(s[col].iloc[-1]), str(pd.to_datetime(s["fecha"].iloc[-1]).date())
+
+    itcrm_now, itcrm_dt = _last_valid("itcrm_base_2015")
+    brecha_raw, brecha_dt = _last_valid("brecha_ccl")
+    canje_raw, canje_dt = _last_valid("canje_ccl_mep_clean")
+    itcrm_pct = _pct_rank(df["itcrm_base_2015"], itcrm_now) if itcrm_now is not None else None
+    brecha_pct = (brecha_raw * 100.0) if brecha_raw is not None else 0.0
+    canje_pct = (canje_raw * 100.0) if canje_raw is not None else 0.0
 
     accion = "COBERTURA" if (itcrm_pct is not None and itcrm_pct < 20.0) else "MONITOREAR"
-    resumen = f"ITCRM en {itcrm_now:.1f} (percentil {itcrm_pct:.0f}% desde 2019), brecha CCL {brecha_pct:.2f}% y canje CCL/MEP {canje_pct:.2f}%."
+    resumen = (
+        f"ITCRM en {itcrm_now:.1f} (percentil {itcrm_pct:.0f}% desde 2019), brecha CCL {brecha_pct:.2f}% y canje CCL/MEP {canje_pct:.2f}%."
+        if itcrm_now is not None
+        else f"Brecha CCL {brecha_pct:.2f}% y canje CCL/MEP {canje_pct:.2f}%."
+    )
     por_que = [
-        f"Tipo de cambio real multilateral (Dic-2015=100): {itcrm_now:.2f} — percentil {itcrm_pct:.1f}% de 2019–actual.",
-        f"Brecha CCL/A3500: {brecha_pct:.2f}% | Canje CCL/MEP limpio: {canje_pct:.2f}%.",
-        "Canje > 5% sugiere fricción externa / demanda de giro al exterior; evaluar operar vía MEP si no se requiere cable.",
+        f"Tipo de cambio real multilateral (Dic-2015=100): {itcrm_now:.2f} al {itcrm_dt} (percentil {itcrm_pct:.1f}% de 2019–actual)." if itcrm_now is not None else "ITCRM sin dato reciente.",
+        f"Brecha CCL/A3500: {brecha_pct:.2f}% (al {brecha_dt}) | Canje CCL/MEP limpio: {canje_pct:.2f}% (al {canje_dt}).",
+        "Canje > 5% sugiere fricción externa / demanda de giro al exterior; operar vía MEP si no se requiere cable.",
     ]
     riesgo = "El ITCRM puede permanecer apreciado durante períodos prolongados si ingresan flujos de capitales o superávit comercial/energético."
     return DecisionCard(
@@ -603,14 +781,14 @@ def decide_fx_channel_and_timing(
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"itcrm": round(itcrm_now, 2), "itcrm_percentile": itcrm_pct, "brecha_ccl_pct": round(brecha_pct, 2), "canje_ccl_mep_pct": round(canje_pct, 2)},
+        datos_clave={"itcrm": None if itcrm_now is None else round(itcrm_now, 2), "itcrm_date": itcrm_dt, "itcrm_percentile": itcrm_pct, "brecha_ccl_pct": round(brecha_pct, 2), "brecha_date": brecha_dt, "canje_ccl_mep_pct": round(canje_pct, 2), "canje_date": canje_dt},
         estado_validacion="Valuación relativa",
         as_of_date=as_of,
         whatsapp_text=_fmt_wa("Dólar Real y Canje", accion, resumen, por_que, as_of),
     )
 
 
-# 11. Stress test histórico (5 episodios reales en DuckDB)
+# 11. Stress test histórico (fix: leer sim['metrics']['user'])
 def decide_historical_stress_check(
     con: duckdb.DuckDBPyConnection,
     weights: Optional[Dict[str, float]] = None,
@@ -631,8 +809,9 @@ def decide_historical_stress_check(
     for label, d0, d1 in episodes:
         try:
             sim = simulate_historical_experiment(con, d0, d1, w, tx_cost_roundtrip=0.005)
-            ret_pct = round(float(sim["metrics"]["retorno_acum"]) * 100.0, 2)
-            dd_pct = round(float(sim["metrics"]["max_drawdown"]) * 100.0, 2)
+            um = sim["metrics"]["user"]
+            ret_pct = round(float(um["retorno_acum"]) * 100.0, 2)
+            dd_pct = round(float(um["max_drawdown"]) * 100.0, 2)
             results.append({"episodio": label, "desde": str(d0), "hasta": str(d1), "ret_usd_pct": ret_pct, "max_dd_pct": dd_pct})
             if ret_pct < worst_ret:
                 worst_ret = ret_pct
@@ -669,7 +848,7 @@ def decide_historical_stress_check(
     )
 
 
-# 12. Financiarse en ARS vs USD (breakeven de devaluación)
+# 12. Financiarse en ARS vs USD (matching exacto de futuro DLR al plazo `tenor_days`)
 def decide_ars_vs_usd_funding_and_working_capital(
     con: duckdb.DuckDBPyConnection,
     amount_ars: float = 50_000_000.0,
@@ -683,42 +862,50 @@ def decide_ars_vs_usd_funding_and_working_capital(
         rates = rates[~rates["bcra_variable_id"].isin([13, 14])]
 
     ars_row = rates[rates["instrument_type"] == "ADELANTO_CC"] if not rates.empty else pd.DataFrame()
-    usd_row = rates[(rates["instrument_type"] == "CAUCION_USD") & (rates["tenor_bucket"] == "30d")] if not rates.empty else pd.DataFrame()
+    usd_bucket = "1d" if tenor_days <= 2 else ("7d" if tenor_days <= 14 else "30d")
+    usd_row = rates[(rates["instrument_type"] == "CAUCION_USD") & (rates["tenor_bucket"] == usd_bucket)] if not rates.empty else pd.DataFrame()
+    if usd_row.empty and not rates.empty:
+        usd_row = rates[rates["instrument_type"] == "CAUCION_USD"]
     tea_ars = float(ars_row["tea_pct"].iloc[0]) if not ars_row.empty else float(mm.get("tamar_tna_pct") or 25.0)
     tea_usd = float(usd_row["tea_pct"].iloc[0]) if not usd_row.empty else 2.0
 
     be_deval = ((1.0 + tea_ars / 100.0) / (1.0 + tea_usd / 100.0) - 1.0) * 100.0
     fxb = compute_fx_futures_and_carry_breakeven(con)
     futs = fxb.get("futures_curve_df", pd.DataFrame())
-    futs = futs[futs["days_to_maturity"] >= 7] if not futs.empty else pd.DataFrame()
-    dlr_tea = float(futs["tea_implicita_pct"].iloc[0]) if not futs.empty else None
+    futs = futs[futs["days_to_maturity"] >= 7].reset_index(drop=True) if not futs.empty else pd.DataFrame()
+    dlr_tea = None
+    dlr_contract = None
+    if not futs.empty:
+        idx_f = (futs["days_to_maturity"] - tenor_days).abs().idxmin()
+        dlr_contract = str(futs.loc[idx_f, "contract"])
+        dlr_tea = float(futs.loc[idx_f, "tea_implicita_pct"])
 
     if dlr_tea is not None and be_deval < dlr_tea:
         accion = "PREFERIR"
-        resumen = f"Conviene fondeo ARS ({tea_ars:.2f}% TEA): breakeven FX {be_deval:.2f}% anual es menor que la devaluación implícita DLR ({dlr_tea:.2f}%)."
+        resumen = f"A {tenor_days}d conviene fondeo ARS ({tea_ars:.2f}% TEA): breakeven FX {be_deval:.2f}% anual < DLR {dlr_contract} ({dlr_tea:.2f}%)."
     else:
         accion = "PREFERIR"
-        resumen = f"Evaluar fondeo USD ({tea_usd:.2f}% TEA) solo con ingresos en dólares: breakeven FX {be_deval:.2f}% anual."
+        resumen = f"A {tenor_days}d, evaluar fondeo USD ({tea_usd:.2f}% TEA) solo con ingresos en dólares: breakeven FX {be_deval:.2f}% anual."
 
     por_que = [
-        f"Costo efectivo anual ARS (Adelanto CC): {tea_ars:.2f}% TEA vs fondeo USD (Caución 30d): {tea_usd:.2f}% TEA.",
+        f"Costo efectivo anual ARS (Adelanto CC): {tea_ars:.2f}% TEA vs Caución USD {usd_bucket}: {tea_usd:.2f}% TEA.",
         f"Devaluación breakeven anualizada: {be_deval:.2f}% (si el dólar sube más que eso, gana haberse financiado en pesos).",
     ]
     if dlr_tea is not None:
-        por_que.append(f"Comparado contra futuro DLR corto ({dlr_tea:.2f}% TEA implícita): diferencial {be_deval - dlr_tea:+.2f} pp.")
+        por_que.append(f"Comparado contra {dlr_contract} ({dlr_tea:.2f}% TEA implícita): diferencial {be_deval - dlr_tea:+.2f} pp.")
     riesgo = "Si la empresa factura exclusivamente en ARS, tomar deuda en USD crea descalce de moneda frente a un salto cambiario."
     return DecisionCard(
         decision_id="Q12_ARS_VS_USD_FUNDING",
         categoria="PyME",
-        titulo="¿Financiarse en Pesos o en Dólares?",
+        titulo=f"¿Financiarse en Pesos o en Dólares? ({tenor_days}d)",
         accion_sugerida=accion,
         resumen_ejecutivo=resumen,
         por_que=por_que,
         riesgo_e_invalidacion=riesgo,
-        datos_clave={"tea_ars_pct": round(tea_ars, 2), "tea_usd_pct": round(tea_usd, 2), "breakeven_deval_anual_pct": round(be_deval, 2), "dlr_tea_implicita_pct": dlr_tea},
+        datos_clave={"tenor_days": tenor_days, "tea_ars_pct": round(tea_ars, 2), "tea_usd_pct": round(tea_usd, 2), "breakeven_deval_anual_pct": round(be_deval, 2), "dlr_contract": dlr_contract, "dlr_tea_implicita_pct": dlr_tea},
         estado_validacion="Comparación financiera",
         as_of_date=as_of,
-        whatsapp_text=_fmt_wa("Fondeo ARS vs USD", accion, resumen, por_que, as_of),
+        whatsapp_text=_fmt_wa(f"Fondeo ARS vs USD ({tenor_days}d)", accion, resumen, por_que, as_of),
     )
 
 

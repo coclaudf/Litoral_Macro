@@ -137,13 +137,14 @@ def render_portfolio_lab_view(con: duckdb.DuckDBPyConnection, ctx: Dict[str, Any
                 {"CASH_USD": 0.40, "CARRY_ARS": 0.30, "GD30D": 0.15, "YPF": 0.15},
                 tx_cost_roundtrip=float(ctx.get("tx_cost_bps", 50.0)) / 10000.0,
             )
-            m = sim["metrics"]
+            m = sim["metrics"]["user"]
             k1, k2, k3 = st.columns(3)
             k1.metric("Retorno USD (neto)", f"{m['retorno_acum'] * 100:+.2f}%")
             k2.metric("Max Drawdown", f"{m['max_drawdown'] * 100:.2f}%")
             k3.metric("Volatilidad anual", f"{m['vol_anual'] * 100:.2f}%")
-            if not sim["daily_df"].empty:
-                fig_rp = px.line(sim["daily_df"], x="fecha", y="port_eq", title="Evolución de Capital (Base 100 USD)")
+            ec = sim.get("equity_curve", pd.DataFrame())
+            if not ec.empty:
+                fig_rp = px.line(ec, x="fecha", y=[c for c in ec.columns if c != "fecha"], title="Evolución de Capital (Base 100 USD)")
                 render_plotly_with_exports(fig_rp, "replay_experimento", key="pl_rp_plt", height=320)
 
     # ── Sub-tab 4: Simulador Dual de Escenarios (Futuro) ──

@@ -246,10 +246,10 @@ def render_markets_view(con: duckdb.DuckDBPyConnection, ctx: Dict[str, Any]) -> 
 
             sel_multi = st.multiselect("Comparador Base 100", assets, default=[a for a in ("GD30D", "AL30D", "YPF") if a in assets][:3], key="mk_cmp")
             if len(sel_multi) >= 2:
-                cmp_res = compare_assets(con, sel_multi, timeframe=sel_tf, currency_mode="USD")
-                bdf = cmp_res.get("base100_df", pd.DataFrame())
+                cmp_res = compare_assets(con, sel_multi, timeframe=sel_tf, in_usd=(sel_ccy == "USD"))
+                bdf = cmp_res.get("normalized_df", pd.DataFrame())
                 if not bdf.empty:
-                    fig_c = px.line(bdf, x="fecha", y=[c for c in bdf.columns if c != "fecha"], title=f"Comparador Base 100 ({sel_tf}, USD)")
+                    fig_c = px.line(bdf, x="fecha", y=[c for c in bdf.columns if c != "fecha"], title=f"Comparador Base 100 ({sel_tf}, {sel_ccy})")
                     render_plotly_with_exports(fig_c, "comparador_base100", key="mk_cmp_plt", height=360)
                 if not cmp_res.get("summary_df", pd.DataFrame()).empty:
                     render_table_with_exports(cmp_res["summary_df"], "Resumen Comparador", "comparador_resumen", key="mk_cmp_tbl")
