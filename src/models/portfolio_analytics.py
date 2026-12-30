@@ -25,9 +25,6 @@ import numpy as np
 import pandas as pd
 
 from src.models.bonds_curves import (
-    BONCER_SPECS,
-    LECAP_BONCAP_SPECS,
-    SOVEREIGN_USD_SPECS,
     compute_legislation_spreads_context,
     run_live_curves,
 )
