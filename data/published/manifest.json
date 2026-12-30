@@ -1,17 +1,17 @@
 {
-  "exported_at_utc": "2026-12-29T23:25:29.940856+00:00",
-  "quality_status": "UNKNOWN",
-  "total_bytes": 1736596,
-  "total_mb": 1.656,
+  "exported_at_utc": "2026-12-30T02:57:47.239631+00:00",
+  "quality_status": "YELLOW",
+  "total_bytes": 1737483,
+  "total_mb": 1.657,
   "tables": {
     "ar_business_calendar": {
-      "rows": 1977,
+      "rows": 1978,
       "bytes": 4541,
       "file": "ar_business_calendar.parquet"
     },
     "bcra_daily": {
-      "rows": 2920,
-      "bytes": 63550,
+      "rows": 2921,
+      "bytes": 63576,
       "file": "bcra_daily.parquet"
     },
     "itcrm_daily": {
@@ -25,13 +25,13 @@
       "file": "rem_monthly.parquet"
     },
     "fx_daily": {
-      "rows": 2920,
-      "bytes": 127211,
+      "rows": 2921,
+      "bytes": 127263,
       "file": "fx_daily.parquet"
     },
     "embi_daily": {
-      "rows": 2694,
-      "bytes": 10464,
+      "rows": 2695,
+      "bytes": 10477,
       "file": "embi_daily.parquet"
     },
     "fundamentals_monthly": {
@@ -40,23 +40,23 @@
       "file": "fundamentals_monthly.parquet"
     },
     "market_bonds_daily": {
-      "rows": 20602,
-      "bytes": 331885,
+      "rows": 20664,
+      "bytes": 332393,
       "file": "market_bonds_daily.parquet"
     },
     "market_credit_daily": {
-      "rows": 53,
-      "bytes": 3961,
+      "rows": 106,
+      "bytes": 4089,
       "file": "market_credit_daily.parquet"
     },
     "market_futures_daily": {
-      "rows": 1928,
-      "bytes": 30966,
+      "rows": 1940,
+      "bytes": 31048,
       "file": "market_futures_daily.parquet"
     },
     "market_equities_daily": {
-      "rows": 50160,
-      "bytes": 998368,
+      "rows": 50161,
+      "bytes": 998358,
       "file": "market_equities_daily.parquet"
     },
     "equity_fundamentals_sec": {
@@ -71,7 +71,7 @@
     },
     "cammesa_demand_daily": {
       "rows": 32,
-      "bytes": 2737,
+      "bytes": 2769,
       "file": "cammesa_demand_daily.parquet"
     },
     "agent_extractions": {
@@ -80,8 +80,8 @@
       "file": "agent_extractions.parquet"
     },
     "market_money_rates_daily": {
-      "rows": 13550,
-      "bytes": 58981,
+      "rows": 13556,
+      "bytes": 59037,
       "file": "market_money_rates_daily.parquet"
     }
   }
