@@ -310,7 +310,7 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
     tr = pack["template_rules_v72"]
     lines += [
         "",
-        "### Metodología y Reglas de Plantilla (v7.3–v7.5 / C8)",
+        "### Metodología y Reglas de Plantilla (v7.3–v7.6 / C8–C10)",
         "",
         f"- **Reconciliación BADLAR:** spot DuckDB **`{sm['badlar_spot_duckdb_pct']:.3f}%`** (`{sm['badlar_spot_date']}`) vs base DSGE v2.1 **`{sm['badlar_dsge_base_pct']:.2f}%`** (brecha fija `{sm['badlar_basis_bps']:+.1f} pb`). {sm['anchor_rule']}",
         f"- **Rotación dinámica:** {tr['profile_dynamic_rotation_note']}",
@@ -537,7 +537,7 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
     mb = pack.get("macro_balance", {})
     lines += [
         "",
-        "## 11. Bloques Estructurales Restaurados (v7.3 → v7.5.1)",
+        "## 11. Bloques Estructurales Restaurados (v7.3 → v7.6)",
         "",
         "### Macro, FX, Tasas y Riesgo (`macro_balance.macro_fx_rates_risk`)",
         "",

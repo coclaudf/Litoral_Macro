@@ -1,6 +1,6 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 7.6 completado (Automatización de Perfil de Vencimientos 2027, Pasivos Cambiarios BCRA semanales, Intereses Capitalizados OPC/Finanzas, citas verificadas BCRA, micro-fix `reservas_brutas_usd` en MM USD, `market_pack_2026_12` v7.6 con Gatekeeper `10/10 PASS`). Listo para auditoría externa.
+> **Estado actual:** Checkpoint 7.7 completado (Tablero de Comando Institucional modular en `src/ui/`, 12 Respuestas Rápidas `quick_decisions.py`, analítica quant `portfolio_analytics.py`, calendario `event_calendar.py`, exportador universal `export_helpers.py` con Cuaderno Maestro XLSX 22 hojas y Client Memo A4, Gatekeeper `10/10 PASS`). Listo para auditoría externa.
 > **Fecha:** 2026-12-30
 
 ---
@@ -2148,3 +2148,29 @@ tests/test_v75_credit_and_fiscal.py::test_market_pack_v75_gatekeeper_and_hygiene
 - **Micro-fix `v7.5.1 → v7.6`:** normalizado `reservas_brutas_usd` en `macro_balance.macro_fx_rates_risk` a `MM USD` (`52,676.00` en lugar de `52,676,000,000.00`).
 - **Gatekeeper (`report_gatekeeper.py`):** **`PASS` (`10/10` checks `C1`..`C10`, `blockers: []`, `warnings: []`)**. Nuevo check bloqueante `C10_DEBT_AND_RESERVES_SANITY` valida `forward_2027_status == VERIFIED_OFFICIAL_DUCKDB`, totales positivos coherentes y escala `MM USD` de reservas brutas.
 - **Tests:** suite completa `108` tests (`106` en corrida global + `test_replay_snapshot_strict_zero_lookahead`, `test_agent_extractions_citations_verified` y los 4 tests de `test_v76_debt_and_bcra_balance.py` en verde tras ajustar `pk_map` y esquema `payload_json`). `git diff --stat data_scripts/` vacío.
+
+---
+
+## 22. Checkpoint 7.7 — Tablero de Comando Institucional Modular (`src/ui/`), 12 Respuestas Rápidas y Analítica Quant
+
+### 22.1. Arquitectura entregada (0 tokens, sin modificar `data_scripts/` ni motores congelados)
+- **3 motores puros (sin Streamlit):**
+  - `src/models/quick_decisions.py`: dataclass `DecisionCard` + las **12 funciones de decisión explicadas** (`Q1_PESOS_ROTATION`..`Q12_ARS_VS_USD_FUNDING`) con razones numéricas reales, riesgos/invalidación, estado de validación y texto listo para WhatsApp.
+  - `src/models/portfolio_analytics.py`: `compute_extended_metrics` (`Sortino`, `Calmar`, `VaR 95/99%`, `CVaR 95%`, *underwater*), `compute_2d_shock_heatmap`, `compute_regime_correlations_and_risk_contrib`, `compute_carry_and_rolldown`, `compute_forecast_reliability`, `compute_exploratory_efficient_frontier` (*In-Sample*) y `build_desk_alerts`.
+  - `src/models/event_calendar.py`: calendario determinístico de cupones/amortizaciones/vencimientos reales (Soberanos USD, LECAP/BONCAP, BONCER, Dollar-Linked, Bopreales, ONs/Provinciales) + ventanas macro recurrentes marcadas como estimadas.
+- **Exportación universal (`src/utils/export_helpers.py`, sin `kaleido`):**
+  - CSV `utf-8-sig`, XLSX estilizado (`openpyxl`), **Cuaderno Maestro `.xlsx` (22 hojas)**, gráficos Plotly con PNG HD nativo (`scale=2`) + HTML interactivo y **Client Memo A4 HTML** imprimible a PDF.
+- **Interfaz modular (`src/ui/` + `app/app_litoral_macro.py`):**
+  - `src/ui/config.py` (identidad neutra centralizada: `"Litoral Macro — Tablero de Comando"`), `src/ui/components.py` (alertas, semáforos duales, `DecisionCard`, percentiles, trampas de datos).
+  - 5 áreas limpias en `src/ui/views/`: `cockpit.py`, `markets.py`, `macro_debt.py`, `portfolio_lab.py`, `governance.py`.
+  - `app/app_litoral_macro.py` refactorizado como entrypoint liviano con sidebar global (`as_of`, moneda, costo bps, solo líquidos) y compatibilidad total con smoke tests previos y `is_cloud_mode()`.
+- **Micro-higiene en `src/ops/build_report_pack.py`:** actualizados los subtítulos cosméticos a `v7.3–v7.6 / C8–C10` y `v7.3 → v7.6` sin alterar cálculos.
+
+### 22.2. Verificación final
+- **Gatekeeper (`report_gatekeeper.py`):** **`PASS` (`10/10` checks `C1`..`C10`, `0` bloqueos, `0` advertencias)**.
+- **Snapshots Parquet:** `data/published/*.parquet` → **`1.677 MB` (`18` tablas, `< 3 MB`)**.
+- **Suite completa `.venv/bin/pytest -v`:**
+```text
+======================= 113 passed in 335.81s (0:05:35) ========================
+```
+

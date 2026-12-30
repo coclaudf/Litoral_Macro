@@ -1,7 +1,7 @@
 # `escalamiento.md` — Memoria Técnica, Registro de Evolución y Roadmap de Continuidad (Litoral Macro)
 
 > **Propósito:** este documento está diseñado como **guía maestra de traspaso y escalamiento** para que cualquier agente de IA o desarrollador que retome **Litoral Macro** pueda operar, auditar y expandir la plataforma sin perder contexto ni repetir errores ya resueltos.
-> **Última actualización:** `2026-12-30` (Checkpoint 7.6 — Automatización perfil 2027 Finanzas, BCRA balance semanal, OPC capitalización sep-2026, eventos BCRA verificados y `market_pack_2026_12` v7.6 `10/10 PASS`)
+> **Última actualización:** `2026-12-30` (Checkpoint 7.7 — Tablero de Comando Institucional modular `src/ui/`, 12 Respuestas Rápidas, analítica quant, calendario determinístico, exportador XLSX 22 hojas / Client Memo HTML)
 > **Repositorio:** `https://github.com/coclaudf/Litoral_Macro` (rama `main`)
 
 ---
