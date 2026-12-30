@@ -162,12 +162,13 @@ def test_report_gatekeeper_unified_8_of_8_and_c8_failures() -> None:
     try:
         res = validate_report_packs(con, pack)
         assert res["status"] == "PASS", f"Bloqueos inesperados: {res['blockers']}"
-        assert len(res["checks"]) == 9
+        assert len(res["checks"]) == 10
         assert all(c["status"] == "PASS" for c in res["checks"])
         codes = [c["code"] for c in res["checks"]]
         assert "C7_SEMAPHORE_ECONOMIC_SANITY" in codes
         assert "C8_TEMPLATE_RULES_V72" in codes
         assert "C9_PACK_COMPLETENESS" in codes
+        assert "C10_DEBT_AND_RESERVES_SANITY" in codes
 
         # 1) C8 falla si falta una nota obligatoria
         bad_note = copy.deepcopy(pack)

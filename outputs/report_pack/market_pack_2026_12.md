@@ -1,6 +1,6 @@
-# Litoral Macro — Paquete Financiero 2026-12 (v7.5.1)
+# Litoral Macro — Paquete Financiero 2026-12 (v7.6)
 
-- **Generado (UTC):** `2026-12-29T23:59:34+00:00`
+- **Generado (UTC):** `2026-12-30T11:05:27+00:00`
 - **Spot DuckDB:** `EMBI = 794.0 pb` (`2026-12-28`) | `A3500 = 1629.996` (`2026-12-28`) | `MEP limpio = 1652.57` (`2026-12-29`) | `ITCRM = 81.79` (`Dic-2015=100`, `2026-12-23`)
 - **Gatekeeper pre-publicación:** **`PASS`** (bloqueos: `0`, advertencias: `0`)
 
@@ -258,7 +258,30 @@
 - **Stock total:** `USD 482589.0 M` | Ley ARG: `USD 320559.6 M` | Ley EXT: `USD 162029.4 M`
 - **Composición pago normal:** ARS `USD 235669.0 M` (CER `115088.2`, No-CER `120580.8`) | ME `USD 244453.6 M`
 - **Pagos realizados 2026 YTD:** ARS `USD 158323.3 M` | ME `USD 20202.8 M`
-- **Perfil forward 2027:** `PENDING_OFFICIAL_PROFILE_JSON` — El boletin_mensual_*.xlsx oficial (hojas A.1..A.5) reporta stocks históricos y pagos realizados, no el cronograma proyectado de vencimientos 2027 por acreedor. Cargar `data/official_debt_profile_2027.json` con fuente oficial (Secretaría de Finanzas / OPC) para activar la proyección exacta sin mocks.
+- **Perfil forward 2027:** `VERIFIED_OFFICIAL_DUCKDB` — Perfil oficial 2027 automatizado desde DuckDB (`debt_maturity_schedule`, corte 2026-06-30), BCRA Balance Semanal (`bcra_balance_weekly`) y eventos verificados (`agent_extractions`).
+
+#### Puente de Dólares 2027 — Tesoro ME (corte `2026-06-30`, MM USD)
+
+| Acreedor | Capital (MM USD) | Intereses (MM USD) | Total 2027 (MM USD) |
+|---|---:|---:|---:|
+| Títulos Públicos / Sector Privado | 10,033.88 | 3,933.44 | **13,967.32** |
+| FMI | 4,407.38 | 3,063.15 | **7,470.53** |
+| Otros Organismos Multilaterales | 2,329.01 | 1,939.04 | **4,268.05** |
+| Bilaterales / Otros | 1,697.87 | 140.50 | **1,838.37** |
+| Sector Público Intra-Estado | 0.00 | 367.24 | **367.24** |
+| **TOTAL_ME** | 18,468.13 | 9,443.36 | **27,911.49** |
+
+#### Pasivos en Divisas BCRA (Estado Resumido Semanal `2026-12-15`, TC contable `1627.9758`)
+
+- **Títulos BCRA / BOPREAL:** `USD 5,061.22 M` (`8,239,549,921` miles ARS)
+- **Obligaciones por Pases (incl. REPO):** `USD 6,885.04 M` (`11,208,673,221` miles ARS)
+- **Otros Pasivos (incl. Swap PBoC):** `USD 24,106.59 M` (`39,244,938,949` miles ARS)
+
+- **Eventos contractuales BCRA verificados (`citations_verified = TRUE`):** `BCRA_SWAP_PBOC_RENOVACION` (2026-08-12), `BCRA_REPO_2028` (2026-07-15), `BCRA_B12999_BOPREAL_S4` (2025-04-30), `BCRA_B12695_BOPREAL_S1` (2023-12-15)
+
+- **Muro en Pesos 2027 (base Finanzas MM USD eq.):** Q1 2027 `USD 17,316.38 M eq.` | Total 2027 `USD 72,655.36 M eq.`
+- **Intereses capitalizados H1 2026 (Finanzas `A.2.3`, `2026-01..2026-06`):** `24,401,605.16 MM ARS` (`USD 17,175.83 M`)
+- **Intereses capitalizados OPC mensual:** `2026-09` = `4,809,000.0 MM ARS`
 
 ## 11. Bloques Estructurales Restaurados (v7.3 → v7.5.1)
 
@@ -277,7 +300,7 @@
 | BADLAR TNA (%) | 2026-12-24 | 22.62 | -1.31 | +0.12 | -4.06 |
 | TAMAR TNA (%) | 2026-12-24 | 24.50 | -0.88 | +0.75 | -4.38 |
 | Tasa Pol. Mon. TNA (%) | 2025-07-10 | 29.00 | +0.00 | +0.00 | -3.00 |
-| Reservas Brutas BCRA (MM USD) | 2026-12-23 | 52676000000.00 | +4.83% | +6.54% | +28.18% |
+| Reservas Brutas BCRA (MM USD) | 2026-12-23 | 52676.00 | +4.83% | +6.54% | +28.18% |
 | CER (índice) | 2026-12-29 | 895.85 | +0.38% | +2.15% | +32.36% |
 
 ### Curva BONCER Live e Inflación Breakeven vs. REM (`pesos_curves_live`)

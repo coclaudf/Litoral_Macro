@@ -60,6 +60,7 @@ def run_quality_audit(
             ("market_money_rates_daily", "fecha", 10),
             ("market_equities_daily", "fecha", 7),
             ("cammesa_demand_daily", "fecha", 5),
+            ("bcra_balance_weekly", "fecha", 30),
         ]
         for tbl, dcol, max_lag_days in daily_tables:
             cnt, min_d, max_d = con.execute(
@@ -87,9 +88,14 @@ def run_quality_audit(
                     }
                 )
 
-        for tbl, pcol in [("fundamentals_monthly", "fecha_ym"), ("sectoral_monthly", "fecha_ym"), ("rem_monthly", "fecha_ym")]:
+        for tbl, pcol in [
+            ("fundamentals_monthly", "fecha_ym"),
+            ("sectoral_monthly", "fecha_ym"),
+            ("rem_monthly", "fecha_ym"),
+            ("debt_maturity_schedule", "cutoff_date"),
+        ]:
             cnt, min_p, max_p = con.execute(f"SELECT COUNT(*), MIN({pcol}), MAX({pcol}) FROM {tbl}").fetchone()
-            freshness.append({"table": tbl, "rows": int(cnt), "min_date": min_p, "max_date": max_p, "lag_days": None})
+            freshness.append({"table": tbl, "rows": int(cnt), "min_date": None if min_p is None else str(min_p), "max_date": None if max_p is None else str(max_p), "lag_days": None})
             if cnt == 0:
                 alerts.append({"severity": "CRITICAL", "code": "EMPTY_TABLE", "table": tbl, "message": f"Tabla {tbl} vacía."})
 

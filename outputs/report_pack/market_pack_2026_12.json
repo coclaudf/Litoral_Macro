@@ -1,7 +1,7 @@
 {
-  "version": "v7.5.1",
+  "version": "v7.6",
   "period": "2026-12",
-  "generated_at_utc": "2026-12-29T23:59:34+00:00",
+  "generated_at_utc": "2026-12-30T11:05:27+00:00",
   "itcrm_base": "Dic-2015=100",
   "dsge_pack_sync": {
     "source_file": "dsge_pack_2026_12.json",
@@ -207,7 +207,7 @@
         "variable": "reservas_brutas_usd",
         "label": "Reservas Brutas BCRA (MM USD)",
         "fecha": "2026-12-23",
-        "ultimo": 52676000000.0,
+        "ultimo": 52676.0,
         "diff_unit": "pct",
         "var_5d": 4.83,
         "var_21d": 6.54,
@@ -3377,9 +3377,139 @@
         "total_musd": 178526.1
       }
     },
-    "forward_2027_status": "PENDING_OFFICIAL_PROFILE_JSON",
-    "forward_2027_profile": null,
-    "note": "El boletin_mensual_*.xlsx oficial (hojas A.1..A.5) reporta stocks históricos y pagos realizados, no el cronograma proyectado de vencimientos 2027 por acreedor. Cargar `data/official_debt_profile_2027.json` con fuente oficial (Secretaría de Finanzas / OPC) para activar la proyección exacta sin mocks."
+    "forward_2027_status": "VERIFIED_OFFICIAL_DUCKDB",
+    "forward_2027_profile": {
+      "cutoff_date": "2026-06-30",
+      "source_org": "SECRETARIA_FINANZAS",
+      "tesoro_me_2027_musd": 27911.49,
+      "tesoro_me_2027_capital_musd": 18468.13,
+      "tesoro_me_2027_intereses_musd": 9443.36,
+      "tesoro_me_2027_by_creditor": {
+        "TOTAL_ME": {
+          "capital_musd": 18468.13,
+          "intereses_musd": 9443.36,
+          "total_musd": 27911.49
+        },
+        "FMI": {
+          "capital_musd": 4407.38,
+          "intereses_musd": 3063.15,
+          "total_musd": 7470.53
+        },
+        "Otros Organismos Multilaterales": {
+          "capital_musd": 2329.01,
+          "intereses_musd": 1939.04,
+          "total_musd": 4268.05
+        },
+        "Bilaterales / Otros": {
+          "capital_musd": 1697.87,
+          "intereses_musd": 140.5,
+          "total_musd": 1838.37
+        },
+        "Sector Público Intra-Estado": {
+          "capital_musd": 0.0,
+          "intereses_musd": 367.24,
+          "total_musd": 367.24
+        },
+        "Títulos Públicos / Sector Privado": {
+          "capital_musd": 10033.88,
+          "intereses_musd": 3933.44,
+          "total_musd": 13967.32
+        }
+      },
+      "tesoro_ars_2027_total_musd_eq": 72655.36,
+      "tesoro_ars_q1_2027_musd_eq": 17316.38,
+      "tesoro_ars_monthly_2027_musd_eq": {
+        "2027-01": 10513.25,
+        "2027-02": 2982.47,
+        "2027-03": 3820.66,
+        "2027-04": 9307.22,
+        "2027-05": 9157.3,
+        "2027-06": 13743.51,
+        "2027-07": 1642.62,
+        "2027-08": 1102.61,
+        "2027-09": 2635.19,
+        "2027-10": 345.77,
+        "2027-11": 546.32,
+        "2027-12": 16858.44
+      },
+      "bcra_balance_weekly_latest": {
+        "fecha": "2026-12-15",
+        "tc_balance": 1627.9758,
+        "titulos_bcra_bopreal_miles_ars": 8239549921.0,
+        "titulos_bcra_bopreal_musd": 5061.22,
+        "pases_pasivos_miles_ars": 11208673221.0,
+        "pases_pasivos_musd": 6885.04,
+        "otros_pasivos_miles_ars": 39244938949.0,
+        "otros_pasivos_musd": 24106.59,
+        "source_url": "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/estados-resumidos-activos-pasivos-bcra-serie-anual-1998-actualidad.xls"
+      },
+      "bcra_events_verified": [
+        {
+          "doc_id": "BCRA_SWAP_PBOC_RENOVACION",
+          "filing_date": "2026-08-12",
+          "title": "Renovación Acuerdo Swap PBoC (5 años)",
+          "citations_verified": true,
+          "structured_summary": {
+            "instrument": "Swap China PBoC"
+          },
+          "source_url": "https://www.bcra.gob.ar/noticias/el-banco-central-de-la-republica-argentina-y-el-banco-de-la-republica-popular-de-china-renuevan-su-acuerdo-de-swap-y-extienden-el-plazo-de-3-a-5-anos/"
+        },
+        {
+          "doc_id": "BCRA_REPO_2028",
+          "filing_date": "2026-07-15",
+          "title": "Renovación total REPO internacional hasta septiembre 2028",
+          "citations_verified": true,
+          "structured_summary": {
+            "instrument": "REPO Bancos Internacionales",
+            "principal_musd": 6000.0,
+            "maturity": "2028-09",
+            "capital_due_2027_musd": 0.0,
+            "rate_ref": "SOFR + spread (ver cita literal)"
+          },
+          "source_url": "https://www.bcra.gob.ar/archivos/pdfs/noticias/bcra-repo-renovacion-total-hasta-2028.pdf"
+        },
+        {
+          "doc_id": "BCRA_B12999_BOPREAL_S4",
+          "filing_date": "2025-04-30",
+          "title": "BOPREAL Serie 4 (BPO28 / S4A-4B)",
+          "citations_verified": true,
+          "structured_summary": {
+            "instrument": "BOPREAL Serie 4 (S4A-4B)",
+            "coupon_tna_pct": 3.0,
+            "maturity": "2028-10-31",
+            "amortization_2027": "0% capital en 2027 (cupones semestrales abr/oct 2027)"
+          },
+          "source_url": "https://www.bcra.gob.ar/archivos/Pdfs/comytexord/B12999.pdf"
+        },
+        {
+          "doc_id": "BCRA_B12695_BOPREAL_S1",
+          "filing_date": "2023-12-15",
+          "title": "BOPREAL Serie 1 (BPO27 / S1A-1D)",
+          "citations_verified": true,
+          "structured_summary": {
+            "instrument": "BOPREAL Serie 1 (S1A-1D)",
+            "coupon_tna_pct": 5.0,
+            "maturity": "2027-10-31",
+            "amortization_2027": "50% el 2027-04-30 y 50% el 2027-10-31"
+          },
+          "source_url": "https://www.bcra.gob.ar/archivos/Pdfs/comytexord/B12695.pdf"
+        }
+      ],
+      "intereses_capitalizados_opc_monthly": [
+        {
+          "fecha_ym": "2026-09",
+          "intereses_capitalizados_mm_ars": 4809000.0,
+          "fuente": "opc_pdf:opc_septiembre_2026.pdf"
+        }
+      ],
+      "intereses_capitalizados_finanzas_h1_2026": {
+        "periodo": "2026-01..2026-06",
+        "intereses_capitalizados_mm_ars": 24401605.16,
+        "intereses_capitalizados_musd": 17175.83,
+        "source_file": "deuda_publica_30-06-2026_0.xlsx"
+      }
+    },
+    "note": "Perfil oficial 2027 automatizado desde DuckDB (`debt_maturity_schedule`, corte 2026-06-30), BCRA Balance Semanal (`bcra_balance_weekly`) y eventos verificados (`agent_extractions`)."
   },
   "sectoral_freshness": {
     "max_emae": "2026-10",
@@ -3682,6 +3812,12 @@
         "title": "Completitud estructural v7.5.1 y consistencia GD30D",
         "status": "PASS",
         "detail": "Benchmarks=9, Sectores=7, Sectoral=11, SobSens=8; desvíos=[]"
+      },
+      {
+        "code": "C10_DEBT_AND_RESERVES_SANITY",
+        "title": "Perfil de deuda 2027 automatizado y reservas brutas en MM USD",
+        "status": "PASS",
+        "detail": "status=VERIFIED_OFFICIAL_DUCKDB, me_2027=27911.49, reservas_mm_usd=52676.0; desvíos=[]"
       }
     ],
     "blockers": [],

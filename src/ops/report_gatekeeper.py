@@ -372,6 +372,38 @@ def validate_report_packs(
         f"SobSens={len(sov_sens) if isinstance(sov_sens, list) else 0}; desvíos={comp_issues}",
     )
 
+    # 10. Deuda 2027 automatizada y escala MM USD de reservas brutas (v7.6)
+    d10_issues: List[str] = []
+    dp = market_pack.get("debt_profile_2027", {}) if isinstance(market_pack, dict) else {}
+    dp_status = dp.get("forward_2027_status")
+    dp_prof = dp.get("forward_2027_profile") or {}
+    if dp_status != "VERIFIED_OFFICIAL_DUCKDB":
+        d10_issues.append(f"forward_2027_status='{dp_status}' != 'VERIFIED_OFFICIAL_DUCKDB'")
+    else:
+        me_tot = dp_prof.get("tesoro_me_2027_musd")
+        if me_tot is None or float(me_tot) <= 10_000.0:
+            d10_issues.append(f"tesoro_me_2027_musd inválido ({me_tot})")
+        bw = dp_prof.get("bcra_balance_weekly_latest") or {}
+        bop_m = bw.get("titulos_bcra_bopreal_musd")
+        if bop_m is None or float(bop_m) <= 1_000.0:
+            d10_issues.append(f"bcra_balance_weekly_latest.titulos_bcra_bopreal_musd inválido ({bop_m})")
+
+    mfr = (market_pack.get("macro_balance") or {}).get("macro_fx_rates_risk", [])
+    res_rows = [r for r in mfr if isinstance(r, dict) and r.get("variable") == "reservas_brutas_usd"]
+    if not res_rows:
+        d10_issues.append("reservas_brutas_usd ausente en macro_balance.macro_fx_rates_risk")
+    else:
+        rv = res_rows[0].get("ultimo")
+        if rv is None or not (10_000.0 < float(rv) < 200_000.0):
+            d10_issues.append(f"reservas_brutas_usd fuera de escala MM USD ({rv})")
+
+    _record(
+        "C10_DEBT_AND_RESERVES_SANITY",
+        "Perfil de deuda 2027 automatizado y reservas brutas en MM USD",
+        len(d10_issues) == 0,
+        f"status={dp_status}, me_2027={dp_prof.get('tesoro_me_2027_musd')}, reservas_mm_usd={res_rows[0].get('ultimo') if res_rows else None}; desvíos={d10_issues}",
+    )
+
     status = "PASS" if not blockers else "FAIL"
     return {
         "status": status,

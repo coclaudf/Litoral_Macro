@@ -92,6 +92,8 @@ SCHEMA_DDL: List[str] = [
         resultado_primario_mm_ars DOUBLE,
         intereses_deuda_mm_ars DOUBLE,
         resultado_financiero_mm_ars DOUBLE,
+        intereses_capitalizados_mm_ars DOUBLE,
+        fuente_cap_int VARCHAR,
         fecha_disponible_fiscal DATE,
         updated_at TIMESTAMP
     )
@@ -261,6 +263,35 @@ SCHEMA_DDL: List[str] = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS debt_maturity_schedule (
+        cutoff_date DATE NOT NULL,
+        source_org VARCHAR NOT NULL,
+        period_ym_or_year VARCHAR NOT NULL,
+        currency VARCHAR NOT NULL,
+        creditor_group VARCHAR NOT NULL,
+        concept VARCHAR NOT NULL,
+        amount_musd DOUBLE,
+        amount_mm_ars DOUBLE,
+        source_url VARCHAR,
+        updated_at TIMESTAMP,
+        PRIMARY KEY (cutoff_date, source_org, period_ym_or_year, currency, creditor_group, concept)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS bcra_balance_weekly (
+        fecha DATE PRIMARY KEY,
+        tc_balance DOUBLE,
+        titulos_bcra_bopreal_miles_ars DOUBLE,
+        titulos_bcra_bopreal_musd DOUBLE,
+        pases_pasivos_miles_ars DOUBLE,
+        pases_pasivos_musd DOUBLE,
+        otros_pasivos_miles_ars DOUBLE,
+        otros_pasivos_musd DOUBLE,
+        source_url VARCHAR,
+        updated_at TIMESTAMP
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS saved_portfolios (
         portfolio_id VARCHAR PRIMARY KEY,
         nombre VARCHAR,
@@ -294,6 +325,8 @@ BASE_TABLES: List[str] = [
     "cammesa_demand_daily",
     "agent_extractions",
     "market_money_rates_daily",
+    "debt_maturity_schedule",
+    "bcra_balance_weekly",
 ]
 
 DEFAULT_PUBLISHED_DIR = PROJECT_ROOT / "data" / "published"
@@ -307,6 +340,8 @@ MIGRATION_DDL: List[str] = [
     "ALTER TABLE fx_daily ADD COLUMN IF NOT EXISTS canje_ccl_mep_clean DOUBLE",
     "ALTER TABLE fundamentals_monthly ADD COLUMN IF NOT EXISTS intereses_deuda_mm_ars DOUBLE",
     "ALTER TABLE fundamentals_monthly ADD COLUMN IF NOT EXISTS resultado_financiero_mm_ars DOUBLE",
+    "ALTER TABLE fundamentals_monthly ADD COLUMN IF NOT EXISTS intereses_capitalizados_mm_ars DOUBLE",
+    "ALTER TABLE fundamentals_monthly ADD COLUMN IF NOT EXISTS fuente_cap_int VARCHAR",
 ]
 
 VIEWS_DDL: List[str] = [

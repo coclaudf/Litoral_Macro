@@ -25,6 +25,10 @@ from src.agents.doc_extractor import ingest_agent_extractions
 from src.ingestion.bcra_adapter import ingest_bcra_daily
 from src.ingestion.ccl_mep_adapter import ingest_fx_daily
 from src.ingestion.corporate_subsovereign_adapter import ingest_corporate_subsovereign_daily
+from src.ingestion.bcra_balance_adapter import ingest_bcra_balance_weekly
+from src.ingestion.bcra_events_extractor import ingest_bcra_event_extractions
+from src.ingestion.debt_profile_adapter import ingest_debt_maturity_schedule
+from src.ingestion.opc_debt_adapter import ingest_opc_capitalized_interest
 from src.ingestion.embi_adapter import ingest_embi_daily
 from src.ingestion.equities_adapter import ingest_equities_daily
 from src.ingestion.fundamentals_adapter import ingest_fundamentals_monthly
@@ -121,6 +125,9 @@ def run_update(
 
         if mode in ("monthly", "all"):
             _run_step(steps, errors, "fundamentals_monthly", lambda: ingest_fundamentals_monthly(con, ym_from="2018-01"), tolerant)
+            _run_step(steps, errors, "debt_maturity_schedule", lambda: ingest_debt_maturity_schedule(con), tolerant)
+            _run_step(steps, errors, "bcra_balance_weekly", lambda: ingest_bcra_balance_weekly(con), tolerant)
+            _run_step(steps, errors, "opc_cap_int", lambda: ingest_opc_capitalized_interest(con, year=today.year), tolerant)
             _run_step(steps, errors, "equity_fundamentals_sec", lambda: ingest_sec_fundamentals(con), tolerant)
             _run_step(
                 steps,
@@ -138,6 +145,7 @@ def run_update(
                 lambda: [{"doc_id": r.doc_id, "citations_verified": r.citations_verified} for r in ingest_agent_extractions(con)],
                 tolerant,
             )
+            _run_step(steps, errors, "bcra_events_extractions", lambda: ingest_bcra_event_extractions(con), tolerant)
     finally:
         con.close()
 

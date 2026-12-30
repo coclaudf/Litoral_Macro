@@ -193,9 +193,9 @@ def test_market_pack_v75_gatekeeper_and_hygiene() -> None:
     pack = json.loads(PACK_JSON.read_text(encoding="utf-8"))
     md = PACK_MD.read_text(encoding="utf-8")
 
-    assert pack["version"] == "v7.5.1"
+    assert pack["version"] == "v7.6"
     assert pack["gatekeeper"]["status"] == "PASS"
-    assert len(pack["gatekeeper"]["checks"]) == 9
+    assert len(pack["gatekeeper"]["checks"]) == 10
     assert pack["gatekeeper"]["blockers"] == []
 
     # Display name comercial para Pesos Conservador

@@ -476,6 +476,62 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
         f"- **Pagos realizados 2026 YTD:** ARS `USD {stk.get('payments_ytd', {}).get('ars_musd')} M` | ME `USD {stk.get('payments_ytd', {}).get('moneda_extranjera_musd')} M`",
         f"- **Perfil forward 2027:** `{dp.get('forward_2027_status')}` — {dp.get('note', '')}",
     ]
+    fwd = dp.get("forward_2027_profile") or {}
+    if dp.get("forward_2027_status") == "VERIFIED_OFFICIAL_DUCKDB" and fwd:
+        lines += [
+            "",
+            f"#### Puente de Dólares 2027 — Tesoro ME (corte `{fwd.get('cutoff_date')}`, MM USD)",
+            "",
+            "| Acreedor | Capital (MM USD) | Intereses (MM USD) | Total 2027 (MM USD) |",
+            "|---|---:|---:|---:|",
+        ]
+        by_cred = fwd.get("tesoro_me_2027_by_creditor", {})
+        for cg in (
+            "Títulos Públicos / Sector Privado",
+            "FMI",
+            "Otros Organismos Multilaterales",
+            "Bilaterales / Otros",
+            "Sector Público Intra-Estado",
+            "TOTAL_ME",
+        ):
+            if cg in by_cred:
+                cd = by_cred[cg]
+                lbl = f"**{cg}**" if cg == "TOTAL_ME" else cg
+                lines.append(
+                    f"| {lbl} | {cd['capital_musd']:,.2f} | {cd['intereses_musd']:,.2f} | **{cd['total_musd']:,.2f}** |"
+                )
+        bw = fwd.get("bcra_balance_weekly_latest") or {}
+        if bw:
+            lines += [
+                "",
+                f"#### Pasivos en Divisas BCRA (Estado Resumido Semanal `{bw.get('fecha')}`, TC contable `{bw.get('tc_balance')}`)",
+                "",
+                f"- **Títulos BCRA / BOPREAL:** `USD {bw.get('titulos_bcra_bopreal_musd'):,.2f} M` (`{bw.get('titulos_bcra_bopreal_miles_ars'):,.0f}` miles ARS)",
+                f"- **Obligaciones por Pases (incl. REPO):** `USD {bw.get('pases_pasivos_musd'):,.2f} M` (`{bw.get('pases_pasivos_miles_ars'):,.0f}` miles ARS)",
+                f"- **Otros Pasivos (incl. Swap PBoC):** `USD {bw.get('otros_pasivos_musd'):,.2f} M` (`{bw.get('otros_pasivos_miles_ars'):,.0f}` miles ARS)",
+            ]
+        ev_list = fwd.get("bcra_events_verified") or []
+        if ev_list:
+            lines += [
+                "",
+                "- **Eventos contractuales BCRA verificados (`citations_verified = TRUE`):** "
+                + ", ".join(f"`{e['doc_id']}` ({e['filing_date']})" for e in ev_list if e.get("citations_verified")),
+            ]
+        lines += [
+            "",
+            f"- **Muro en Pesos 2027 (base Finanzas MM USD eq.):** Q1 2027 `USD {fwd.get('tesoro_ars_q1_2027_musd_eq'):,.2f} M eq.` | Total 2027 `USD {fwd.get('tesoro_ars_2027_total_musd_eq'):,.2f} M eq.`",
+        ]
+        ch1 = fwd.get("intereses_capitalizados_finanzas_h1_2026")
+        if ch1:
+            lines.append(
+                f"- **Intereses capitalizados H1 2026 (Finanzas `A.2.3`, `{ch1['periodo']}`):** `{ch1['intereses_capitalizados_mm_ars']:,.2f} MM ARS` (`USD {ch1['intereses_capitalizados_musd']:,.2f} M`)"
+            )
+        copc = fwd.get("intereses_capitalizados_opc_monthly") or []
+        if copc:
+            lines.append(
+                "- **Intereses capitalizados OPC mensual:** "
+                + ", ".join(f"`{c['fecha_ym']}` = `{c['intereses_capitalizados_mm_ars']:,.1f} MM ARS`" for c in copc)
+            )
 
     # Sección 11: Bloques estructurales restaurados de v7.3 (autosuficiencia JSON/MD)
     mb = pack.get("macro_balance", {})
@@ -1050,7 +1106,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "ytd_2026_financiero_mm_ars": _clean_num(ytd_26[2], 1) if ytd_26 else None,
             "last_12m": _df_records_clean(fisc_df),
         }
-        debt_bundle = get_debt_profile_bundle()
+        debt_bundle = get_debt_profile_bundle(con=con)
 
         # v7.5.1: Restaurar los 5 bloques estructurales de v7.3 para un JSON único autosuficiente
         # (1) macro_balance: macro_fx_rates_risk + fundamentals_monthly últimos 3m y YTD
@@ -1089,6 +1145,8 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             last_val = float(s[col].iloc[-1])
             last_dt = s["fecha_d"].iloc[-1]
             scale = 100.0 if col in ("brecha_ccl", "brecha_mep_clean", "canje_ccl_mep_clean") else 1.0
+            if col == "reservas_brutas_usd" and abs(last_val) > 1_000_000.0:
+                scale = 1e-6
             disp_last = last_val * scale
 
             def _mdiff(ref_val: float) -> Optional[float]:
@@ -1280,7 +1338,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             }
 
         pack: Dict[str, Any] = {
-            "version": "v7.5.1",
+            "version": "v7.6",
             "period": period,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "itcrm_base": "Dic-2015=100",

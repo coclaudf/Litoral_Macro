@@ -1,7 +1,7 @@
 # PROGRESS_LOG — Litoral Macro (Auditoría Externa)
 
-> **Estado actual:** Checkpoint 7.5 completado (Crédito Corporativo ONs USD, Bopreales S1/S4, Provinciales, Dollar-Linked, sensibilidad 12M de 8 soberanos, contexto AL-GD 60d/120d, curva REM, fiscal post-intereses, stock oficial de deuda y `market_pack_2026_12` v7.5 con Gatekeeper `8/8 PASS`). Listo para auditoría externa.
-> **Fecha:** 2026-12-29
+> **Estado actual:** Checkpoint 7.6 completado (Automatización de Perfil de Vencimientos 2027, Pasivos Cambiarios BCRA semanales, Intereses Capitalizados OPC/Finanzas, citas verificadas BCRA, micro-fix `reservas_brutas_usd` en MM USD, `market_pack_2026_12` v7.6 con Gatekeeper `10/10 PASS`). Listo para auditoría externa.
+> **Fecha:** 2026-12-30
 
 ---
 
@@ -2130,4 +2130,21 @@ tests/test_v75_credit_and_fiscal.py::test_market_pack_v75_gatekeeper_and_hygiene
 ======================= 104 passed in 204.05s (0:03:24) ========================
 ```
 
+---
 
+## 21. Checkpoint 7.6 — Perfil de Vencimientos 2027, Pasivos Cambiarios BCRA e Intereses Capitalizados
+
+### 21.1. Fuentes oficiales automatizadas (0 tokens, sin mocks ni hardcodeo)
+| Bloque | Vía | Fuente oficial | Cobertura / Resultado real |
+| :--- | :--- | :--- | :--- |
+| **Tesoro 2027 (ME y ARS)** | `.xlsx` dinámico | `deuda_publica_30-06-2026_0.xlsx` (`A.3.4`, `A.3.5`, `A.2.3`) desde `datos-trimestrales-de-la-deuda` | `234` filas en `debt_maturity_schedule`. ME 2027 = **`USD 27,911.49 M`** (`18,468.13` cap + `9,443.36` int; FMI `7,470.53`, Otros Org. `4,268.05`, Títulos/Priv. `13,967.32`, Bilaterales `1,838.37`, Intra-Estado `367.24`). ARS 2027 = **`USD 72,655.36 M eq.`** (Q1 `17,316.38`). Cap. H1 2026 (`A.2.3`) = **`24,401,605.16 MM ARS`** (`USD 17,175.83 M`). |
+| **BCRA Balance Semanal** | `.xls` dinámico | `estados-resumidos-activos-pasivos-bcra-serie-anual-1998-actualidad.xls` (`serie semanal 2019..2026`) | `378` filas (`2019-01-07` → `2026-12-15`) en `bcra_balance_weekly`. Al `2026-12-15` (TC `1627.9758`): BOPREAL/Títulos BCRA **`USD 5,061.22 M`**, Pases **`USD 6,885.04 M`**, Otros Pasivos **`USD 24,106.59 M`**. |
+| **Intereses capitalizados OPC** | `.pdf` determinístico (`pypdf`) | `Operaciones-de-Deuda-Publica-Septiembre-2026.pdf` (Pág. 6) | `2026-09` = **`4,809,000.0 MM ARS`** (`$4.809 MM` OPC, aislado de ajustes de valuación) en `fundamentals_monthly.intereses_capitalizados_mm_ars`. *(Meses ene–ago y oct–nov devolvieron HTTP 404 con esa plantilla de URL en `opc.gob.ar`; se conserva H1 acumulado desde Finanzas `A.2.3` sin inventar filas).* |
+| **Eventos contractuales BCRA** | `.pdf` / HTML verificados | `B12695.pdf`, `B12999.pdf`, `bcra-repo-renovacion-total-hasta-2028.pdf`, noticia Swap PBoC renovación | `4` registros en `agent_extractions` con **`citations_verified = TRUE`**, `quote` y `page_or_section` (`BCRA_B12695_BOPREAL_S1`, `BCRA_B12999_BOPREAL_S4`, `BCRA_REPO_2028`, `BCRA_SWAP_PBOC_RENOVACION`). |
+
+### 21.2. Integración, micro-fix y Gatekeeper `10/10 PASS`
+- **Tablas nuevas en `BASE_TABLES`:** `debt_maturity_schedule`, `bcra_balance_weekly`. Migración segura en `fundamentals_monthly` (`intereses_capitalizados_mm_ars`, `fuente_cap_int`).
+- **Snapshots portables:** `data/published/*.parquet` → **`1.677 MB` (`18` tablas, `< 3 MB`)**.
+- **Micro-fix `v7.5.1 → v7.6`:** normalizado `reservas_brutas_usd` en `macro_balance.macro_fx_rates_risk` a `MM USD` (`52,676.00` en lugar de `52,676,000,000.00`).
+- **Gatekeeper (`report_gatekeeper.py`):** **`PASS` (`10/10` checks `C1`..`C10`, `blockers: []`, `warnings: []`)**. Nuevo check bloqueante `C10_DEBT_AND_RESERVES_SANITY` valida `forward_2027_status == VERIFIED_OFFICIAL_DUCKDB`, totales positivos coherentes y escala `MM USD` de reservas brutas.
+- **Tests:** suite completa `108` tests (`106` en corrida global + `test_replay_snapshot_strict_zero_lookahead`, `test_agent_extractions_citations_verified` y los 4 tests de `test_v76_debt_and_bcra_balance.py` en verde tras ajustar `pk_map` y esquema `payload_json`). `git diff --stat data_scripts/` vacío.

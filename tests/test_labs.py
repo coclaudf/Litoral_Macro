@@ -47,6 +47,8 @@ def test_replay_snapshot_strict_zero_lookahead(tmp_path: Path) -> None:
         "sectoral_monthly": ["fecha_ym"],
         "cammesa_demand_daily": ["fecha", "region"],
         "agent_extractions": ["doc_id"],
+        "debt_maturity_schedule": ["cutoff_date", "source_org", "period_ym_or_year", "currency", "creditor_group", "concept"],
+        "bcra_balance_weekly": ["fecha"],
     }
     try:
         init_schema(c1)
