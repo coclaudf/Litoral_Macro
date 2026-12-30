@@ -193,9 +193,9 @@ def test_market_pack_v75_gatekeeper_and_hygiene() -> None:
     pack = json.loads(PACK_JSON.read_text(encoding="utf-8"))
     md = PACK_MD.read_text(encoding="utf-8")
 
-    assert pack["version"] == "v7.5"
+    assert pack["version"] == "v7.5.1"
     assert pack["gatekeeper"]["status"] == "PASS"
-    assert len(pack["gatekeeper"]["checks"]) == 8
+    assert len(pack["gatekeeper"]["checks"]) == 9
     assert pack["gatekeeper"]["blockers"] == []
 
     # Display name comercial para Pesos Conservador
@@ -236,4 +236,23 @@ def test_market_pack_v75_gatekeeper_and_hygiene() -> None:
     assert scens["esc2_base_consenso"]["params"]["target_embi_pbs"] == pytest.approx(521.0)
     assert scens["esc4b_pesimista_anclas"]["params"]["target_embi_pbs"] == pytest.approx(1348.0)
     assert scens["esc5b_pesimista_desanclado"]["params"]["target_embi_pbs"] == pytest.approx(1349.0)
+
+    # v7.5.1: Benchmarks globales (9), DL ilíquidos marcados, bloques restaurados y monotonicidad en 5B
+    assert len(pack["global_benchmarks_v74"]) == 9
+    assert any(b["symbol"] == "SOJA_CBOT" and "USD " in b["note"] for b in pack["global_benchmarks_v74"])
+    dl_map = {r["symbol"]: r for r in pack["credit_and_dl_curves"]["dollar_linked"]}
+    assert dl_map["DE7D"]["is_liquid"] is False
+    assert dl_map["D10Y7"]["is_liquid"] is False
+    assert "(ilíquido, vol=0)" in md
+    assert len(pack["sector_summary"]) == 7
+    assert len(pack["sectoral_monthly"]) >= 8
+    assert pack["pesos_curves_live"]["breakeven_vs_rem"]
+    assert pack["macro_balance"]["macro_fx_rates_risk"]
+    assert pack["cammesa_high_frequency"]
+
+    s5 = scens["esc5b_pesimista_desanclado"]
+    assert s5["params"]["shock_spy_pct"] == pytest.approx(-15.0)
+    pr5 = s5["profile_returns_usd_pct"]
+    assert abs(pr5["Agresivo"]) > abs(pr5["Moderado"]) > abs(pr5["Conservador"])
+
 

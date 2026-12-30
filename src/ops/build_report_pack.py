@@ -16,7 +16,7 @@ import json
 import math
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
@@ -57,7 +57,26 @@ PROFILE_DISPLAY_NAMES = {
     "Moderado": "Moderado",
     "Agresivo": "Agresivo",
 }
-GLOBAL_BM_V74 = ("USDBRL", "SOJA_CBOT", "SHV", "QQQ", "TLT", "GLD", "EWZ")
+GLOBAL_BM_V74 = ("USDBRL", "SOJA_CBOT", "SHV", "SPY", "EEM", "QQQ", "TLT", "GLD", "EWZ")
+ADR_SECTOR_GROUPS = (
+    ("Bancos", ("GGAL", "BMA", "BBAR", "SUPV")),
+    ("Energía Total", ("YPF", "VIST", "PAM", "TGS", "CEPU", "EDN")),
+    ("Oil & Gas / Upstream", OIL_GAS_UPSTREAM),
+    ("Utilities / Reguladas", UTILITIES_REGULADAS),
+    ("Materiales", ("LOMA",)),
+    ("Agro", ("CRESY",)),
+    ("Equal-Weight 12 ADRs", ("GGAL", "BMA", "BBAR", "SUPV", "YPF", "VIST", "PAM", "TGS", "CEPU", "EDN", "LOMA", "CRESY")),
+)
+BENCHMARK_NOTES = {
+    "USDBRL": "Real brasileño por USD",
+    "SHV": "Proxy liquidez USD T-Bills 0-1A",
+    "SPY": "S&P 500 ETF",
+    "EEM": "Mercados Emergentes ETF",
+    "QQQ": "Nasdaq 100 ETF",
+    "TLT": "US Treasuries 20+ años ETF",
+    "GLD": "Oro ETF",
+    "EWZ": "Brasil MSCI ETF",
+}
 
 
 def _clean_num(val: Any, ndigits: int = 2) -> Any:
@@ -388,9 +407,10 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
     for gb in pack.get("global_benchmarks_v74", []):
         def _fb(v: Any) -> str:
             return f"{float(v):+.2f}%" if v is not None else "n/a"
+        c_fmt = f"{gb['ultimo_cierre']:.4f}" if gb["symbol"] == "USDBRL" else f"{gb['ultimo_cierre']:.2f}"
         lines.append(
-            f"| {gb['symbol']} | {gb['ultimo_cierre']:.2f} | {_fb(gb.get('total_return_5d_pct'))} | "
-            f"{_fb(gb.get('total_return_21d_pct'))} | {_fb(gb.get('total_return_ytd_pct'))} | {_fb(gb.get('total_return_1a_pct'))} | {gb.get('note', '')} |"
+            f"| {gb['symbol']} | {c_fmt} | {_fb(gb.get('var_5d_pct'))} | "
+            f"{_fb(gb.get('var_21d_pct'))} | {_fb(gb.get('var_ytd_pct'))} | {_fb(gb.get('var_1a_pct'))} | {gb.get('note', '')} |"
         )
 
     # CP 7.5: Crédito USD, Bopreales, Provinciales, Dollar-Linked, REM mensual, Fiscal Post-Intereses, Deuda
@@ -417,15 +437,17 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
         "",
         "### Letras Dollar-Linked (USD Oficial A3500)",
         "",
-        "| Ticker | Cotiz. | Vto | Días | Precio USD A3500 | TIR DL | FX imp. vs LECAP | Deval DL vs Fut. (pp) |",
-        "|---|---|---|---:|---:|---:|---:|---:|",
+        "| Ticker | Cotiz. | Vto | Días | Precio USD A3500 | TIR DL | FX imp. vs LECAP | Deval DL vs Fut. (pp) | Liquidez |",
+        "|---|---|---|---:|---:|---:|---:|---:|---|",
     ]
     for dl in cdc.get("dollar_linked", []):
         fx_i = f"{dl['dolar_implicito_vs_lecap']:.2f}" if dl.get("dolar_implicito_vs_lecap") is not None else "n/a"
         sp_f = f"{dl['spread_deval_dl_vs_futuro_pp']:+.2f}" if dl.get("spread_deval_dl_vs_futuro_pp") is not None else "n/a"
+        liq_lbl = "Líquido" if dl.get("is_liquid", True) else "(ilíquido, vol=0)"
+        sym_lbl = dl["symbol"] if dl.get("is_liquid", True) else f"{dl['symbol']} (ilíquido, vol=0)"
         lines.append(
-            f"| {dl['symbol']} | {dl['quote_ccy']} | {dl['maturity']} | {dl['days_to_maturity']} | "
-            f"{dl['price_usd_a3500']:.2f} | {dl['tir_dl_pct']:.2f}% | {fx_i} | {sp_f} |"
+            f"| {sym_lbl} | {dl['quote_ccy']} | {dl['maturity']} | {dl['days_to_maturity']} | "
+            f"{dl['price_usd_a3500']:.2f} | {dl['tir_dl_pct']:.2f}% | {fx_i} | {sp_f} | {liq_lbl} |"
         )
 
     # Curva mensual REM
@@ -453,6 +475,94 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
         f"- **Composición pago normal:** ARS `USD {stk.get('by_currency_normal', {}).get('ars_total_musd')} M` (CER `{stk.get('by_currency_normal', {}).get('ars_cer_musd')}`, No-CER `{stk.get('by_currency_normal', {}).get('ars_no_cer_musd')}`) | ME `USD {stk.get('by_currency_normal', {}).get('moneda_extranjera_musd')} M`",
         f"- **Pagos realizados 2026 YTD:** ARS `USD {stk.get('payments_ytd', {}).get('ars_musd')} M` | ME `USD {stk.get('payments_ytd', {}).get('moneda_extranjera_musd')} M`",
         f"- **Perfil forward 2027:** `{dp.get('forward_2027_status')}` — {dp.get('note', '')}",
+    ]
+
+    # Sección 11: Bloques estructurales restaurados de v7.3 (autosuficiencia JSON/MD)
+    mb = pack.get("macro_balance", {})
+    lines += [
+        "",
+        "## 11. Bloques Estructurales Restaurados (v7.3 → v7.5.1)",
+        "",
+        "### Macro, FX, Tasas y Riesgo (`macro_balance.macro_fx_rates_risk`)",
+        "",
+        "| Variable | Fecha | Último | 5d | 21d | YTD 2026 |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    def _fv(v: Any, pct: bool = True) -> str:
+        if v is None:
+            return "—"
+        return f"{float(v):+.2f}%" if pct else f"{float(v):+.2f}"
+
+    for mrow in mb.get("macro_fx_rates_risk", []):
+        is_level_diff = mrow.get("diff_unit") == "pp_or_pb"
+        lines.append(
+            f"| {mrow['label']} | {mrow['fecha']} | {mrow['ultimo']:.2f} | "
+            f"{_fv(mrow.get('var_5d'), not is_level_diff)} | {_fv(mrow.get('var_21d'), not is_level_diff)} | {_fv(mrow.get('var_ytd'), not is_level_diff)} |"
+        )
+
+    pcl = pack.get("pesos_curves_live", {})
+    lines += [
+        "",
+        "### Curva BONCER Live e Inflación Breakeven vs. REM (`pesos_curves_live`)",
+        "",
+        "| Bono CER | Vto | Días | Precio | Paridad | TIR Real | ModDur |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for bc in pcl.get("boncer", []):
+        lines.append(
+            f"| {bc['symbol']} | {bc['maturity']} | {bc['days_to_mat']} | {bc['price']:.2f} | "
+            f"{bc['paridad_pct']:.2f}% | **{bc['tir_real_pct']:.2f}%** | {bc['mod_duration']:.2f} |"
+        )
+    lines += [
+        "",
+        "| BONCER | Lecap/Boncap ref. | TEA Nom. | Breakeven Anual | BE Mensual | REM Mensual | Diff vs REM (pp) |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for be in pcl.get("breakeven_vs_rem", []):
+        lines.append(
+            f"| {be['boncer_symbol']} | {be['nearest_nominal']} | {be['nominal_tea_interp_pct']:.2f}% | "
+            f"{be['breakeven_anual_pct']:.2f}% | {be['breakeven_mensual_pct']:.2f}% | {be['rem_mensual_avg_pct']:.2f}% | {be['diff_vs_rem_pp']:+.2f} |"
+        )
+
+    lines += [
+        "",
+        "### Resumen Sectorial ADRs USD (`sector_summary`)",
+        "",
+        "| Sector | Activos | 5d prom. | 21d prom. | YTD 2026 prom. | 1A prom. |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for ss in pack.get("sector_summary", []):
+        lines.append(
+            f"| {ss['sector']} | {', '.join(ss['symbols'])} | {_fv(ss.get('avg_5d_pct'))} | "
+            f"{_fv(ss.get('avg_21d_pct'))} | **{_fv(ss.get('avg_ytd_pct'))}** | {_fv(ss.get('avg_1a_pct'))} |"
+        )
+
+    lines += [
+        "",
+        "### Indicadores Sectoriales Mensuales (`sectoral_monthly`)",
+        "",
+        "| Indicador | Último mes | Valor | Var. i.a. (%) | Var. m/m (%) | Desestac. |",
+        "|---|---|---:|---:|---:|---|",
+    ]
+    for smr in pack.get("sectoral_monthly", []):
+        mm_txt = _fv(smr.get("var_mm_pct"))
+        ia_txt = _fv(smr.get("var_ia_pct"))
+        val_txt = f"{smr['valor']:,.2f}" if smr.get("valor") is not None else "—"
+        lines.append(
+            f"| {smr['label']} | {smr['fecha_ym']} | {val_txt} | {ia_txt} | {mm_txt} | {'Sí' if smr['desestacionalizada'] else 'No'} |"
+        )
+
+    cam = pack.get("cammesa_high_frequency", {})
+    if cam:
+        lines += [
+            "",
+            "### Demanda Eléctrica SADI — Alta Frecuencia (`cammesa_high_frequency`)",
+            "",
+            f"- **Corte:** `{cam.get('last_date')}` | **30d prom.:** `{cam.get('demanda_media_mw_30d')} MW` (`{cam.get('energia_gwh_30d')} GWh/d`, temp `{cam.get('temp_media_c_30d')} °C`)",
+            f"- **Últimos 7d vs 23d previos:** `{cam.get('demanda_media_mw_7d')} MW` vs `{cam.get('demanda_media_mw_prev23d')} MW` (`{cam.get('delta_7d_vs_prev23d_pct'):+.2f}%`)",
+        ]
+
+    lines += [
         "",
         f"*{pack['disclaimer']}*",
     ]
@@ -628,7 +738,14 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 tasa_fin = float(row["tasa_badlar_cierre"])
                 dt_ars = round((tasa_fin - badlar_spot_pct) * 100.0, 0)
                 dt_real = round(0.35 * dt_ars, 0)
-                s_spy = 0.0
+                spy_map = {
+                    "esc1_optimista": 5.0,
+                    "esc2_base_consenso": 5.0,
+                    "baseline_incondicional": 0.0,
+                    "esc4b_pesimista_anclas": 0.0,
+                    "esc5b_pesimista_desanclado": -15.0,
+                }
+                s_spy = spy_map.get(sid, 0.0)
                 scen_defs.append((sid, lbl, t_embi, t_fx, inf_m, dt_ars, dt_real, s_spy))
                 dsge_brecha_map[sid] = float(row["brecha_cierre_pct"])
             q4 = dsge_meta.get("q4_2026_partial_actual") or {}
@@ -647,7 +764,11 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 "badlar_2026q4_prom": q4.get("tasa_badlar_tna_prom"),
                 "brecha_2026q4_prom": q4.get("brecha_ccl_pct_prom"),
                 "fx_ref_used": scen_fx_ref,
-                "shock_spy_note": "Los 5 escenarios DSGE v2.1 no especifican shock accionario global externo (shock_spy_pct = 0.0%).",
+                "shock_spy_note": (
+                    "Como DSGE v2.1 no modela SPY externo, se aplica supuesto paramétrico explícito de entorno global "
+                    "(v7.5.1): shock_spy_pct = +5.0% en Esc. 1 y Esc. 2, 0.0% en Baseline y 4B, y -15.0% en 5B (estrés global) "
+                    "para evitar inversión de riesgo (|Agresivo| > |Moderado| > |Conservador|)."
+                ),
             }
             embi_4b = int(round(next((s[2] for s in scen_defs if s[0] == "esc4b_pesimista_anclas"), 1348.0)))
             embi_5b = int(round(next((s[2] for s in scen_defs if s[0] == "esc5b_pesimista_desanclado"), 1349.0)))
@@ -828,47 +949,72 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "rows": _df_records_clean(mm_df) if not mm_df.empty else [],
         }
 
-        # CP 7.4: 7 Benchmarks globales (is_benchmark = TRUE)
+        # CP 7.4 / v7.5.1: Benchmarks globales leídos directamente desde market_equities_daily (is_benchmark = TRUE)
+        bm_df = con.execute(
+            """
+            SELECT fecha, symbol, close, adj_close
+            FROM market_equities_daily
+            WHERE is_benchmark = TRUE
+            ORDER BY symbol, fecha
+            """
+        ).fetchdf()
         global_bm_list: List[Dict[str, Any]] = []
         for sym in GLOBAL_BM_V74:
-            sub = mm[mm["activo"] == sym]
+            sub = bm_df[bm_df["symbol"] == sym].dropna(subset=["close"]).sort_values("fecha").reset_index(drop=True)
             if sub.empty:
                 continue
-            r = sub.iloc[0]
-            note = ""
-            if sym == "SOJA_CBOT" and pd.notna(r["ultimo_cierre"]):
-                note = f"Equiv. USD {soja_cbot_cents_bu_to_usd_tn(float(r['ultimo_cierre'])):.2f}/tn"
-            elif sym == "SHV":
-                note = "Proxy liquidez USD T-Bills 0-1A"
-            elif sym == "USDBRL":
-                note = "Real brasileño por USD"
+            sub["px"] = sub["adj_close"].where(sub["adj_close"].notna() & (sub["adj_close"] > 0), sub["close"]).astype(float)
+            sub["fecha_d"] = pd.to_datetime(sub["fecha"]).dt.date
+            last_dt = sub["fecha_d"].iloc[-1]
+            last_px = float(sub["px"].iloc[-1])
+            last_close = float(sub["close"].iloc[-1])
+
+            def _bm_ret(n_back: int) -> Optional[float]:
+                if len(sub) <= n_back:
+                    return None
+                base = float(sub["px"].iloc[-1 - n_back])
+                return _clean_num((last_px / base - 1.0) * 100.0, 2) if base > 0 else None
+
+            ytd_sub = sub[sub["fecha_d"] <= date(last_dt.year - 1, 12, 31)]
+            var_ytd = _clean_num((last_px / float(ytd_sub["px"].iloc[-1]) - 1.0) * 100.0, 2) if not ytd_sub.empty else None
+            a1_sub = sub[sub["fecha_d"] <= date(last_dt.year - 1, last_dt.month, min(last_dt.day, 28))]
+            var_1a = _clean_num((last_px / float(a1_sub["px"].iloc[-1]) - 1.0) * 100.0, 2) if not a1_sub.empty else _bm_ret(252)
+
+            note = BENCHMARK_NOTES.get(sym, "")
+            if sym == "SOJA_CBOT":
+                note = f"Equiv. USD {soja_cbot_cents_bu_to_usd_tn(last_close):.2f}/tn"
+
             global_bm_list.append(
                 {
                     "symbol": sym,
-                    "ultima_fecha": str(r["ultima_fecha"]),
-                    "ultimo_cierre": _clean_num(r["ultimo_cierre"], 4 if sym == "USDBRL" else 2),
-                    "total_return_5d_pct": _clean_num(r["total_return_5d_pct"], 2),
-                    "total_return_21d_pct": _clean_num(r["total_return_21d_pct"], 2),
-                    "total_return_ytd_pct": _clean_num(r["total_return_ytd_pct"], 2),
-                    "total_return_1a_pct": _clean_num(r["total_return_1a_pct"], 2),
+                    "ultima_fecha": str(last_dt),
+                    "ultimo_cierre": _clean_num(last_close, 4 if sym == "USDBRL" else 2),
+                    "var_5d_pct": _bm_ret(5),
+                    "var_21d_pct": _bm_ret(21),
+                    "var_ytd_pct": var_ytd,
+                    "var_1a_pct": var_1a,
                     "note": note,
                 }
             )
 
-        # CP 7.5: Crédito USD (ONs, Bopreales, Provinciales) y Dollar-Linked
+        # CP 7.5: Crédito USD (ONs, Bopreales, Provinciales) y Dollar-Linked (con marca is_liquid)
         credit_raw = compute_credit_and_dl_curves(con, curves=curves)
         credit_total_rows = int(
             con.execute(
                 "SELECT COUNT(*) FROM market_credit_daily WHERE fecha = (SELECT MAX(fecha) FROM market_credit_daily)"
             ).fetchone()[0]
         )
+        dl_records = _df_records_clean(credit_raw.get("dollar_linked_df", pd.DataFrame()))
+        for dl_rec in dl_records:
+            vol_val = dl_rec.get("volume")
+            dl_rec["is_liquid"] = bool(vol_val is not None and float(vol_val) > 0.0)
         credit_block = {
             "settlement_date": credit_raw.get("settlement_date"),
             "ust_10y_pct": _clean_num(credit_raw.get("ust_10y_pct"), 3),
             "spot_a3500": credit_raw.get("spot_a3500"),
             "credit_daily_total_rows": credit_total_rows,
             "credit_usd": _df_records_clean(credit_raw.get("credit_df", pd.DataFrame())),
-            "dollar_linked": _df_records_clean(credit_raw.get("dollar_linked_df", pd.DataFrame())),
+            "dollar_linked": dl_records,
         }
 
         # CP 7.5: Sensibilidad 8 Soberanos USD, spreads AL-GD, REM mensual, Fiscal post-intereses y Deuda 2027
@@ -906,8 +1052,235 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
         }
         debt_bundle = get_debt_profile_bundle()
 
+        # v7.5.1: Restaurar los 5 bloques estructurales de v7.3 para un JSON único autosuficiente
+        # (1) macro_balance: macro_fx_rates_risk + fundamentals_monthly últimos 3m y YTD
+        vbd_df = con.execute(
+            """
+            SELECT fecha, tc_oficial_a3500, tc_mep_clean, tc_ccl, brecha_ccl, brecha_mep_clean,
+                   canje_ccl_mep_clean, embi_pbs, itcrm_base_2015, tasa_badlar_tna, tamar_tna,
+                   tasa_pol_mon_tna, reservas_brutas_usd, cer
+            FROM v_macro_business_days
+            ORDER BY fecha
+            """
+        ).fetchdf()
+        vbd_df["fecha_d"] = pd.to_datetime(vbd_df["fecha"]).dt.date
+        macro_vars = (
+            ("tc_oficial_a3500", "TC Oficial A3500 (ARS/USD)", "pct"),
+            ("tc_mep_clean", "TC MEP limpio (ARS/USD)", "pct"),
+            ("tc_ccl", "TC CCL (ARS/USD)", "pct"),
+            ("brecha_ccl", "Brecha CCL (%)", "pp_or_pb"),
+            ("brecha_mep_clean", "Brecha MEP limpio (%)", "pp_or_pb"),
+            ("canje_ccl_mep_clean", "Canje CCL/MEP (%)", "pp_or_pb"),
+            ("embi_pbs", "EMBI+ Argentina (pb)", "pp_or_pb"),
+            ("itcrm_base_2015", "ITCRM (Dic-2015=100)", "pct"),
+            ("tasa_badlar_tna", "BADLAR TNA (%)", "pp_or_pb"),
+            ("tamar_tna", "TAMAR TNA (%)", "pp_or_pb"),
+            ("tasa_pol_mon_tna", "Tasa Pol. Mon. TNA (%)", "pp_or_pb"),
+            ("reservas_brutas_usd", "Reservas Brutas BCRA (MM USD)", "pct"),
+            ("cer", "CER (índice)", "pct"),
+        )
+        macro_fx_rates_risk: List[Dict[str, Any]] = []
+        for col, lbl, mode in macro_vars:
+            if col not in vbd_df.columns:
+                continue
+            s = vbd_df[["fecha_d", col]].dropna().reset_index(drop=True)
+            if s.empty:
+                continue
+            last_val = float(s[col].iloc[-1])
+            last_dt = s["fecha_d"].iloc[-1]
+            scale = 100.0 if col in ("brecha_ccl", "brecha_mep_clean", "canje_ccl_mep_clean") else 1.0
+            disp_last = last_val * scale
+
+            def _mdiff(ref_val: float) -> Optional[float]:
+                if mode == "pct":
+                    return _clean_num((last_val / ref_val - 1.0) * 100.0, 2) if ref_val != 0 else None
+                return _clean_num((last_val - ref_val) * scale, 2)
+
+            v5 = _mdiff(float(s[col].iloc[-6])) if len(s) >= 6 else None
+            v21 = _mdiff(float(s[col].iloc[-22])) if len(s) >= 22 else None
+            ytd_s = s[s["fecha_d"] <= date(last_dt.year - 1, 12, 31)]
+            vytd = _mdiff(float(ytd_s[col].iloc[-1])) if not ytd_s.empty else None
+            macro_fx_rates_risk.append(
+                {
+                    "variable": col,
+                    "label": lbl,
+                    "fecha": str(last_dt),
+                    "ultimo": _clean_num(disp_last, 2),
+                    "diff_unit": mode,
+                    "var_5d": v5,
+                    "var_21d": v21,
+                    "var_ytd": vytd,
+                }
+            )
+        fund_3m_df = con.execute(
+            """
+            SELECT fecha_ym, rin_liquidez_bcra_musd, rin_neta_tesoro_musd, rin_neta_tesoro_sin_bopreal_musd,
+                   resultado_primario_mm_ars, intereses_deuda_mm_ars, resultado_financiero_mm_ars
+            FROM fundamentals_monthly
+            ORDER BY fecha_ym DESC
+            LIMIT 3
+            """
+        ).fetchdf().sort_values("fecha_ym").reset_index(drop=True)
+        macro_balance = {
+            "macro_fx_rates_risk": macro_fx_rates_risk,
+            "fundamentals_last_3m": _df_records_clean(fund_3m_df),
+            "fiscal_ytd_2026": {
+                "cutoff": fiscal_post_int["ytd_2026_cutoff"],
+                "resultado_primario_mm_ars": fiscal_post_int["ytd_2026_primario_mm_ars"],
+                "intereses_deuda_mm_ars": fiscal_post_int["ytd_2026_intereses_mm_ars"],
+                "resultado_financiero_mm_ars": fiscal_post_int["ytd_2026_financiero_mm_ars"],
+            },
+        }
+
+        # (2) pesos_curves_live: boncer (TZXM7..TX28) + breakeven_vs_rem
+        boncer_list: List[Dict[str, Any]] = []
+        if not boncer_df.empty:
+            for _, br in boncer_df.iterrows():
+                boncer_list.append(
+                    {
+                        "symbol": str(br["symbol"]),
+                        "maturity": str(br["maturity"]),
+                        "days_to_mat": int(br["days_to_mat"]),
+                        "price": _clean_num(br["price"], 2),
+                        "paridad_pct": _clean_num(float(br["paridad"]) * 100.0, 2),
+                        "tir_real_pct": _clean_num(float(br["tir_real"]) * 100.0, 2),
+                        "mod_duration": _clean_num(br["mod_duration"], 2),
+                    }
+                )
+        be_df = curves.get("breakeven_inflation", pd.DataFrame())
+        be_list: List[Dict[str, Any]] = []
+        if not be_df.empty:
+            for _, er in be_df.iterrows():
+                be_list.append(
+                    {
+                        "boncer_symbol": str(er["boncer_symbol"]),
+                        "boncer_maturity": str(er["boncer_maturity"]),
+                        "boncer_days": int(er["boncer_days"]),
+                        "boncer_tir_real_pct": _clean_num(float(er["boncer_tir_real"]) * 100.0, 2),
+                        "nearest_nominal": str(er["nearest_nominal"]),
+                        "nearest_nominal_days": int(er["nearest_nominal_days"]),
+                        "nominal_tea_interp_pct": _clean_num(float(er["nominal_tea_interp"]) * 100.0, 2),
+                        "breakeven_anual_pct": _clean_num(float(er["breakeven_anual"]) * 100.0, 2),
+                        "breakeven_mensual_pct": _clean_num(float(er["breakeven_mensual"]) * 100.0, 2),
+                        "rem_mensual_avg_pct": _clean_num(float(er["rem_mensual_avg"]) * 100.0, 2),
+                        "diff_vs_rem_pp": _clean_num(er["diff_vs_rem_pp"], 2),
+                    }
+                )
+        pesos_curves_live = {
+            "boncer": boncer_list,
+            "breakeven_vs_rem": be_list,
+        }
+
+        # (3) adrs_and_benchmarks + sector_summary (7 filas)
+        adr_rows_df = mm[mm["clase"] == "ADR USD"].copy()
+        adr_records: List[Dict[str, Any]] = []
+        for _, ar in adr_rows_df.iterrows():
+            adr_records.append(
+                {
+                    "symbol": str(ar["activo"]),
+                    "ultima_fecha": str(ar["ultima_fecha"]),
+                    "ultimo_cierre": _clean_num(ar["ultimo_cierre"], 2),
+                    "total_return_5d_pct": _clean_num(ar["total_return_5d_pct"], 2),
+                    "total_return_21d_pct": _clean_num(ar["total_return_21d_pct"], 2),
+                    "total_return_ytd_pct": _clean_num(ar["total_return_ytd_pct"], 2),
+                    "total_return_1a_pct": _clean_num(ar["total_return_1a_pct"], 2),
+                }
+            )
+        adrs_and_benchmarks = {
+            "adrs_usd": adr_records,
+            "benchmarks_globales": global_bm_list,
+        }
+        sector_summary: List[Dict[str, Any]] = []
+        for sec_label, syms in ADR_SECTOR_GROUPS:
+            sub = mm[mm["activo"].isin(syms)]
+            sector_summary.append(
+                {
+                    "sector": sec_label,
+                    "symbols": list(syms),
+                    "avg_5d_pct": _clean_num(sub["total_return_5d_pct"].mean(), 2),
+                    "avg_21d_pct": _clean_num(sub["total_return_21d_pct"].mean(), 2),
+                    "avg_ytd_pct": _clean_num(sub["total_return_ytd_pct"].mean(), 2),
+                    "avg_1a_pct": _clean_num(sub["total_return_1a_pct"].mean(), 2),
+                }
+            )
+
+        # (4) sectoral_monthly (11 series; var_mm_pct=None en series no desestacionalizadas)
+        sec_df = con.execute("SELECT * FROM sectoral_monthly ORDER BY fecha_ym").fetchdf()
+        sec_specs = (
+            ("emae_desestac", "EMAE desestacionalizado", True),
+            ("emae_original", "EMAE original", False),
+            ("ipi_manufacturero", "IPI Manufacturero desestac.", True),
+            ("ipi_original", "IPI Manufacturero original", False),
+            ("construccion_isac_desestac", "ISAC Construcción desestac.", True),
+            ("consumo_supermercados_desestac", "Supermercados desestac.", True),
+            ("empleo_asalariado_privado", "SIPA Asalariados Privados", False),
+            ("empleo_monotributo", "SIPA Monotributo", False),
+            ("credito_privado_ars", "Crédito Privado ARS (MM)", False),
+            ("credito_privado_usd", "Crédito Privado USD (MM)", False),
+            ("depositos_privados_usd", "Depósitos Privados USD (MM)", False),
+        )
+        sectoral_monthly_list: List[Dict[str, Any]] = []
+        for col, lbl, is_sa in sec_specs:
+            if col not in sec_df.columns:
+                continue
+            s = sec_df[["fecha_ym", col]].dropna().reset_index(drop=True)
+            if s.empty:
+                continue
+            last_ym = str(s["fecha_ym"].iloc[-1])
+            last_v = float(s[col].iloc[-1])
+            y, m = int(last_ym[:4]), int(last_ym[5:7])
+            prev_ia_ym = f"{y - 1}-{m:02d}"
+            ia_sub = s[s["fecha_ym"] == prev_ia_ym]
+            var_ia = _clean_num((last_v / float(ia_sub[col].iloc[-1]) - 1.0) * 100.0, 2) if (not ia_sub.empty and float(ia_sub[col].iloc[-1]) != 0) else None
+            var_mm = None
+            if is_sa and len(s) >= 2:
+                prev_v = float(s[col].iloc[-2])
+                if prev_v != 0:
+                    var_mm = _clean_num((last_v / prev_v - 1.0) * 100.0, 2)
+            sectoral_monthly_list.append(
+                {
+                    "indicator": col,
+                    "label": lbl,
+                    "fecha_ym": last_ym,
+                    "valor": _clean_num(last_v, 2),
+                    "var_ia_pct": var_ia,
+                    "var_mm_pct": var_mm,
+                    "desestacionalizada": is_sa,
+                }
+            )
+
+        # (5) cammesa_high_frequency (30d / 7d vs 23d previos)
+        cam_df = con.execute(
+            """
+            SELECT fecha, demanda_media_mw, demanda_pico_mw, energia_gwh, temp_media_c
+            FROM cammesa_demand_daily
+            WHERE region = 'SADI_TOTAL'
+            ORDER BY fecha DESC
+            LIMIT 30
+            """
+        ).fetchdf().sort_values("fecha").reset_index(drop=True)
+        cammesa_hf: Dict[str, Any] = {}
+        if not cam_df.empty:
+            last7 = cam_df.tail(7)
+            prev23 = cam_df.iloc[:-7] if len(cam_df) > 7 else cam_df
+            m7 = float(last7["demanda_media_mw"].mean())
+            m23 = float(prev23["demanda_media_mw"].mean())
+            cammesa_hf = {
+                "last_date": str(pd.to_datetime(cam_df["fecha"].iloc[-1]).date()),
+                "window_days": int(len(cam_df)),
+                "demanda_media_mw_30d": _clean_num(cam_df["demanda_media_mw"].mean(), 2),
+                "demanda_pico_mw_max_30d": _clean_num(cam_df["demanda_pico_mw"].max(), 2),
+                "energia_gwh_30d": _clean_num(cam_df["energia_gwh"].mean(), 2),
+                "temp_media_c_30d": _clean_num(cam_df["temp_media_c"].mean(), 2),
+                "demanda_media_mw_7d": _clean_num(m7, 2),
+                "demanda_media_mw_prev23d": _clean_num(m23, 2),
+                "delta_7d_vs_prev23d_pct": _clean_num((m7 / m23 - 1.0) * 100.0, 2) if m23 > 0 else None,
+                "temp_media_c_7d": _clean_num(last7["temp_media_c"].mean(), 2),
+                "temp_media_c_prev23d": _clean_num(prev23["temp_media_c"].mean(), 2),
+            }
+
         pack: Dict[str, Any] = {
-            "version": "v7.5",
+            "version": "v7.5.1",
             "period": period,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "itcrm_base": "Dic-2015=100",
@@ -917,6 +1290,8 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 "carry_ars": carry_sig,
                 "usd_risk_global": usd_sig,
             },
+            "macro_balance": macro_balance,
+            "pesos_curves_live": pesos_curves_live,
             "sovereigns_total_return": {
                 "convention": "BYMA ex-cupón T-1 (>=2024-05-28) / T-2 (<2024-05-28), reinversión de cupones y amortizaciones.",
                 "rows": sov_rows,
@@ -924,6 +1299,8 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "legislation_spreads_context": leg_ctx,
             "rankings": rankings,
             "energy_split": energy_split,
+            "adrs_and_benchmarks": adrs_and_benchmarks,
+            "sector_summary": sector_summary,
             "profiles_v701": profiles_list,
             "scenarios_methodology": scenarios_methodology,
             "template_rules_v72": template_rules_v72,
@@ -937,6 +1314,8 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "fiscal_post_intereses": fiscal_post_int,
             "debt_profile_2027": debt_bundle,
             "sectoral_freshness": sectoral_freshness,
+            "sectoral_monthly": sectoral_monthly_list,
+            "cammesa_high_frequency": cammesa_hf,
             "adr_signals_v62": adr_signals_v62,
             "signals_summary": {
                 "sov_arb_weekly_full_pct": _clean_num(sov_w["arb_net"]["full"]["retorno_acum"] * 100.0, 2),

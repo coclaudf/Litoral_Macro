@@ -1,6 +1,6 @@
-# Litoral Macro — Paquete Financiero 2026-12 (v7.5)
+# Litoral Macro — Paquete Financiero 2026-12 (v7.5.1)
 
-- **Generado (UTC):** `2026-12-29T23:49:57+00:00`
+- **Generado (UTC):** `2026-12-29T23:59:34+00:00`
 - **Spot DuckDB:** `EMBI = 794.0 pb` (`2026-12-28`) | `A3500 = 1629.996` (`2026-12-28`) | `MEP limpio = 1652.57` (`2026-12-29`) | `ITCRM = 81.79` (`Dic-2015=100`, `2026-12-23`)
 - **Gatekeeper pre-publicación:** **`PASS`** (bloqueos: `0`, advertencias: `0`)
 
@@ -74,20 +74,20 @@
 | Escenario | Horizonte | EMBI ini → fin | ΔEMBI (pb) | ΔFX A3500 (%) | Brecha fin | Inf. m/m (%) | ΔTasa ARS (pb) | Shock SPY (%) | Haircut Créd. |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Baseline Incondicional | 12m | 794 → 567 | -227 | +28.8% | 9.39% | 1.99% | +414 | +0.0% | 0% |
-| Escenario 2 — Base Consenso 2027 | 12m | 794 → 521 | -273 | +19.4% | 7.17% | 1.48% | +204 | +0.0% | 0% |
-| Escenario 1 — Optimista (Gobierno Ajustado) | 12m | 794 → 341 | -453 | +9.8% | 1.94% | 1.13% | -464 | +0.0% | 0% |
+| Escenario 2 — Base Consenso 2027 | 12m | 794 → 521 | -273 | +19.4% | 7.17% | 1.48% | +204 | +5.0% | 0% |
+| Escenario 1 — Optimista (Gobierno Ajustado) | 12m | 794 → 341 | -453 | +9.8% | 1.94% | 1.13% | -464 | +5.0% | 0% |
 | Escenario 4B — Pesimista con Anclas | 12m | 794 → 1348 | +554 | +42.4% | 19.90% | 1.87% | +1798 | +0.0% | 0% |
-| Escenario 5B — Pesimista Desanclado Endógeno | 12m | 794 → 1349 | +555 | +80.2% | 20.20% | 3.32% | +1824 | +0.0% | 0% |
+| Escenario 5B — Pesimista Desanclado Endógeno | 12m | 794 → 1349 | +555 | +80.2% | 20.20% | 3.32% | +1824 | -15.0% | 0% |
 
 ### Impacto Proyectado en USD (%) sobre los 4 Perfiles y Activos Testigo
 
 | Escenario | Táctico/Carry ARS | Conservador | Moderado (pleno / -25%) | Agresivo (pleno / -25%) | GD30D (pleno / -25%) | Reval. TIR (Mod.) |
 |---|---:|---:|---:|---:|---:|---:|
 | Baseline Incondicional | +2.88% | +1.30% | +3.34% | +4.75% | +10.76% | +0.31 pp |
-| Escenario 2 — Base Consenso 2027 | +9.67% | +4.35% | +5.62% | +6.63% | +11.20% | +0.38 pp |
-| Escenario 1 — Optimista (Gobierno Ajustado) | +14.93% | +6.72% | +8.14% | +9.72% | +12.93% | +0.64 pp |
+| Escenario 2 — Base Consenso 2027 | +9.67% | +4.35% | +6.25% | +8.20% | +11.20% | +0.38 pp |
+| Escenario 1 — Optimista (Gobierno Ajustado) | +14.93% | +6.72% | +8.77% | +11.29% | +12.93% | +0.64 pp |
 | Escenario 4B — Pesimista con Anclas | -0.26% | -0.12% | -1.58% / -4.36% | -4.56% / -8.04% | +4.05% / -14.51% | -0.70 pp |
-| Escenario 5B — Pesimista Desanclado Endógeno | -21.08% | -9.49% | -7.83% / -10.61% | -8.73% / -12.21% | +4.04% / -14.51% | -0.70 pp |
+| Escenario 5B — Pesimista Desanclado Endógeno | -21.08% | -9.49% | -9.72% / -12.50% | -13.45% / -16.93% | +4.04% / -14.51% | -0.70 pp |
 
 ### Sensibilidad 12M de los 8 Soberanos USD por Escenario (pago pleno / quita 25% si EMBI > 1200 pb)
 
@@ -194,6 +194,15 @@
 
 | Activo | Cierre | 5d | 21d | YTD 2026 | 1A | Nota |
 |---|---:|---:|---:|---:|---:|---|
+| USDBRL | 5.6739 | -0.04% | +0.42% | +3.61% | +2.80% | Real brasileño por USD |
+| SOJA_CBOT | 1260.25 | -2.70% | -0.47% | +22.30% | +19.03% | Equiv. USD 463.06/tn |
+| SHV | 109.98 | +0.09% | +0.32% | +3.57% | +3.61% | Proxy liquidez USD T-Bills 0-1A |
+| SPY | 736.27 | +0.65% | +1.42% | +9.17% | +7.84% | S&P 500 ETF |
+| EEM | 56.73 | -1.41% | -0.99% | +5.70% | +5.52% | Mercados Emergentes ETF |
+| QQQ | 674.72 | -0.48% | +3.83% | +10.40% | +8.70% | Nasdaq 100 ETF |
+| TLT | 79.45 | -0.66% | -1.45% | -4.50% | -5.13% | US Treasuries 20+ años ETF |
+| GLD | 324.24 | -2.13% | -3.04% | -18.19% | -22.20% | Oro ETF |
+| EWZ | 30.25 | +0.40% | -5.60% | -0.65% | -0.19% | Brasil MSCI ETF |
 
 ## 9. Crédito Corporativo (ONs USD), Bopreales, Provinciales y Dollar-Linked (CP 7.5)
 
@@ -221,15 +230,15 @@
 
 ### Letras Dollar-Linked (USD Oficial A3500)
 
-| Ticker | Cotiz. | Vto | Días | Precio USD A3500 | TIR DL | FX imp. vs LECAP | Deval DL vs Fut. (pp) |
-|---|---|---|---:|---:|---:|---:|---:|
-| D15E7 | ARS | 2027-01-15 | 16 | 99.53 | 11.40% | 1640.53 | -12.73 |
-| D29E7 | ARS | 2027-01-29 | 30 | 99.56 | 5.53% | 1656.91 | -6.51 |
-| DE7D | USD_MEP | 2027-01-29 | 30 | 98.25 | 23.93% | 1635.17 | -24.63 |
-| D12M7 | ARS | 2027-03-12 | 72 | 98.83 | 6.12% | 1695.01 | -5.58 |
-| D31M7 | ARS | 2027-03-31 | 91 | 98.59 | 5.86% | 1713.91 | -4.67 |
-| D10Y7 | ARS | 2027-05-10 | 131 | 98.71 | 3.68% | 1765.61 | -1.83 |
-| D30N7 | ARS | 2027-11-30 | 335 | 93.74 | 7.29% | 1974.47 | -8.22 |
+| Ticker | Cotiz. | Vto | Días | Precio USD A3500 | TIR DL | FX imp. vs LECAP | Deval DL vs Fut. (pp) | Liquidez |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| D15E7 | ARS | 2027-01-15 | 16 | 99.53 | 11.40% | 1640.53 | -12.73 | Líquido |
+| D29E7 | ARS | 2027-01-29 | 30 | 99.56 | 5.53% | 1656.91 | -6.51 | Líquido |
+| DE7D (ilíquido, vol=0) | USD_MEP | 2027-01-29 | 30 | 98.25 | 23.93% | 1635.17 | -24.63 | (ilíquido, vol=0) |
+| D12M7 | ARS | 2027-03-12 | 72 | 98.83 | 6.12% | 1695.01 | -5.58 | Líquido |
+| D31M7 | ARS | 2027-03-31 | 91 | 98.59 | 5.86% | 1713.91 | -4.67 | Líquido |
+| D10Y7 (ilíquido, vol=0) | ARS | 2027-05-10 | 131 | 98.71 | 3.68% | 1765.61 | -1.83 | (ilíquido, vol=0) |
+| D30N7 | ARS | 2027-11-30 | 335 | 93.74 | 7.29% | 1974.47 | -8.22 | Líquido |
 
 ## 10. Curva Mensual REM, Bloque Fiscal Post-Intereses y Deuda Oficial
 
@@ -250,5 +259,73 @@
 - **Composición pago normal:** ARS `USD 235669.0 M` (CER `115088.2`, No-CER `120580.8`) | ME `USD 244453.6 M`
 - **Pagos realizados 2026 YTD:** ARS `USD 158323.3 M` | ME `USD 20202.8 M`
 - **Perfil forward 2027:** `PENDING_OFFICIAL_PROFILE_JSON` — El boletin_mensual_*.xlsx oficial (hojas A.1..A.5) reporta stocks históricos y pagos realizados, no el cronograma proyectado de vencimientos 2027 por acreedor. Cargar `data/official_debt_profile_2027.json` con fuente oficial (Secretaría de Finanzas / OPC) para activar la proyección exacta sin mocks.
+
+## 11. Bloques Estructurales Restaurados (v7.3 → v7.5.1)
+
+### Macro, FX, Tasas y Riesgo (`macro_balance.macro_fx_rates_risk`)
+
+| Variable | Fecha | Último | 5d | 21d | YTD 2026 |
+|---|---|---:|---:|---:|---:|
+| TC Oficial A3500 (ARS/USD) | 2026-12-28 | 1630.00 | +0.43% | +2.39% | +11.69% |
+| TC MEP limpio (ARS/USD) | 2026-12-29 | 1652.57 | -1.10% | -1.01% | +10.06% |
+| TC CCL (ARS/USD) | 2026-12-28 | 1743.64 | -0.76% | -2.91% | +14.46% |
+| Brecha CCL (%) | 2026-12-28 | 6.97 | -1.29 | -5.84 | +2.59 |
+| Brecha MEP limpio (%) | 2026-12-29 | 1.38 | -1.26 | -2.39 | -1.50 |
+| Canje CCL/MEP (%) | 2026-12-28 | 5.51 | -0.14 | -0.72 | +4.06 |
+| EMBI+ Argentina (pb) | 2026-12-28 | 794.00 | -11.00 | -300.00 | +223.00 |
+| ITCRM (Dic-2015=100) | 2026-12-23 | 81.79 | +1.05% | +2.74% | -13.28% |
+| BADLAR TNA (%) | 2026-12-24 | 22.62 | -1.31 | +0.12 | -4.06 |
+| TAMAR TNA (%) | 2026-12-24 | 24.50 | -0.88 | +0.75 | -4.38 |
+| Tasa Pol. Mon. TNA (%) | 2025-07-10 | 29.00 | +0.00 | +0.00 | -3.00 |
+| Reservas Brutas BCRA (MM USD) | 2026-12-23 | 52676000000.00 | +4.83% | +6.54% | +28.18% |
+| CER (índice) | 2026-12-29 | 895.85 | +0.38% | +2.15% | +32.36% |
+
+### Curva BONCER Live e Inflación Breakeven vs. REM (`pesos_curves_live`)
+
+| Bono CER | Vto | Días | Precio | Paridad | TIR Real | ModDur |
+|---|---|---:|---:|---:|---:|---:|
+| TZXM7 | 2027-03-31 | 91 | 241.60 | 98.10% | **8.00%** | 0.23 |
+| TZX27 | 2027-06-30 | 182 | 429.40 | 96.70% | **6.97%** | 0.47 |
+| TZXD7 | 2027-12-15 | 350 | 296.80 | 90.41% | **11.09%** | 0.86 |
+| TZX28 | 2028-06-30 | 548 | 372.70 | 83.93% | **12.38%** | 1.34 |
+| TX28 | 2028-11-09 | 680 | 1450.00 | 91.55% | **10.95%** | 0.96 |
+
+| BONCER | Lecap/Boncap ref. | TEA Nom. | Breakeven Anual | BE Mensual | REM Mensual | Diff vs REM (pp) |
+|---|---|---:|---:|---:|---:|---:|
+| TZXM7 | S16A7 | 29.48% | 19.89% | 1.52% | 1.76% | -0.23 |
+| TZX27 | T30J7 | 29.40% | 20.98% | 1.60% | 1.76% | -0.16 |
+
+### Resumen Sectorial ADRs USD (`sector_summary`)
+
+| Sector | Activos | 5d prom. | 21d prom. | YTD 2026 prom. | 1A prom. |
+|---|---|---:|---:|---:|---:|
+| Bancos | GGAL, BMA, BBAR, SUPV | -3.46% | +9.99% | **-42.53%** | -43.20% |
+| Energía Total | YPF, VIST, PAM, TGS, CEPU, EDN | +0.69% | +13.53% | **-18.30%** | -18.09% |
+| Oil & Gas / Upstream | YPF, VIST, PAM, TGS | +1.48% | +12.94% | **-7.18%** | -6.70% |
+| Utilities / Reguladas | CEPU, EDN | -0.89% | +14.73% | **-40.54%** | -40.88% |
+| Materiales | LOMA | -2.01% | +11.40% | **-24.56%** | -23.49% |
+| Agro | CRESY | -1.41% | -2.56% | **-28.69%** | -27.31% |
+| Equal-Weight 12 ADRs | GGAL, BMA, BBAR, SUPV, YPF, VIST, PAM, TGS, CEPU, EDN, LOMA, CRESY | -1.09% | +10.83% | **-27.76%** | -27.68% |
+
+### Indicadores Sectoriales Mensuales (`sectoral_monthly`)
+
+| Indicador | Último mes | Valor | Var. i.a. (%) | Var. m/m (%) | Desestac. |
+|---|---|---:|---:|---:|---|
+| EMAE desestacionalizado | 2026-10 | 152.15 | -0.84% | -0.04% | Sí |
+| EMAE original | 2026-10 | 150.02 | -1.84% | — | No |
+| IPI Manufacturero desestac. | 2026-10 | 116.11 | -0.61% | +0.68% | Sí |
+| IPI Manufacturero original | 2026-10 | 123.04 | -2.69% | — | No |
+| ISAC Construcción desestac. | 2026-10 | 146.37 | -0.45% | -4.33% | Sí |
+| Supermercados desestac. | 2026-10 | 80.30 | -3.95% | +0.60% | Sí |
+| SIPA Asalariados Privados | 2026-09 | 6,086.81 | -2.09% | — | No |
+| SIPA Monotributo | 2026-09 | 2,244.56 | +2.80% | — | No |
+| Crédito Privado ARS (MM) | 2026-12 | 113,982,602.08 | +30.00% | — | No |
+| Crédito Privado USD (MM) | 2026-12 | 26,722.38 | +46.43% | — | No |
+| Depósitos Privados USD (MM) | 2026-12 | 44,596.00 | +22.46% | — | No |
+
+### Demanda Eléctrica SADI — Alta Frecuencia (`cammesa_high_frequency`)
+
+- **Corte:** `2026-12-29` | **30d prom.:** `18660.22 MW` (`447.85 GWh/d`, temp `24.27 °C`)
+- **Últimos 7d vs 23d previos:** `18816.09 MW` vs `18612.78 MW` (`+1.09%`)
 
 *Informe técnico determinístico (0 tokens) con fines informativos; no constituye recomendación de inversión.*

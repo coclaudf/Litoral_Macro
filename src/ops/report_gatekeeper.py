@@ -329,6 +329,49 @@ def validate_report_packs(
         f"Reglas verificadas={len(req_tpl_keys) + 1}, escenarios={len(scenarios)}; desvíos={tpl_issues}",
     )
 
+    # 9. Completitud estructural y consistencia cruzada (v7.5.1)
+    comp_issues: List[str] = []
+    gbm = market_pack.get("global_benchmarks_v74")
+    if not isinstance(gbm, list) or len(gbm) < 7:
+        comp_issues.append(f"global_benchmarks_v74 insuficiente ({len(gbm) if isinstance(gbm, list) else 0} < 7)")
+    mb = market_pack.get("macro_balance")
+    if not isinstance(mb, dict) or not mb.get("macro_fx_rates_risk") or not mb.get("fundamentals_last_3m"):
+        comp_issues.append("macro_balance ausente o incompleto")
+    pcl = market_pack.get("pesos_curves_live")
+    if not isinstance(pcl, dict) or not pcl.get("breakeven_vs_rem"):
+        comp_issues.append("pesos_curves_live.breakeven_vs_rem ausente o vacío")
+    sec_sum = market_pack.get("sector_summary")
+    if not isinstance(sec_sum, list) or len(sec_sum) < 6:
+        comp_issues.append(f"sector_summary insuficiente ({len(sec_sum) if isinstance(sec_sum, list) else 0} < 6)")
+    sec_mon = market_pack.get("sectoral_monthly")
+    if not isinstance(sec_mon, list) or len(sec_mon) < 8:
+        comp_issues.append(f"sectoral_monthly insuficiente ({len(sec_mon) if isinstance(sec_mon, list) else 0} < 8)")
+    sov_sens = market_pack.get("sovereign_curve_sensitivity_2027")
+    if not isinstance(sov_sens, list) or len(sov_sens) != 8:
+        comp_issues.append(f"sovereign_curve_sensitivity_2027 != 8 ({len(sov_sens) if isinstance(sov_sens, list) else 0})")
+    else:
+        gd_rows = [r for r in sov_sens if isinstance(r, dict) and r.get("symbol") == "GD30D"]
+        if not gd_rows:
+            comp_issues.append("GD30D ausente en sovereign_curve_sensitivity_2027")
+        else:
+            gd_sens_map = gd_rows[0].get("returns_12m_usd_pct", {})
+            for sc in scenarios:
+                sid = sc.get("id", "?")
+                bm_gd = (sc.get("benchmark_returns_usd_pct") or {}).get("GD30D")
+                ss_gd = gd_sens_map.get(sid)
+                if bm_gd is None or ss_gd is None or abs(float(bm_gd) - float(ss_gd)) > 0.05:
+                    comp_issues.append(f"GD30D mismatch en {sid}: scenarios={bm_gd} vs sensitivity={ss_gd}")
+
+    _record(
+        "C9_PACK_COMPLETENESS",
+        "Completitud estructural v7.5.1 y consistencia GD30D",
+        len(comp_issues) == 0,
+        f"Benchmarks={len(gbm) if isinstance(gbm, list) else 0}, "
+        f"Sectores={len(sec_sum) if isinstance(sec_sum, list) else 0}, "
+        f"Sectoral={len(sec_mon) if isinstance(sec_mon, list) else 0}, "
+        f"SobSens={len(sov_sens) if isinstance(sov_sens, list) else 0}; desvíos={comp_issues}",
+    )
+
     status = "PASS" if not blockers else "FAIL"
     return {
         "status": status,
