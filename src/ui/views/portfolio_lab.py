@@ -81,6 +81,37 @@ def render_portfolio_lab_view(con: duckdb.DuckDBPyConnection, ctx: Dict[str, Any
             fig_eq = px.line(eq_df, title="Curvas de Capital Históricas (Base 100, Total Return)")
             render_plotly_with_exports(fig_eq, "curvas_perfiles_v701", key="pl_eq", height=380)
 
+        st.divider()
+        st.markdown("### Backtest Ciego de Tarjetas (`DecisionCard`) — Estimado vs. Observado")
+        st.caption("Fijá una fecha de corte ciega: las señales se calculan solo con datos `<= as_of_date` (cero *look-ahead bias*) y se comparan contra lo realmente observado después.")
+        from src.models.decisions_backtest import evaluate_decisions_as_of, run_decisions_rolling_backtest
+
+        bc1, bc2, bc3 = st.columns([2, 1, 1])
+        b_cut = bc1.date_input("Fecha de corte ciega (as_of)", value=date(2025, 12, 30), min_value=date(2022, 1, 3), max_value=date(2026, 11, 30), key="pl_dt_cut")
+        b_hor = bc2.selectbox("Horizonte (ruedas)", [21, 63, 126], index=1, format_func=lambda x: f"{x}d (~{x//21}m)", key="pl_dt_hor")
+        with bc3:
+            st.write("")
+            run_one = st.button("Evaluar Corte Ciego", key="btn_dt_one", use_container_width=True)
+        if run_one:
+            ev = evaluate_decisions_as_of(con, b_cut, horizon_days=int(b_hor))
+            if not ev["rows_df"].empty:
+                render_table_with_exports(
+                    ev["rows_df"],
+                    f"Estimado vs. Observado — Corte {ev['as_of_date']} → {ev['eval_date']} ({b_hor} ruedas)",
+                    f"backtest_tarjetas_{ev['as_of_date']}",
+                    key="pl_dt_one",
+                )
+        if st.button("Correr Backtest Rolling (2022–2026, paso mensual)", key="btn_dt_roll"):
+            with st.spinner("Evaluando cortes ciegos rolling..."):
+                rb = run_decisions_rolling_backtest(con, date(2022, 1, 3), date(2026, 9, 30), step_days=21, horizon_days=int(b_hor))
+            if not rb["summary_df"].empty:
+                render_table_with_exports(
+                    rb["summary_df"],
+                    f"Resumen Hit Rate y Alpha Promedio ({b_hor} ruedas)",
+                    "backtest_tarjetas_rolling",
+                    key="pl_dt_roll",
+                )
+
     # ── Sub-tab 2: Riesgo Avanzado, Heatmap 2D, Stress & Frontera Exploratoria ──
     with t2:
         sel_p = st.selectbox("Perfil a analizar", list(PROFILE_DISPLAY_NAMES.keys()), index=2, format_func=lambda x: PROFILE_DISPLAY_NAMES[x], key="pl_risk_p")
