@@ -228,6 +228,31 @@ Litoral_Macro/
 - [x] **`market_pack_2026_12.{json,md}` v7.5:** Gatekeeper **`8/8 PASS`**, `display_name = "Táctico / Carry en Pesos"`, higiene CP 7.4 (sin futuros `< 7d`, sin IDs BCRA `13/14` duplicados, nota `A3500` vs `MEP`), sub-scores reales de `Riesgo USD` (`score_fin` incluido) y Rankings homogéneos en USD (`Soberano USD` + `ADR USD`).
 - [x] **Snapshots `data/published/*.parquet`:** `16` tablas, **`1.656 MB`** (`< 3 MB`). **Suite pytest:** **`104 passed`**.
 
+### Completado — Checkpoint 7.6 (`2026-12-29`, Deuda 2027, Balance Semanal BCRA y Gatekeeper `10/10`)
+- [x] **Perfil oficial 2027 (`debt_maturity_schedule`, `234` filas):** `deuda_publica_30-06-2026_0.xlsx` (`A.3.4`, `A.3.5`, `A.2.3`). ME 2027 = `USD 27.911,49 M`, ARS 2027 = `USD 72.655,36 M eq.` (Q1 `17.316,38`). Cap. H1 2026 = `24.401.605,16 MM ARS`.
+- [x] **BCRA balance semanal (`bcra_balance_weekly`, `378` filas, `2019-01-07 → 2026-12-15`):** BOPREAL `USD 5.061,22 M`, Pases `6.885,04 M`, Otros Pasivos `24.106,59 M`.
+- [x] **OPC Sep-2026 + 4 docs BCRA verificados (`agent_extractions`):** `intereses_capitalizados_mm_ars` = `4.809.000,0 MM ARS` y `citations_verified = TRUE` en `B12695`, `B12999`, REPO 2028 y Swap PBoC.
+- [x] **Gatekeeper `10/10 PASS` (`C10_DEBT_AND_RESERVES_SANITY`):** `reservas_brutas_usd` normalizado a `MM USD` (`52.676,00`). `data/published/` = `18` tablas (`1.677 MB`). **`108` tests en verde**.
+
+### Completado — Checkpoint 7.7 → `v7.7.6` (`2026-12-30`, Tablero Cloud, Respuestas Rápidas v7.7.6, Backtest Ciego y CI Semanal)
+- [x] **Arquitectura modular (`CP 7.7`, `4bd0902`):** `src/ui/` (`config.py`, `components.py`, 5 vistas en `src/ui/views/`), `app/app_litoral_macro.py` liviano, `portfolio_analytics.py`, `event_calendar.py` y `export_helpers.py` (XLSX 22 hojas + Client Memo A4 HTML). **`113 passed`**.
+- [x] **Tarjetas sensibles al plazo (`v7.7.1`, `229a6d8`):** `Q1` en 3 buckets (`<60d` / `60–240d` / `>240d`), `Q2..Q12` adaptadas al plazo + fix bugs silenciosos `Q5`/`Q10`/`Q11`.
+- [x] **Backtest ciego de decisiones (`v7.7.2`, `f6a2eda`):** `src/models/decisions_backtest.py` (`2022–2026`, `56` cortes, `63d`: `Q1` HR `75,0%` `+0,61 pp`, `Q7` HR `60,7%` `+2,04 pp`, `Q2` HR `96,4%` `+0,07 pp`, `Q3` HR `50,0%` `-0,31 pp`, `Q10` HR `60,7%` `-2,30 pp`).
+- [x] **CI semanal de viernes (`3618e21`):** `.github/workflows/weekly_update.yml` (viernes `23:00 UTC` / `20:00 ART`: `--monthly --tolerant` + `--docs --tolerant` + `quality_audit.py`) y alertas `SPORADIC_CHECK_REMINDER` en el Cockpit.
+- [x] **Fricciones reales de ejecución (`v7.7.3`, `3fdac86` & `v7.7.4`, `927d026`):**
+  - `_match_dl_and_synthetics()` empareja `DLR` al mes del `DL` (`D30N7 ↔ DLR_2027-11`, `335d`).
+  - Retornos directos de bolsillo, arrastre por fixing **`T-3`**, costos 2 patas (`20 pb`), **`BE salto A3500 en T-3`** (`+0,50%` en `90d`, `+7,36%` en `300d`), aviso **`[NO RECOMENDABLE en <60d]`**, ganancia bruta de reversión en `Q2`, riesgo de reinversión en `Q3`, lámina mínima ONs en `Q4`, correlación beta-Argentina en `Q7`, `MEP/A3500` implícito (`+1,38%`) en `Q10`.
+- [x] **CFT neto automatizado (`v7.7.5`, `9e130db`):** `Q6_CORPORATE_FUNDING` compara Adelanto CC (`c/IVA 21%` o `10,5%` editable) vs Caución BYMA (`exenta IVA + arancel/derechos 1,5% TNA`) con negrita de aforo `115–125%`. Aprobada para producción.
+- [x] **Bandas de ejecución intradía (`v7.7.6`, `6899726`):** `Q1 [30d]` (`banda_ejecucion`: precios máximos bruto/neto vs `TAMAR`, `Caución 30d` neta y `DLR`, más `TNA` mínima PF 30d), `Q1 [90d]` (banda `BE` `1,61%–2,01% m/m`), `Q2` (banda neutral `±1,25σ`), `Q6` (`caucion_tna_max_breakeven`), `Q8`/`Q9` (piso neto `>2,0% TNA` USD y `TIR DL ≥ 3,50%`).
+- [x] **Streamlit Cloud operativo (`9d4a672`):** limpiados 3 imports sin uso en `portfolio_analytics.py` + `Reboot app`.
+
+### Guía rápida para el agente generador de informes (qué pedir en los nuevos packs)
+1. **Desde `quick_decisions.py` (`v7.7.6`):** `Q1` en `30d/90d/300d` (con `banda_ejecucion`, `breakeven_salto_t3_pct` y salvedad `S31G7 244d vs D30N7 335d`), `Q2` (banda `±1,25σ` y ganancia de reversión), `Q6` (`CFT neto` IVA `21%/10,5%`, `ahorro_cft_neto_ars`, `caucion_tna_max_breakeven` y aforo `115–125%`), `Q8`/`Q9` (piso `2,0% TNA` USD / `TIR DL ≥ 3,50%`) y `Q10` (`brecha_mep_a3500_pct`).
+2. **Desde `decisions_backtest.py`:** hit rate y spread medio `2022–2026` por tarjeta (`Q1`, `Q2`, `Q3`, `Q7`, `Q10`).
+3. **Desde `portfolio_analytics.py` & `event_calendar.py`:** métricas de cola (`Sortino`, `Calmar`, `VaR/CVaR`), heatmap 2D `ΔFX × ΔTIR USD`, correlaciones estrés (`VIX > 22`), *carry + rolldown*, alertas `build_desk_alerts` (incl. `SPORADIC_CHECK_REMINDER`) y calendario `90d/180d`.
+4. **Desde `CP 7.6`:** `debt_maturity_schedule`, `bcra_balance_weekly`, `intereses_capitalizados_mm_ars` y `agent_extractions` BCRA.
+5. **Pendientes manuales/esporádicos (no inventar):** `data/manual_mav_cheques.csv` (SGR MAV) + futuros cortes `opc.gob.ar`. *(Para `v7.7.7` opcional: sumar arancel SGR en `Q6` cuando exista el CSV y silenciar `404` de `feriados/2020`.)*
+
 ---
 
 ## 6. Checklist y Comandos de Verificación para Futuros Agentes
