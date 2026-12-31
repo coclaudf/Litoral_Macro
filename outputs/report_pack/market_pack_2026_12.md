@@ -1,6 +1,6 @@
-# Litoral Macro — Paquete Financiero 2026-12 (v7.6)
+# Litoral Macro — Paquete Financiero 2026-12 (v7.7.6)
 
-- **Generado (UTC):** `2026-12-30T11:05:27+00:00`
+- **Generado (UTC):** `2026-12-31T00:43:31+00:00`
 - **Spot DuckDB:** `EMBI = 794.0 pb` (`2026-12-28`) | `A3500 = 1629.996` (`2026-12-28`) | `MEP limpio = 1652.57` (`2026-12-29`) | `ITCRM = 81.79` (`Dic-2015=100`, `2026-12-23`)
 - **Gatekeeper pre-publicación:** **`PASS`** (bloqueos: `0`, advertencias: `0`)
 
@@ -69,46 +69,44 @@
 | **Moderado** | CASH_USD 40%, CARRY_ARS 30%, GD30D 15%, YPF 3.75%, CRESY 3.75%, SUPV 3.75%, VIST 3.75% | +73.42% | +43.90% | **-0.59%** | 7.92% | -10.52% | 1.09 |
 | **Agresivo** | CASH_USD 23.75%, CARRY_ARS 20%, GD30D 18.75%, YPF 9.38%, CRESY 9.38%, SUPV 9.38%, VIST 9.38% | +105.99% | +42.77% | **-10.03%** | 14.27% | -18.72% | 0.78 |
 
-## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB · DSGE `v2.1` (`2026-12-28`, nowcast dic-26 `1.86% m/m`, acum. 2026 `30.65%`, `2026Q4` prom: TCN `1572.1`, ITCRM `81.89`, EMBI `823.28 pb`))
+## 5. Supuestos Cuantitativos — 5 Escenarios 2027 (Anclados a Spot DuckDB · DSGE `v3.1` (`2026-12-30`, nowcast dic-26 `1.86% m/m`, acum. 2026 `30.65%`, `2026Q4` prom: TCN `1572.1`, ITCRM `81.89`, EMBI `823.28 pb`))
 
 | Escenario | Horizonte | EMBI ini → fin | ΔEMBI (pb) | ΔFX A3500 (%) | Brecha fin | Inf. m/m (%) | ΔTasa ARS (pb) | Shock SPY (%) | Haircut Créd. |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Escenario 1 — Presupuestario Ajustado | 12m | 794 → 460 | -334 | +15.7% | 3.25% | 1.36% | -432 | +5.0% | 0% |
+| Escenario 2 — Electoral Controlado | 12m | 794 → 820 | +26 | +35.5% | 10.00% | 2.03% | +336 | -5.0% | 0% |
+| Escenario 3 — Electoral Descontrolado | 12m | 794 → 1450 | +656 | +69.2% | 23.00% | 2.92% | +1935 | -15.0% | 0% |
 | Baseline Incondicional | 12m | 794 → 567 | -227 | +28.8% | 9.39% | 1.99% | +414 | +0.0% | 0% |
-| Escenario 2 — Base Consenso 2027 | 12m | 794 → 521 | -273 | +19.4% | 7.17% | 1.48% | +204 | +5.0% | 0% |
-| Escenario 1 — Optimista (Gobierno Ajustado) | 12m | 794 → 341 | -453 | +9.8% | 1.94% | 1.13% | -464 | +5.0% | 0% |
-| Escenario 4B — Pesimista con Anclas | 12m | 794 → 1348 | +554 | +42.4% | 19.90% | 1.87% | +1798 | +0.0% | 0% |
-| Escenario 5B — Pesimista Desanclado Endógeno | 12m | 794 → 1349 | +555 | +80.2% | 20.20% | 3.32% | +1824 | -15.0% | 0% |
 
 ### Impacto Proyectado en USD (%) sobre los 4 Perfiles y Activos Testigo
 
 | Escenario | Táctico/Carry ARS | Conservador | Moderado (pleno / -25%) | Agresivo (pleno / -25%) | GD30D (pleno / -25%) | Reval. TIR (Mod.) |
 |---|---:|---:|---:|---:|---:|---:|
-| Baseline Incondicional | +2.88% | +1.30% | +3.34% | +4.75% | +10.76% | +0.31 pp |
-| Escenario 2 — Base Consenso 2027 | +9.67% | +4.35% | +6.25% | +8.20% | +11.20% | +0.38 pp |
-| Escenario 1 — Optimista (Gobierno Ajustado) | +14.93% | +6.72% | +8.77% | +11.29% | +12.93% | +0.64 pp |
-| Escenario 4B — Pesimista con Anclas | -0.26% | -0.12% | -1.58% / -4.36% | -4.56% / -8.04% | +4.05% / -14.51% | -0.70 pp |
-| Escenario 5B — Pesimista Desanclado Endógeno | -21.08% | -9.49% | -9.72% / -12.50% | -13.45% / -16.93% | +4.04% / -14.51% | -0.70 pp |
+| Escenario 1 — Presupuestario Ajustado | +9.32% | +4.19% | +6.46% | +8.82% | +11.78% | +0.46 pp |
+| Escenario 2 — Electoral Controlado | -2.68% | -1.21% | -0.26% | -0.77% | +8.46% | -0.03 pp |
+| Escenario 3 — Electoral Descontrolado | -15.54% | -6.99% | -8.56% / -11.31% | -13.45% / -16.89% | +3.25% / -15.11% | -0.82 pp |
+| Baseline Incondicional | +2.87% | +1.29% | +3.34% | +4.75% | +10.76% | +0.31 pp |
 
 ### Sensibilidad 12M de los 8 Soberanos USD por Escenario (pago pleno / quita 25% si EMBI > 1200 pb)
 
-| Bono | TIR | ModDur | Baseline Incondicional | Escenario 2 | Escenario 1 | Escenario 4B | Escenario 5B |
-|---|---:|---:|---: | ---: | ---: | ---: | ---:|
-| AL30D | 12.68% | 1.51 | +12.25% | +12.68% | +14.39% | +5.61% / -13.11% | +5.60% / -13.12% |
-| GD30D | 10.77% | 1.55 | +10.76% | +11.20% | +12.93% | +4.05% / -14.51% | +4.04% / -14.51% |
-| AL35D | 12.80% | 4.70 | +23.04% | +25.30% | +34.74% | -8.05% / -29.54% | -8.08% / -29.56% |
-| GD35D | 11.85% | 4.76 | +22.15% | +24.44% | +33.94% | -9.09% / -30.39% | -9.13% / -30.41% |
-| AE38D | 13.53% | 3.77 | +20.92% | +22.69% | +30.11% | -2.85% / -23.80% | -2.87% / -23.82% |
-| GD38D | 11.36% | 3.98 | +19.27% | +21.12% | +28.94% | -5.54% / -26.08% | -5.56% / -26.10% |
-| AL41D | 12.44% | 4.96 | +23.66% | +26.20% | +37.10% | -8.59% / -30.09% | -8.62% / -30.11% |
-| GD41D | 11.48% | 5.10 | +22.99% | +25.60% | +36.82% | -9.97% / -31.19% | -10.01% / -31.22% |
+| Bono | TIR | ModDur | Escenario 1 | Escenario 2 | Escenario 3 | Baseline Incondicional |
+|---|---:|---:|---: | ---: | ---: | ---:|
+| AL30D | 12.68% | 1.51 | +13.25% | +9.98% | +4.82% / -13.70% | +12.25% |
+| GD30D | 10.77% | 1.55 | +11.78% | +8.46% | +3.25% / -15.11% | +10.76% |
+| AL35D | 12.80% | 4.70 | +28.39% | +11.53% | -11.26% / -31.94% | +23.04% |
+| GD35D | 11.85% | 4.76 | +27.55% | +10.58% | -12.31% / -32.80% | +22.15% |
+| AE38D | 13.53% | 3.77 | +25.11% | +12.02% | -5.25% / -25.60% | +20.92% |
+| GD38D | 11.36% | 3.98 | +23.67% | +9.94% | -8.03% / -27.95% | +19.27% |
+| AL41D | 12.44% | 4.96 | +29.72% | +11.15% | -11.64% / -32.38% | +23.66% |
+| GD41D | 11.48% | 5.10 | +29.22% | +10.16% | -13.08% / -33.52% | +22.99% |
 
-### Metodología y Reglas de Plantilla (v7.3–v7.5 / C8)
+### Metodología y Reglas de Plantilla (v7.3–v7.6 / C8–C10)
 
-- **Reconciliación BADLAR:** spot DuckDB **`22.625%`** (`2026-12-24`) vs base DSGE v2.1 **`23.17%`** (brecha fija `+54.5 pb`). Se adopta como ancla canónica única el spot real observado en DuckDB (BADLAR=22.625% al 2026-12-24, EMBI=794.0 pb, A3500=1629.996, MEP=1652.57); la brecha fija de +54.5 pb respecto de la base implícita DSGE v2.1 (23.17%) se reconcilia sin alterar los niveles finales.
+- **Reconciliación BADLAR:** spot DuckDB **`22.625%`** (`2026-12-24`) vs base DSGE v2.1 **`23.17%`** (brecha fija `+54.5 pb`). Se adopta como ancla canónica única el spot real observado en DuckDB (BADLAR=22.625% al 2026-12-24, EMBI=794.0 pb, A3500=1629.996, MEP=1652.57, ITCRM=81.79); la brecha fija de +54.5 pb respecto de la base implícita DSGE v3.1 (23.17%) se reconcilia sin alterar los niveles finales.
 - **Rotación dinámica:** Los 4 perfiles (`Pesos Conservador`, `Conservador`, `Moderado`, `Agresivo`) aplican rotación causal mensual (`v7.0.1` + semáforos `v7.2`/`v7.3`): cuando `Riesgo USD = AMARILLO`, los bloques de riesgo USD se escalan al 75% y el remanente pasa a `CASH_USD`.
 - **ADRs SEC 20-F:** Selección `v6.2` de ADRs por reversión relativa 63d (rezagados #1–#4) con histéresis Top-7, tope sectorial máx. 2 y exclusión causal de `TRAMPA_VALOR` según filings SEC `20-F` (`filed_date <= fecha`).
 - **RIN BCRA:** Las reservas se distinguen explícitamente entre `reservas_brutas_usd` (stock contable BCRA) y `rin_neta_tesoro_musd` (RIN netas descontando encajes, swap y pasivos de corto plazo, con rezago `max(corte+10d, primer día del mes siguiente)`).
-- **Techo técnico EMBI (`4B`/`5B`):** En los escenarios de cola `4B` (`1348 pb`) y `5B` (`1349 pb`), `EMBI > 1.200 pb` aplica sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración (`credit_stress_haircut_pct=25%`) sobre todos los perfiles.
+- **Techo técnico EMBI (`4B`/`5B`):** En el escenario de cola `escenario_3_electoral_descontrolado` (`EMBI Q4 = 1450 pb`, pico `1.672 pb` en `2027-08`), `EMBI > 1.200 pb` aplica sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración (`credit_stress_haircut_pct=25%`) sobre los 4 perfiles y los 8 soberanos USD.
 - **Margen gráfico obligatorio:** `+0.15 pp`
 
 ## 6. Frescura Sectorial INDEC
@@ -280,10 +278,10 @@
 - **Eventos contractuales BCRA verificados (`citations_verified = TRUE`):** `BCRA_SWAP_PBOC_RENOVACION` (2026-08-12), `BCRA_REPO_2028` (2026-07-15), `BCRA_B12999_BOPREAL_S4` (2025-04-30), `BCRA_B12695_BOPREAL_S1` (2023-12-15)
 
 - **Muro en Pesos 2027 (base Finanzas MM USD eq.):** Q1 2027 `USD 17,316.38 M eq.` | Total 2027 `USD 72,655.36 M eq.`
-- **Intereses capitalizados H1 2026 (Finanzas `A.2.3`, `2026-01..2026-06`):** `24,401,605.16 MM ARS` (`USD 17,175.83 M`)
+- **Intereses capitalizados H1 2026 (Finanzas `A.2.3`, `2026-01..2026-09`):** `37,927,699.58 MM ARS` (`USD 26,296.47 M`)
 - **Intereses capitalizados OPC mensual:** `2026-09` = `4,809,000.0 MM ARS`
 
-## 11. Bloques Estructurales Restaurados (v7.3 → v7.5.1)
+## 11. Bloques Estructurales Restaurados (v7.3 → v7.6)
 
 ### Macro, FX, Tasas y Riesgo (`macro_balance.macro_fx_rates_risk`)
 
@@ -350,5 +348,94 @@
 
 - **Corte:** `2026-12-29` | **30d prom.:** `18660.22 MW` (`447.85 GWh/d`, temp `24.27 °C`)
 - **Últimos 7d vs 23d previos:** `18816.09 MW` vs `18612.78 MW` (`+1.09%`)
+
+## 14. Macro Proyectado DSGE `v3.1` (`dsge_financial_script_inputs`)
+
+| Escenario | PIB 2027 (%) | Ind. 2027 (%) | IPC Acum. (%) | IPC H1 m/m (%) | Deuda/PIB (%) | RIN Q4 (bn) | Res. Brutas Dic-27 (bn) | BADLAR Q4 TNA | EMBI Q4 (pb) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Escenario 1 — Presupuestario Ajustado | +2.42% | +0.20% | +17.56% | +1.46% | +68.82% | +5.99% | +49.49% | +18.31% | +460.00 |
+| Escenario 2 — Electoral Controlado | +2.13% | -0.42% | +27.29% | +1.98% | +72.94% | +1.32% | +44.91% | +25.98% | +820.00 |
+| Escenario 3 — Electoral Descontrolado | -1.86% | -4.29% | +41.24% | +2.57% | +84.02% | -7.61% | +35.97% | +41.98% | +1450.00 |
+| Baseline Incondicional | +1.77% | -0.38% | +26.64% | +1.96% | +69.93% | +4.97% | +48.56% | +26.76% | +567.00 |
+
+- **Estado `reservas_usd_bn` mensual:** `RECONSTRUCTED_V31_VIA_DELTA_RIN` — En DSGE v3.1, reservas_usd_bn se reconstruye de forma contablemente consistente anclada en 50.21 USD bn (dic-2026) siguiendo ΔRIN.
+
+## 15. Respuestas Rápidas `quick_decisions_v776` (Corte `2026-12-29`, `mav_status=PENDING_MANUAL_CSV`)
+
+| Tarjeta | Acción | Resumen | Validación |
+|---|---|---|---|
+| `Q1_PESOS_ROTATION` | **ROTAR** | Tramo 120d — Preferir TZXM7 (CER) sobre S16A7: breakeven 1.52% m/m está 0.23 pp debajo del REM (1.76%). | Validada OOS |
+| `Q2_LEGISLATION_ARB` | **ROTAR** | Spread AL35D/GD35D comprimido (+95.5 pb, Z60=-1.50, Z120=-0.36): preferir protección legal en GD35D (solo señal táctica 60d (120d neutral)). | Validada OOS |
+| `Q3_SOVEREIGN_DURATION` | **PREFERIR** | Horizonte 12m / Riesgo USD AMARILLO (47.0): priorizar tramo corto defensivo (GD30D/AL30D, ModDur 1.55). | Valuación relativa |
+| `Q4_USD_LADDER` | **PREFERIR** | Escalera en 3 tramos: <3m SHV/UST (5.06%) · 6–24m BPB8D strip (9.56%) · 24–72m ONs USD (7.31%, +225 pb vs UST). | Comparación financiera |
+| `Q5_COMPARE_TWO_ASSETS` | **PREFERIR** | En ventana 1A (USD), AL30D lideró en retorno (-20.16% vs -21.49%). | Comparación financiera |
+| `Q6_CORPORATE_FUNDING` | **PREFERIR** | A 30d, priorizar Caución BYMA 30d (24.18% TNA / 25.68% CFT neto) vs Adelanto CC (28.89% TNA / 34.96% CFT c/IVA; ahorro neto ≈ $381,201). | Comparación financiera |
+| `Q7_ADR_QUICK_VIEW` | **PREFERIR** | Táctica 1–3m (semanal): CRESY, SUPV, VIST, YPF | Posicional (mensual): CRESY, SUPV, VIST, YPF. | Referencia táctica |
+| `Q8_USD_CASH_DEPLOYMENT` | **PREFERIR** | Plazo medio (6m): base líquida SHV/Caución USD (2.00%) + BPB8D strip (9.56%). | Comparación financiera |
+| `Q9_FX_HEDGE` | **COBERTURA** | A 90d, preferir Dollar-Linked directo D31M7 (5.86% TIR oficial) sobre Sintético USD S16A7 + DLR (2.06% TEA; +380 pb). | Comparación financiera |
+| `Q10_FX_CHANNEL` | **COBERTURA** | ITCRM en 81.8 (percentil 7% desde 2019), brecha CCL 6.97%, canje CCL/MEP 5.51% y MEP/A3500 +1.38%. | Valuación relativa |
+| `Q11_HISTORICAL_STRESS` | **MONITOREAR** | Peor episodio simulado: Crisis Deuda jun-2022 (-19.12% USD) sobre cartera evaluada. | Stress histórico |
+| `Q12_ARS_VS_USD_FUNDING` | **PREFERIR** | A 30d, evaluar fondeo USD (2.02% TEA / 0.16% directo) solo con ingresos en dólares: breakeven FX 30.41% anual. | Comparación financiera |
+
+### `Q1` por plazo (`30d / 90d / 300d`) — Bandas de ejecución y `T-3`
+
+- **`Q1 [30d]` (PREFERIR):** Tramo corto (30d): priorizar S29E7 (30d, 28.80% TEA) como cash management; evitar duration CER en caja corta.
+  - En < 60 días no conviene asumir volatilidad de precio de BONCER (`TZXM7` vence en ~91d); S29E7 rinde 28.80% TEA directo.
+  - Curva LECAP corta (<60d, n=4): 28.80%–29.33% TEA.
+  - Límite máx. de entrada en S29E7 (cierre $109.38): **$109.55** vs Caución 30d neta | **$109.34** vs TAMAR (neto 1.5% TNA; bruto $109.48) | **$109.27** vs DLR (bruto $109.40). Si opera arriba, preferir PF 30d ≥ **24.1% TNA** o MM.
+  - Desarbitraje FX (30d): Sintético USD (S29E7 + DLR = 0.19% TEA) rinde +534 pb MENOS que el Dollar-Linked puro D29E7 (5.53% TIR oficial A3500).
+  - Sintético inverso ARS (D29E7 + venta DLR_2027-01, 30d): bruto +43.7 pb dir. (~35.67% TEA), menos fixing T-3 (30.0 pb) y costos 2 patas (20 pb) = **-6.3 pb dir. neto** (~27.84% TEA — pierde neto vs S29E7) [NO RECOMENDABLE en <60d: evaluar recién en 90–180d].
+
+- **`Q1 [90d]` (ROTAR):** Tramo 90d — Preferir TZXM7 (CER) sobre S16A7: breakeven 1.52% m/m está 0.23 pp debajo del REM (1.76%).
+  - Inflación breakeven TZXM7/S16A7: 1.52% m/m vs REM promedio 1.76% m/m (diferencial -0.23 pp).
+  - Banda de decisión: TZXM7 si BE < **1.61% m/m** | neutral entre 1.61%–2.01% | S16A7 si BE > **2.01% m/m**.
+  - Devengamiento directo: S16A7 rinde 29.48% TEA nominal vs TZXM7 CER + 8.00% real.
+  - Desarbitraje FX (90d): Sintético USD (S16A7 + DLR = 2.06% TEA) rinde +380 pb MENOS que el Dollar-Linked puro D31M7 (5.86% TIR oficial A3500).
+  - Sintético inverso ARS (D31M7 + venta DLR_2027-03, 91d): bruto +98.6 pb dir. (~34.42% TEA), menos fixing T-3 (28.5 pb) y costos 2 patas (20 pb) = **+50.1 pb dir. neto** (~32.01% TEA — supera neto vs S16A7) | BE salto A3500 en T-3: +0.50%.
+
+- **`Q1 [300d]` (PREFERIR):** Tramo largo (300d): priorizar cobertura real/cambiaria con TZXD7 (CER + 11.09% real) vs D30N7 (DL 7.29% USD oficial) ante riesgo de cruce electoral.
+  - BONCER largo TZXD7 (350d): CER + 11.09% real (ModDur 0.86).
+  - Futuro largo DLR_2027-11 (335d) descuenta 31.45% TEA de devaluación (prima electoral).
+  - Desarbitraje FX (300d): Sintético USD (S31G7 + DLR = 4.55% TEA) rinde +274 pb MENOS que el Dollar-Linked puro D30N7 (7.29% TIR oficial A3500).
+  - Sintético inverso ARS (D30N7 + venta DLR_2027-11, 335d): bruto +788.4 pb dir. (~41.03% TEA), menos fixing T-3 (32.6 pb) y costos 2 patas (20 pb) = **+735.8 pb dir. neto** (~40.44% TEA — supera neto vs S31G7) | BE salto A3500 en T-3: +7.36%.
+
+### `Q6` Fondeo PyME `CFT neto` (`$50M / 30d`, `IVA 21%` vs `10,5%`)
+- **`iva_21`:** Adelanto CC `34.96%` CFT TNA (`$1436585.0`) vs Caución BYMA `25.68%` CFT TNA (`$1055384.0`) | Ahorro neto caja **`$381201.0`** | Tasa máx. Caución **`33.46% TNA`**
+- **`iva_10_5`:** Adelanto CC `31.92%` CFT TNA (`$1311923.0`) vs Caución BYMA `25.68%` CFT TNA (`$1055384.0`) | Ahorro neto caja **`$256539.0`** | Tasa máx. Caución **`30.42% TNA`**
+
+## 16. Backtest Ciego de Decisiones (`2022-01-03 → 2026-09-30`, horizonte `63d`)
+
+| Tarjeta | Cortes | Hit Rate (%) | Ret. Elegido (%) | Ret. BM (%) | Alpha (pp) | Estado |
+|---|---:|---:|---:|---:|---:|---|
+| `Q10_FX_CHANNEL` | 56 | +60.70% | +1.07% | +3.37% | -2.30% | No supera BM |
+| `Q1_PESOS_ROTATION` | 56 | +75.00% | -1.99% | -2.60% | +0.61% | Validada (supera BM) |
+| `Q2_LEGISLATION_ARB` | 56 | +96.40% | +7.49% | +7.42% | +0.07% | En línea |
+| `Q3_SOVEREIGN_DURATION` | 56 | +50.00% | +6.81% | +7.12% | -0.31% | No supera BM |
+| `Q7_ADR_QUICK_VIEW` | 56 | +60.70% | +13.91% | +11.88% | +2.04% | Validada (supera BM) |
+
+## 17. Analítica Quant, Alertas de Mesa y Calendario (`portfolio_analytics_and_calendar`)
+
+| Serie / Perfil | CAGR (%) | Vol (%) | Sharpe | Sortino | Calmar | MaxDD (%) | VaR 95% 1d (%) | CVaR 95% 1d (%) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| equal_weight_adrs | +37.41% | +47.01% | +0.91% | +1.58% | +0.71% | -52.86% | -4.16% | -5.60% |
+| Pesos Conservador | +9.14% | +19.25% | +0.55% | +0.70% | +0.35% | -25.91% | -1.79% | -2.96% |
+| Conservador | +4.61% | +7.49% | +0.64% | +0.78% | +0.36% | -12.99% | -0.67% | -1.14% |
+| Moderado | +11.43% | +13.52% | +0.87% | +1.10% | +0.63% | -18.13% | -1.12% | -1.84% |
+| Agresivo | +15.26% | +18.98% | +0.84% | +1.21% | +0.60% | -25.61% | -1.74% | -2.62% |
+
+### Alertas de Mesa (`desk_alerts`)
+- **[MEDIA]** Carry ARS: VERDE CON CAUTELA (38.7): Alerta estructural: ALTA — Atraso cambiario real (score ITCRM=87.13).
+- **[MEDIA]** Riesgo USD en AMARILLO (47.0): EMBI=794.0 pb, US10Y=5.06% — selectividad en duration.
+- **[MEDIA]** Arbitraje AL35D/GD35D: Z-60d = -1.50: Spread actual +95.5 pb vs media 60d +126.1 pb (Por debajo de su media reciente).
+- **[BAJA]** 5 informe(s) esporádico(s) para revisar: Último dato: 2026-06-30 (183d > 130d). Revisar si salió nuevo informe trimestral de Deuda Pública (argentina.gob.ar/economia/finanzas/datos-trimestrales-de-la-deuda).
+
+- **Calendario de pagos:** `40` eventos en `90d` | `75` eventos en `180d`.
+
+## 18. Documentos BCRA Verificados (`agent_extractions`)
+
+- **`BCRA_B12695_BOPREAL_S1`** (`citations_verified=True`): https://www.bcra.gob.ar/archivos/Pdfs/comytexord/B12695.pdf
+- **`BCRA_B12999_BOPREAL_S4`** (`citations_verified=True`): https://www.bcra.gob.ar/archivos/Pdfs/comytexord/B12999.pdf
+- **`BCRA_REPO_2028`** (`citations_verified=True`): https://www.bcra.gob.ar/archivos/pdfs/noticias/bcra-repo-renovacion-total-hasta-2028.pdf
+- **`BCRA_SWAP_PBOC_RENOVACION`** (`citations_verified=True`): https://www.bcra.gob.ar/noticias/el-banco-central-de-la-republica-argentina-y-el-banco-de-la-republica-popular-de-china-renuevan-su-acuerdo-de-swap-y-extienden-el-plazo-de-3-a-5-anos/
 
 *Informe técnico determinístico (0 tokens) con fines informativos; no constituye recomendación de inversión.*

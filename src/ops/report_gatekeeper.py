@@ -404,6 +404,69 @@ def validate_report_packs(
         f"status={dp_status}, me_2027={dp_prof.get('tesoro_me_2027_musd')}, reservas_mm_usd={res_rows[0].get('ultimo') if res_rows else None}; desvíos={d10_issues}",
     )
 
+    # 11. Integración v7.7.6 + DSGE v3.0/v3.1 (4 escenarios, Q1..Q12, backtest ciego, analítica, 4 docs BCRA)
+    c11_issues: List[str] = []
+    dsge_sync_blk = market_pack.get("dsge_pack_sync") or {}
+    dsge_ver_sync = str(dsge_sync_blk.get("version") or "")
+    if dsge_ver_sync not in ("v3.0", "v3.1"):
+        c11_issues.append(f"dsge_pack_sync.version='{dsge_ver_sync}' no está en {{'v3.0','v3.1'}}")
+    expected_v3_ids = {
+        "escenario_1_presupuestario_ajustado",
+        "escenario_2_electoral_controlado",
+        "escenario_3_electoral_descontrolado",
+        "baseline_incondicional",
+    }
+    found_sc_ids = {str(sc.get("id")) for sc in scenarios if isinstance(sc, dict)}
+    if found_sc_ids != expected_v3_ids:
+        c11_issues.append(f"Escenarios DSGE v3.x inesperados: encontrados={sorted(found_sc_ids)}")
+
+    qd = market_pack.get("quick_decisions_v776") or {}
+    if not isinstance(qd, dict) or not qd.get("cards_12"):
+        c11_issues.append("quick_decisions_v776 ausente o sin cards_12")
+    else:
+        if qd.get("mav_status") not in ("PENDING_MANUAL_CSV", "LOADED"):
+            c11_issues.append(f"mav_status inválido: {qd.get('mav_status')}")
+        if not Path("data/manual_mav_cheques.csv").exists() and qd.get("mav_status") != "PENDING_MANUAL_CSV":
+            c11_issues.append("Sin CSV MAV pero mav_status != 'PENDING_MANUAL_CSV'")
+        q1t = qd.get("q1_by_tenor") or {}
+        for tk in ("30d", "90d", "300d"):
+            if tk not in q1t:
+                c11_issues.append(f"quick_decisions_v776.q1_by_tenor falta '{tk}'")
+        if "banda_ejecucion" not in ((q1t.get("30d") or {}).get("datos_clave") or {}):
+            c11_issues.append("Q1 [30d] sin banda_ejecucion")
+        q6i = qd.get("q6_by_iva") or {}
+        if "iva_21" not in q6i or "iva_10_5" not in q6i:
+            c11_issues.append("quick_decisions_v776.q6_by_iva incompleto")
+        cards_by_id = {c.get("decision_id"): c for c in qd.get("cards_12", []) if isinstance(c, dict)}
+        if "entry_low_60d_bps" not in ((cards_by_id.get("Q2_LEGISLATION_ARB") or {}).get("datos_clave") or {}):
+            c11_issues.append("Q2 sin banda neutral ±1.25σ (entry_low_60d_bps)")
+        if "brecha_mep_a3500_pct" not in ((cards_by_id.get("Q10_FX_CHANNEL") or {}).get("datos_clave") or {}):
+            c11_issues.append("Q10 sin brecha_mep_a3500_pct")
+        for req_id in ("Q8_USD_CASH_DEPLOYMENT", "Q9_FX_HEDGE"):
+            if req_id not in cards_by_id:
+                c11_issues.append(f"Falta {req_id} en quick_decisions_v776.cards_12")
+
+    dbr = market_pack.get("decisions_backtest_rolling") or {}
+    if not isinstance(dbr.get("summary"), list) or len(dbr["summary"]) != 5:
+        c11_issues.append(f"decisions_backtest_rolling.summary != 5 ({len(dbr.get('summary') or [])})")
+
+    pa = market_pack.get("portfolio_analytics_and_calendar") or {}
+    for pk in ("extended_metrics", "shock_heatmap_2d", "regime_correlations", "carry_and_rolldown", "event_calendar_90d_180d"):
+        if not pa.get(pk):
+            c11_issues.append(f"portfolio_analytics_and_calendar.{pk} ausente o vacío")
+
+    bdocs = dp.get("bcra_verified_docs") or []
+    verified_bdocs = [d for d in bdocs if isinstance(d, dict) and d.get("citations_verified") is True]
+    if len(verified_bdocs) < 4:
+        c11_issues.append(f"debt_profile_2027.bcra_verified_docs con citations_verified=True < 4 ({len(verified_bdocs)})")
+
+    _record(
+        "C11_V776_AND_DSGE_V30",
+        "Sincronía DSGE v3.0/v3.1, quick_decisions v7.7.6, backtest ciego, analítica y docs BCRA",
+        len(c11_issues) == 0,
+        f"dsge={dsge_ver_sync}, escenarios={len(scenarios)}, qd_cards={len(qd.get('cards_12', []))}, bt_cards={len(dbr.get('summary') or [])}, bcra_docs={len(verified_bdocs)}, mav_status={qd.get('mav_status')}; desvíos={c11_issues}",
+    )
+
     status = "PASS" if not blockers else "FAIL"
     return {
         "status": status,

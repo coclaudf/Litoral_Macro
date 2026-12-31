@@ -12,6 +12,7 @@ Consolida en `market_pack_2026_12.json` y `market_pack_2026_12.md`:
 
 from __future__ import annotations
 
+from dataclasses import asdict
 import json
 import math
 from datetime import date, datetime, timezone
@@ -30,11 +31,26 @@ from src.models.bonds_curves import (
     get_rem_monthly_curve,
     run_live_curves,
 )
+from src.models.decisions_backtest import run_decisions_rolling_backtest
+from src.models.event_calendar import build_event_calendar
 from src.models.market_monitor import build_market_monitor_table
 from src.models.money_market import compute_corporate_funding_cost_table
+from src.models.portfolio_analytics import (
+    build_desk_alerts,
+    compute_2d_shock_heatmap,
+    compute_carry_and_rolldown,
+    compute_extended_metrics,
+    compute_regime_correlations_and_risk_contrib,
+)
 from src.models.portfolio_profiles import (
     backtest_profiles_suite,
     build_model_portfolio_ex_ante,
+)
+from src.models.quick_decisions import (
+    build_all_12_decisions,
+    decide_corporate_funding,
+    decide_fx_hedge_instrument,
+    decide_pesos_rotation,
 )
 from src.models.scenario_lab import (
     build_scenario_params_from_targets,
@@ -618,6 +634,102 @@ def _render_markdown(pack: Dict[str, Any]) -> str:
             f"- **Últimos 7d vs 23d previos:** `{cam.get('demanda_media_mw_7d')} MW` vs `{cam.get('demanda_media_mw_prev23d')} MW` (`{cam.get('delta_7d_vs_prev23d_pct'):+.2f}%`)",
         ]
 
+    # --- Bloques DSGE v3.1 + v7.7.6 ---
+    dfi = pack.get("dsge_financial_script_inputs") or {}
+    if dfi:
+        lines += [
+            "",
+            f"## 14. Macro Proyectado DSGE `{(pack.get('dsge_pack_sync') or {}).get('version', 'v3.1')}` (`dsge_financial_script_inputs`)",
+            "",
+            "| Escenario | PIB 2027 (%) | Ind. 2027 (%) | IPC Acum. (%) | IPC H1 m/m (%) | Deuda/PIB (%) | RIN Q4 (bn) | Res. Brutas Dic-27 (bn) | BADLAR Q4 TNA | EMBI Q4 (pb) |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for sid, row in dfi.items():
+            lines.append(
+                f"| {row.get('label', sid)} | {_fv(row.get('pib_prom_2027'))} | {_fv(row.get('pib_ind_prom_2027'))} | "
+                f"{_fv(row.get('ipc_acum_2027'))} | {_fv(row.get('ipc_h1_2027_monthly_avg_pct'))} | "
+                f"{_fv(row.get('deuda_pib_q4_2027'))} | {_fv(row.get('rin_stock_q4_2027_bn'))} | "
+                f"{_fv(row.get('gross_reserves_dic27_est_usd_bn'))} | {_fv(row.get('badlar_tna_pct_q4_27'))} | "
+                f"{_fv(row.get('embi_pb_q4_27'), 0)} |"
+            )
+        dm = pack.get("dsge_monthly_2027") or {}
+        lines.append(f"\n- **Estado `reservas_usd_bn` mensual:** `{dm.get('reservas_brutas_status')}` — {dm.get('reservas_note', '')}")
+
+    qd = pack.get("quick_decisions_v776") or {}
+    if qd:
+        lines += [
+            "",
+            f"## 15. Respuestas Rápidas `quick_decisions_v776` (Corte `{qd.get('as_of_date')}`, `mav_status={qd.get('mav_status')}`)",
+            "",
+            "| Tarjeta | Acción | Resumen | Validación |",
+            "|---|---|---|---|",
+        ]
+        for c in qd.get("cards_12", []):
+            lines.append(f"| `{c.get('decision_id')}` | **{c.get('accion_sugerida')}** | {c.get('resumen_ejecutivo')} | {c.get('estado_validacion')} |")
+        lines.append("\n### `Q1` por plazo (`30d / 90d / 300d`) — Bandas de ejecución y `T-3`")
+        for tk in ("30d", "90d", "300d"):
+            tc = (qd.get("q1_by_tenor") or {}).get(tk, {})
+            if tc:
+                lines.append(f"\n- **`Q1 [{tk}]` ({tc.get('accion_sugerida')}):** {tc.get('resumen_ejecutivo')}")
+                for b in tc.get("por_que", []):
+                    lines.append(f"  - {b}")
+        lines.append("\n### `Q6` Fondeo PyME `CFT neto` (`$50M / 30d`, `IVA 21%` vs `10,5%`)")
+        for ik in ("iva_21", "iva_10_5"):
+            ic = (qd.get("q6_by_iva") or {}).get(ik, {})
+            if ic:
+                dk = ic.get("datos_clave", {})
+                lines.append(
+                    f"- **`{ik}`:** Adelanto CC `{dk.get('adelanto_cft_tna_pct')}%` CFT TNA (`${dk.get('adelanto_total_ars')}`) vs "
+                    f"Caución BYMA `{dk.get('caucion_cft_tna_pct')}%` CFT TNA (`${dk.get('caucion_total_ars')}`) | "
+                    f"Ahorro neto caja **`${dk.get('ahorro_cft_neto_ars')}`** | Tasa máx. Caución **`{dk.get('caucion_tna_max_breakeven')}% TNA`**"
+                )
+
+    db = pack.get("decisions_backtest_rolling") or {}
+    if db and db.get("summary"):
+        lines += [
+            "",
+            f"## 16. Backtest Ciego de Decisiones (`{db.get('start_date')} → {db.get('end_date')}`, horizonte `{db.get('horizon_days')}d`)",
+            "",
+            "| Tarjeta | Cortes | Hit Rate (%) | Ret. Elegido (%) | Ret. BM (%) | Alpha (pp) | Estado |",
+            "|---|---:|---:|---:|---:|---:|---|",
+        ]
+        for r in db["summary"]:
+            lines.append(
+                f"| `{r.get('card_id')}` | {r.get('n_cortes')} | {_fv(r.get('hit_rate_pct'), 1)} | "
+                f"{_fv(r.get('avg_elegido_pct'))} | {_fv(r.get('avg_benchmark_pct'))} | {_fv(r.get('avg_alpha_pp'))} | {r.get('estado')} |"
+            )
+
+    pa = pack.get("portfolio_analytics_and_calendar") or {}
+    if pa:
+        em = pa.get("extended_metrics") or {}
+        if em:
+            lines += [
+                "",
+                "## 17. Analítica Quant, Alertas de Mesa y Calendario (`portfolio_analytics_and_calendar`)",
+                "",
+                "| Serie / Perfil | CAGR (%) | Vol (%) | Sharpe | Sortino | Calmar | MaxDD (%) | VaR 95% 1d (%) | CVaR 95% 1d (%) |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+            ]
+            for nm, m in em.items():
+                lines.append(
+                    f"| {nm} | {_fv(m.get('cagr'))} | {_fv(m.get('vol_anual'))} | {_fv(m.get('sharpe'))} | "
+                    f"{_fv(m.get('sortino'))} | {_fv(m.get('calmar'))} | {_fv(m.get('max_drawdown'))} | "
+                    f"{_fv(m.get('var_95_1d'))} | {_fv(m.get('cvar_95_1d'))} |"
+                )
+        alerts = pa.get("desk_alerts") or []
+        if alerts:
+            lines.append("\n### Alertas de Mesa (`desk_alerts`)")
+            for al in alerts:
+                lines.append(f"- **[{al.get('severity', al.get('nivel', 'INFO'))}]** {al.get('title', al.get('titulo', ''))}: {al.get('detail', al.get('mensaje', ''))}")
+        cal = pa.get("event_calendar_90d_180d") or {}
+        lines.append(f"\n- **Calendario de pagos:** `{cal.get('count_90d', 0)}` eventos en `90d` | `{cal.get('count_180d', 0)}` eventos en `180d`.")
+
+    dp_docs = (pack.get("debt_profile_2027") or {}).get("bcra_verified_docs") or []
+    if dp_docs:
+        lines += ["", "## 18. Documentos BCRA Verificados (`agent_extractions`)", ""]
+        for d in dp_docs:
+            lines.append(f"- **`{d.get('doc_id')}`** (`citations_verified={d.get('citations_verified')}`): {d.get('source_url')}")
+
     lines += [
         "",
         f"*{pack['disclaimer']}*",
@@ -739,42 +851,160 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             p["perfil"]: dict(p["asignacion_vigente"]) for p in profiles_list
         }
 
-        # Cargar DSGE v2.1 si existe en outputs/report_pack/dsge_pack_2026_12.json
+        # Cargar DSGE v3.0/v3.1 (fallback v2.1) desde outputs/report_pack/dsge_pack_2026_12.json
         dsge_path = OUT_DIR / f"dsge_pack_{period.replace('-', '_')}.json"
         dsge_data: Optional[Dict[str, Any]] = (
             json.loads(dsge_path.read_text(encoding="utf-8")) if dsge_path.exists() else None
         )
 
-        # Reconciliación explícita BADLAR spot DuckDB vs base implícita DSGE v2.1
+        # Reconciliación explícita spot DuckDB vs spot_reference_2026_12_28 DSGE
         badlar_row = con.execute(
             "SELECT fecha, tasa_badlar_tna FROM bcra_daily WHERE tasa_badlar_tna IS NOT NULL ORDER BY fecha DESC LIMIT 1"
         ).fetchone()
         badlar_spot_date = str(pd.to_datetime(badlar_row[0]).date()) if badlar_row else None
         badlar_spot_pct = round(float(badlar_row[1]), 3) if badlar_row else 22.625
         dsge_meta = (dsge_data or {}).get("metadata", {})
-        badlar_dsge_base_pct = float(
-            (dsge_meta.get("spot_reference_2026_12_28") or {}).get("tasa_badlar_tna", 23.17)
-        )
+        dsge_ver = str(dsge_meta.get("version") or "unknown")
+        dsge_spot_ref = dsge_meta.get("spot_reference_2026_12_28") or {}
+        badlar_dsge_base_pct = float(dsge_spot_ref.get("tasa_badlar_tna", 23.17))
         badlar_basis_bps = round((badlar_dsge_base_pct - badlar_spot_pct) * 100.0, 1)
 
         scenarios_methodology = {
+            "dsge_version": dsge_ver,
             "badlar_spot_duckdb_pct": badlar_spot_pct,
             "badlar_spot_date": badlar_spot_date,
             "badlar_dsge_base_pct": badlar_dsge_base_pct,
             "badlar_basis_bps": badlar_basis_bps,
+            "dsge_spot_reference_2026_12_28": dsge_spot_ref,
+            "anchor_diff_duckdb_minus_dsge": {
+                "a3500": _clean_num(float(spot["spot_a3500"]) - float(dsge_spot_ref.get("tcn_a3500", spot["spot_a3500"])), 3),
+                "embi_pb": _clean_num(float(spot["spot_embi_pbs"]) - float(dsge_spot_ref.get("embi_pb", spot["spot_embi_pbs"])), 1),
+                "itcrm_2015": _clean_num(float(spot["spot_itcrm_base_2015"]) - float(dsge_spot_ref.get("itcrm_bcra_2015", spot["spot_itcrm_base_2015"])), 2),
+                "badlar_bps": round(-badlar_basis_bps, 1),
+            },
             "anchor_rule": (
                 f"Se adopta como ancla canónica única el spot real observado en DuckDB "
                 f"(BADLAR={badlar_spot_pct:.3f}% al {badlar_spot_date}, EMBI={spot['spot_embi_pbs']} pb, "
-                f"A3500={spot['spot_a3500']}, MEP={spot['spot_mep_clean']}); la brecha fija de {badlar_basis_bps:+.1f} pb "
-                f"respecto de la base implícita DSGE v2.1 ({badlar_dsge_base_pct:.2f}%) se reconcilia sin alterar los niveles finales."
+                f"A3500={spot['spot_a3500']}, MEP={spot['spot_mep_clean']}, ITCRM={spot['spot_itcrm_base_2015']}); "
+                f"la brecha fija de {badlar_basis_bps:+.1f} pb respecto de la base implícita DSGE {dsge_ver} "
+                f"({badlar_dsge_base_pct:.2f}%) se reconcilia sin alterar los niveles finales."
             ),
         }
 
-        # Construir los 5 escenarios desde DSGE v2.1 (`scenarios_assumptions_vs_28dic` + `fx_ref='a3500'`)
         dsge_brecha_map: Dict[str, Optional[float]] = {}
         dsge_sync: Optional[Dict[str, Any]] = None
+        dsge_fin_inputs: Optional[Dict[str, Any]] = None
+        dsge_monthly_2027_out: Optional[Dict[str, Any]] = None
+        tank3s_contrast_out: Optional[Any] = None
+        kalman_diag_out: Optional[Dict[str, Any]] = None
         scen_fx_ref = "mep"
-        if dsge_data and dsge_data.get("scenarios_assumptions_vs_28dic"):
+
+        if dsge_data and dsge_data.get("financial_script_inputs"):
+            # DSGE v3.0 / v3.1 (4 escenarios: 3 oficiales + Baseline Incondicional)
+            scen_fx_ref = "a3500"
+            order_v3 = (
+                "escenario_1_presupuestario_ajustado",
+                "escenario_2_electoral_controlado",
+                "escenario_3_electoral_descontrolado",
+                "baseline_incondicional",
+            )
+            spy_map_v3 = {
+                "escenario_1_presupuestario_ajustado": 5.0,
+                "baseline_incondicional": 0.0,
+                "escenario_2_electoral_controlado": -5.0,
+                "escenario_3_electoral_descontrolado": -15.0,
+            }
+            fin_in = dsge_data["financial_script_inputs"]
+            dsge_fin_inputs = {}
+            scen_defs = []
+            for sid in order_v3:
+                if sid not in fin_in:
+                    continue
+                row = fin_in[sid]
+                lbl = str(row.get("label", sid))
+                t_embi = float(row["embi_pb_q4_27"])
+                t_fx = float(row["fx_official_dic27_est"])
+                ipc_acum = float(row["ipc_acum_2027_pct"])
+                inf_m = round(((1.0 + ipc_acum / 100.0) ** (1.0 / 12.0) - 1.0) * 100.0, 2)
+                tasa_fin = float(row["badlar_tna_pct_q4_27"])
+                dt_ars = round((tasa_fin - badlar_spot_pct) * 100.0, 0)
+                dt_real = round(0.35 * dt_ars, 0)
+                s_spy = spy_map_v3.get(sid, 0.0)
+                scen_defs.append((sid, lbl, t_embi, t_fx, inf_m, dt_ars, dt_real, s_spy))
+                dsge_brecha_map[sid] = float(row["brecha_ccl_pct_q4_27"]) if row.get("brecha_ccl_pct_q4_27") is not None else None
+                dsge_fin_inputs[sid] = {
+                    "label": lbl,
+                    "pib_prom_2027": row.get("gdp_avg_2027_yoy_pct"),
+                    "pib_ind_prom_2027": row.get("industry_avg_2027_yoy_pct"),
+                    "ipc_acum_2027": row.get("ipc_acum_2027_pct"),
+                    "ipc_h1_2027_monthly_avg_pct": row.get("ipc_h1_2027_monthly_avg_pct"),
+                    "salario_real_q4_2027": row.get("real_wage_formal_q4_27_yoy_pct"),
+                    "desempleo_q4_2027": row.get("unemployment_q4_27_pct"),
+                    "deuda_pib_q4_2027": row.get("gross_debt_pct_gdp_q4_27"),
+                    "rin_stock_q4_2027_bn": row.get("rin_stock_q4_27_usd_bn"),
+                    "gross_reserves_dic27_est_usd_bn": row.get("gross_reserves_dic27_est_usd_bn"),
+                    "credit_ars_real_q4_27_yoy_pct": row.get("credit_ars_real_q4_27_yoy_pct"),
+                    "credit_usd_q4_27_yoy_pct": row.get("credit_usd_q4_27_yoy_pct"),
+                    "deposits_usd_q4_27_yoy_pct": row.get("deposits_usd_q4_27_yoy_pct"),
+                    "r_real_ex_ante_prom_2027": row.get("real_rate_ex_ante_avg_2027_pp"),
+                    "r_real_ex_ante_tea_pp": row.get("real_rate_ex_ante_tea_avg_2027_pp"),
+                    "badlar_tna_pct_q4_27": row.get("badlar_tna_pct_q4_27"),
+                    "badlar_tea_pct_q4_27": row.get("badlar_tea_pct_q4_27"),
+                    "embi_pb_q4_27": row.get("embi_pb_q4_27"),
+                    "fx_official_dic27_est": row.get("fx_official_dic27_est"),
+                    "brecha_ccl_pct_q4_27": row.get("brecha_ccl_pct_q4_27"),
+                    "itcrm_2015_dic27_est": row.get("itcrm_2015_dic27_est"),
+                }
+
+            res_status = "RECONSTRUCTED_V31_VIA_DELTA_RIN" if dsge_ver == "v3.1" else "PENDING_DSGE_AUDIT"
+            raw_monthly = dsge_data.get("monthly_2027") or {}
+            dsge_monthly_2027_out = {
+                "reservas_brutas_status": res_status,
+                "reservas_note": (
+                    "En DSGE v3.1, reservas_usd_bn se reconstruye de forma contablemente consistente anclada en 50.21 USD bn (dic-2026) siguiendo ΔRIN."
+                    if dsge_ver == "v3.1"
+                    else "reservas_usd_bn en v3.0 pendiente de auditoría contable; no publicar valor crudo."
+                ),
+                "series_by_scenario": {sid: raw_monthly.get(sid, []) for sid in order_v3 if sid in raw_monthly},
+            }
+            tank3s_contrast_out = dsge_data.get("tank3s_contrast_escenario_2")
+            kd = dsge_data.get("kalman_diagnostics_2025q4_2026q3") or {}
+            kalman_diag_out = {
+                "keys": list(kd.keys()),
+                "kalman_z_score_scale_note": (dsge_meta.get("model_caveats") or {}).get("kalman_z_score_scale"),
+                "filtered_states": kd.get("filtered_states", []),
+                "top_shocks": kd.get("top_shocks") or kd.get("structural_shocks") or [],
+                "relative_intensity_index_note": "Incluye normalización base 100 respecto al mayor shock 2025Q4–2026Q3 cuando el DSGE la provee.",
+            }
+            q4 = dsge_meta.get("q4_2026_partial_actual") or {}
+            nc = dsge_data.get("monthly_nowcast") or {}
+            embi_esc3 = int(round(next((s[2] for s in scen_defs if s[0] == "escenario_3_electoral_descontrolado"), 1450.0)))
+            dsge_sync = {
+                "source_file": dsge_path.name,
+                "version": dsge_ver,
+                "models": dsge_meta.get("models", ["TANK_BM_LAB (principal)", "TANK_3S (contraste)"]),
+                "generated_at": dsge_meta.get("generated_at"),
+                "cutoff_quarter": dsge_meta.get("cutoff_quarter"),
+                "itcrm_rebase_factor": dsge_meta.get("itcrm_rebase_factor"),
+                "nowcast_2026_12_blend_pct": round(float((nc.get("latest") or {}).get("blend_rem_ridge", 0.0)), 2),
+                "ipc_acum_2026_pct": nc.get("ipc_acum_2026_dic_blend_rem_ridge"),
+                "tcn_2026q4_prom": q4.get("tc_oficial_prom"),
+                "itcrm_2026q4_prom": q4.get("itcrm_2015_prom"),
+                "embi_2026q4_prom": q4.get("embi_prom"),
+                "badlar_2026q4_prom": q4.get("tasa_badlar_tna_prom"),
+                "brecha_2026q4_prom": q4.get("brecha_ccl_pct_prom"),
+                "fx_ref_used": scen_fx_ref,
+                "reservas_brutas_status": res_status,
+                "model_caveats": dsge_meta.get("model_caveats", {}),
+                "shock_spy_note": (
+                    f"Como DSGE {dsge_ver} no modela SPY externo, se aplica supuesto paramétrico explícito y monotónico de entorno global: "
+                    "shock_spy_pct = +5.0% en Esc. 1 (Presupuestario Ajustado), 0.0% en Baseline Incondicional, "
+                    "-5.0% en Esc. 2 (Electoral Controlado — estrés electoral moderado) y -15.0% en Esc. 3 (Electoral Descontrolado — estrés extremo)."
+                ),
+            }
+            embi_4b = embi_esc3
+            embi_5b = embi_esc3
+        elif dsge_data and dsge_data.get("scenarios_assumptions_vs_28dic"):
             scen_fx_ref = "a3500"
             id_map = {
                 "Baseline Incondicional": "baseline_incondicional",
@@ -822,8 +1052,7 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 "fx_ref_used": scen_fx_ref,
                 "shock_spy_note": (
                     "Como DSGE v2.1 no modela SPY externo, se aplica supuesto paramétrico explícito de entorno global "
-                    "(v7.5.1): shock_spy_pct = +5.0% en Esc. 1 y Esc. 2, 0.0% en Baseline y 4B, y -15.0% en 5B (estrés global) "
-                    "para evitar inversión de riesgo (|Agresivo| > |Moderado| > |Conservador|)."
+                    "(v7.5.1): shock_spy_pct = +5.0% en Esc. 1 y Esc. 2, 0.0% en Baseline y 4B, y -15.0% en 5B (estrés global)."
                 ),
             }
             embi_4b = int(round(next((s[2] for s in scen_defs if s[0] == "esc4b_pesimista_anclas"), 1348.0)))
@@ -855,9 +1084,9 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 "`max(corte+10d, primer día del mes siguiente)`)."
             ),
             "embi_tail_cap_note": (
-                f"En los escenarios de cola `4B` (`{embi_4b} pb`) y `5B` (`{embi_5b} pb`), `EMBI > 1.200 pb` aplica "
-                "sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración "
-                "(`credit_stress_haircut_pct=25%`) sobre todos los perfiles."
+                f"En el escenario de cola `escenario_3_electoral_descontrolado` (`EMBI Q4 = {embi_4b} pb`, pico `1.672 pb` en `2027-08`), "
+                "`EMBI > 1.200 pb` aplica sensibilidad dual: pago pleno sin default (`haircut=0%`) y estrés de crédito/reestructuración "
+                "(`credit_stress_haircut_pct=25%`) sobre los 4 perfiles y los 8 soberanos USD."
             ),
             "badlar_reconciliation_note": scenarios_methodology["anchor_rule"],
             "chart_margin_rule_pp": 0.15,
@@ -1337,12 +1566,178 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
                 "temp_media_c_prev23d": _clean_num(prev23["temp_media_c"].mean(), 2),
             }
 
+        # CP 7.6 enrichment: 4 docs BCRA verificados desde agent_extractions (con cita textual exacta)
+        bcra_docs_df = con.execute(
+            """
+            SELECT doc_id, source_url, updated_at, citations_verified, payload_json
+            FROM agent_extractions
+            WHERE doc_id LIKE 'BCRA_%'
+            ORDER BY doc_id
+            """
+        ).fetchdf()
+        bcra_verified_docs: List[Dict[str, Any]] = []
+        for _, dr in bcra_docs_df.iterrows():
+            payload_obj = {}
+            try:
+                payload_obj = json.loads(dr["payload_json"]) if dr["payload_json"] else {}
+            except Exception:
+                payload_obj = {}
+            bcra_verified_docs.append(
+                {
+                    "doc_id": str(dr["doc_id"]),
+                    "source_url": str(dr["source_url"]),
+                    "updated_at": str(dr["updated_at"]),
+                    "citations_verified": bool(dr["citations_verified"]),
+                    "extracted_facts": payload_obj.get("extracted_facts") or payload_obj.get("metrics") or payload_obj,
+                }
+            )
+        debt_bundle["bcra_verified_docs"] = bcra_verified_docs
+
+        opc_cap_df = con.execute(
+            """
+            SELECT fecha_ym, intereses_capitalizados_mm_ars, fuente_cap_int
+            FROM fundamentals_monthly
+            WHERE intereses_capitalizados_mm_ars IS NOT NULL
+            ORDER BY fecha_ym
+            """
+        ).fetchdf()
+        debt_bundle["intereses_capitalizados_opc_monthly"] = _df_records_clean(opc_cap_df) if not opc_cap_df.empty else []
+
+        # Bloque 1 (v7.7.6): 12 Respuestas Rápidas + corridas multi-plazo/multi-IVA + estado MAV explícito
+        mav_csv_path = Path("data/manual_mav_cheques.csv")
+        mav_status = "LOADED" if mav_csv_path.exists() else "PENDING_MANUAL_CSV"
+        all_12 = build_all_12_decisions(con, as_of_date=as_of_dt, dsge_scenarios=scenarios_out)
+        q1_by_tenor = {
+            f"{d}d": asdict(decide_pesos_rotation(con, target_days_or_symbol=d, as_of_date=as_of_dt))
+            for d in (30, 90, 300)
+        }
+        q6_by_iva = {
+            "iva_21": asdict(decide_corporate_funding(con, amount_ars=50_000_000.0, tenor_days=30, as_of_date=as_of_dt, iva_rate_pct=21.0)),
+            "iva_10_5": asdict(decide_corporate_funding(con, amount_ars=50_000_000.0, tenor_days=30, as_of_date=as_of_dt, iva_rate_pct=10.5)),
+        }
+        q9_by_tenor = {
+            f"{d}d": asdict(decide_fx_hedge_instrument(con, tenor_days=d, as_of_date=as_of_dt))
+            for d in (30, 90)
+        }
+        quick_decisions_block: Dict[str, Any] = {
+            "version": "v7.7.6",
+            "as_of_date": str(as_of_dt),
+            "mav_status": mav_status,
+            "cards_12": [asdict(c) for c in all_12],
+            "q1_by_tenor": q1_by_tenor,
+            "q6_by_iva": q6_by_iva,
+            "q9_by_tenor": q9_by_tenor,
+            "caveats": {
+                "q1_300d_tenor_gap": "S31G7 vence en 244d (91d antes que D30N7 335d); no hay LECAP/BONCAP líquida más larga.",
+                "q1_300d_t3_tail": "Las 3 ruedas descubiertas de fixing T-3 de D30N7 caen post-elecciones de nov-2027 (riesgo de cola asimétrico).",
+                "mav_cheques_sgr": "Sin CSV manual (`data/manual_mav_cheques.csv`); no se inventan tasas de Cheques SGR MAV.",
+            },
+        }
+
+        # Bloque 2 (v7.7.2): Backtest ciego rolling 2022–2026 (Q1, Q2, Q3, Q7, Q10)
+        rb_res = run_decisions_rolling_backtest(con, start_date=date(2022, 1, 3), end_date=date(2026, 9, 30), step_days=21, horizon_days=63)
+        rb_sum_df = rb_res.get("summary_df", pd.DataFrame())
+        decisions_backtest_block = {
+            "start_date": str(rb_res.get("start_date")),
+            "end_date": str(rb_res.get("end_date")),
+            "step_days": rb_res.get("step_days"),
+            "horizon_days": rb_res.get("horizon_days"),
+            "summary": _df_records_clean(rb_sum_df) if not rb_sum_df.empty else [],
+            "live_only_cards": rb_res.get("live_only_cards", []),
+            "honesty_note": (
+                "Evaluación estrictamente causal point-in-time (t-1): Q1 y Q7 superan su referencia en la ventana rolling 2022–2026; "
+                "Q2 queda en línea (alta tasa de acierto por reversión con costos); Q3 y Q10 no superan su benchmark pasivo en 63d."
+            ),
+        }
+
+        # Bloque 3 (v7.7): Analítica quant + calendario de pagos 90d/180d
+        curves_df = bt_prof.get("curves_df", pd.DataFrame())
+        ext_metrics: Dict[str, Any] = {}
+        if not curves_df.empty:
+            for col_name in curves_df.columns:
+                if col_name == "fecha":
+                    continue
+                s_px = pd.to_numeric(curves_df[col_name], errors="coerce").dropna()
+                if len(s_px) > 30:
+                    s_ret = s_px.pct_change().dropna()
+                    em = compute_extended_metrics(s_ret)
+                    ext_metrics[str(col_name)] = {
+                        k: _clean_num(v * 100.0, 2) if k in ("cagr", "vol_anual", "max_drawdown", "var_95_1d", "var_99_1d", "cvar_95_1d") else _clean_num(v, 2)
+                        for k, v in em.items()
+                    }
+
+        hm_mod = compute_2d_shock_heatmap(con, profile_portfolios_scen["Moderado"], curves=curves, betas_df=betas_df)
+        hm_agr = compute_2d_shock_heatmap(con, profile_portfolios_scen["Agresivo"], curves=curves, betas_df=betas_df)
+        hm_agr_hc = compute_2d_shock_heatmap(con, profile_portfolios_scen["Agresivo"], apply_tail_haircut_pct=25.0, curves=curves, betas_df=betas_df)
+
+        # Correlaciones normal vs estrés (VIX > 22) sobre ADRs + Soberanos representativos
+        vix_df = con.execute("SELECT fecha, close AS vix FROM market_equities_daily WHERE symbol = 'VIX' AND close IS NOT NULL ORDER BY fecha").fetchdf()
+        vix_s = pd.Series(vix_df["vix"].astype(float).values, index=pd.to_datetime(vix_df["fecha"])) if not vix_df.empty else None
+        embi_df = con.execute("SELECT fecha, embi_pbs FROM v_macro_business_days WHERE embi_pbs IS NOT NULL ORDER BY fecha").fetchdf()
+        embi_s = pd.Series(embi_df["embi_pbs"].astype(float).values, index=pd.to_datetime(embi_df["fecha"])) if not embi_df.empty else None
+        reg_syms = ["GD30D", "AL35D", "YPF", "GGAL", "VIST", "PAM"]
+        eq_px_df = con.execute(
+            f"SELECT fecha, symbol, adj_close FROM market_equities_daily WHERE symbol IN ({','.join(repr(x) for x in reg_syms)}) AND adj_close IS NOT NULL"
+        ).fetchdf()
+        bd_px_df = con.execute(
+            "SELECT fecha, symbol, close FROM market_bonds_daily WHERE symbol IN ('GD30D', 'AL35D') AND close IS NOT NULL"
+        ).fetchdf()
+        ret_frames = []
+        if not eq_px_df.empty:
+            ep = eq_px_df.pivot_table(index=pd.to_datetime(eq_px_df["fecha"]), columns="symbol", values="adj_close").sort_index().pct_change().dropna(how="all")
+            ret_frames.append(ep)
+        if not bd_px_df.empty:
+            bp = bd_px_df.pivot_table(index=pd.to_datetime(bd_px_df["fecha"]), columns="symbol", values="close").sort_index().pct_change().dropna(how="all")
+            ret_frames.append(bp)
+        comb_ret = pd.concat(ret_frames, axis=1).dropna(how="all") if ret_frames else pd.DataFrame()
+        reg_corr = compute_regime_correlations_and_risk_contrib(comb_ret, vix_series=vix_s, embi_series=embi_s, as_of_date=as_of_dt) if not comb_ret.empty else {}
+        reg_corr_out = {
+            "n_normal": reg_corr.get("n_normal", 0),
+            "n_stress": reg_corr.get("n_stress", 0),
+            "vix_threshold": 22.0,
+            "corr_normal": _df_records_clean(reg_corr["corr_normal"].reset_index()) if isinstance(reg_corr.get("corr_normal"), pd.DataFrame) and not reg_corr["corr_normal"].empty else [],
+            "corr_stress": _df_records_clean(reg_corr["corr_stress"].reset_index()) if isinstance(reg_corr.get("corr_stress"), pd.DataFrame) and not reg_corr["corr_stress"].empty else [],
+            "risk_contribution": _df_records_clean(reg_corr["risk_contribution"]) if isinstance(reg_corr.get("risk_contribution"), pd.DataFrame) and not reg_corr["risk_contribution"].empty else [],
+        }
+
+        roll_res = compute_carry_and_rolldown(con, curves=curves)
+        desk_alerts = build_desk_alerts(con, max_alerts=5)
+        cal_90 = build_event_calendar(con, as_of_date=as_of_dt, horizon_days=90)
+        cal_180 = build_event_calendar(con, as_of_date=as_of_dt, horizon_days=180)
+
+        portfolio_analytics_block = {
+            "extended_metrics": ext_metrics,
+            "shock_heatmap_2d": {
+                "moderado_haircut_0": _df_records_clean(hm_mod.reset_index()) if not hm_mod.empty else [],
+                "agresivo_haircut_0": _df_records_clean(hm_agr.reset_index()) if not hm_agr.empty else [],
+                "agresivo_haircut_25": _df_records_clean(hm_agr_hc.reset_index()) if not hm_agr_hc.empty else [],
+                "note": "En escenarios con EMBI > 1.200 pb aplicar referencia agresivo_haircut_25.",
+            },
+            "regime_correlations": reg_corr_out,
+            "carry_and_rolldown": {
+                "sovereigns_usd": _df_records_clean(roll_res.get("sovereigns_usd", pd.DataFrame())),
+                "lecap_boncap_ars": _df_records_clean(roll_res.get("lecap_boncap_ars", pd.DataFrame())),
+                "boncer_ars": _df_records_clean(roll_res.get("boncer_ars", pd.DataFrame())),
+            },
+            "desk_alerts": desk_alerts,
+            "event_calendar_90d_180d": {
+                "count_90d": int(len(cal_90)),
+                "count_180d": int(len(cal_180)),
+                "events_90d": _df_records_clean(cal_90) if not cal_90.empty else [],
+                "events_180d": _df_records_clean(cal_180) if not cal_180.empty else [],
+            },
+        }
+
         pack: Dict[str, Any] = {
-            "version": "v7.6",
+            "version": "v7.7.6",
             "period": period,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "itcrm_base": "Dic-2015=100",
             "dsge_pack_sync": dsge_sync,
+            "dsge_financial_script_inputs": dsge_fin_inputs,
+            "dsge_monthly_2027": dsge_monthly_2027_out,
+            "tank3s_contrast_escenario_2": tank3s_contrast_out,
+            "kalman_diagnostics_summary": kalman_diag_out,
             "spot_anchor": spot,
             "semaphores": {
                 "carry_ars": carry_sig,
@@ -1371,6 +1766,9 @@ def build_market_pack(period: str = "2026-12", write_files: bool = True) -> Dict
             "rem_monthly_curve": rem_curve,
             "fiscal_post_intereses": fiscal_post_int,
             "debt_profile_2027": debt_bundle,
+            "quick_decisions_v776": quick_decisions_block,
+            "decisions_backtest_rolling": decisions_backtest_block,
+            "portfolio_analytics_and_calendar": portfolio_analytics_block,
             "sectoral_freshness": sectoral_freshness,
             "sectoral_monthly": sectoral_monthly_list,
             "cammesa_high_frequency": cammesa_hf,

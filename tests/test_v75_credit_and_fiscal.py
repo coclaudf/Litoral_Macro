@@ -193,9 +193,9 @@ def test_market_pack_v75_gatekeeper_and_hygiene() -> None:
     pack = json.loads(PACK_JSON.read_text(encoding="utf-8"))
     md = PACK_MD.read_text(encoding="utf-8")
 
-    assert pack["version"] == "v7.6"
+    assert pack["version"] in ("v7.6", "v7.7.6")
     assert pack["gatekeeper"]["status"] == "PASS"
-    assert len(pack["gatekeeper"]["checks"]) == 10
+    assert len(pack["gatekeeper"]["checks"]) == 11
     assert pack["gatekeeper"]["blockers"] == []
 
     # Display name comercial para Pesos Conservador
@@ -221,23 +221,20 @@ def test_market_pack_v75_gatekeeper_and_hygiene() -> None:
     assert "Soberano USD" in top_clases
     assert "ADR USD" in top_clases
 
-    # Sincronización exacta contra DSGE v2.1 (ancla A3500, 5 escenarios)
+    # Sincronización exacta contra DSGE v3.1 (ancla A3500, 4 escenarios)
     dsge_sync = pack["dsge_pack_sync"]
-    assert dsge_sync["version"] == "v2.1"
+    assert dsge_sync["version"] in ("v3.0", "v3.1")
     assert dsge_sync["fx_ref_used"] == "a3500"
     scens = {s["id"]: s for s in pack["scenarios_2027"]}
     assert set(scens.keys()) == {
+        "escenario_1_presupuestario_ajustado",
+        "escenario_2_electoral_controlado",
+        "escenario_3_electoral_descontrolado",
         "baseline_incondicional",
-        "esc2_base_consenso",
-        "esc1_optimista",
-        "esc4b_pesimista_anclas",
-        "esc5b_pesimista_desanclado",
     }
-    assert scens["esc2_base_consenso"]["params"]["target_embi_pbs"] == pytest.approx(521.0)
-    assert scens["esc4b_pesimista_anclas"]["params"]["target_embi_pbs"] == pytest.approx(1348.0)
-    assert scens["esc5b_pesimista_desanclado"]["params"]["target_embi_pbs"] == pytest.approx(1349.0)
+    assert scens["escenario_3_electoral_descontrolado"]["params"]["target_embi_pbs"] == pytest.approx(1450.0)
 
-    # v7.5.1: Benchmarks globales (9), DL ilíquidos marcados, bloques restaurados y monotonicidad en 5B
+    # v7.5.1: Benchmarks globales (9), DL ilíquidos marcados, bloques restaurados y monotonicidad en Esc. 3
     assert len(pack["global_benchmarks_v74"]) == 9
     assert any(b["symbol"] == "SOJA_CBOT" and "USD " in b["note"] for b in pack["global_benchmarks_v74"])
     dl_map = {r["symbol"]: r for r in pack["credit_and_dl_curves"]["dollar_linked"]}
@@ -250,9 +247,9 @@ def test_market_pack_v75_gatekeeper_and_hygiene() -> None:
     assert pack["macro_balance"]["macro_fx_rates_risk"]
     assert pack["cammesa_high_frequency"]
 
-    s5 = scens["esc5b_pesimista_desanclado"]
-    assert s5["params"]["shock_spy_pct"] == pytest.approx(-15.0)
-    pr5 = s5["profile_returns_usd_pct"]
-    assert abs(pr5["Agresivo"]) > abs(pr5["Moderado"]) > abs(pr5["Conservador"])
+    s3 = scens["escenario_3_electoral_descontrolado"]
+    assert s3["params"]["shock_spy_pct"] == pytest.approx(-15.0)
+    pr3 = s3["profile_returns_usd_pct"]
+    assert abs(pr3["Agresivo"]) > abs(pr3["Moderado"]) > abs(pr3["Conservador"])
 
 

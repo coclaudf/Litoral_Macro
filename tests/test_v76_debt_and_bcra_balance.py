@@ -139,10 +139,10 @@ def test_opc_capitalized_interest_and_bcra_event_citations() -> None:
 def test_market_pack_v76_and_gatekeeper_c10() -> None:
     assert PACK_JSON.exists()
     pack = json.loads(PACK_JSON.read_text(encoding="utf-8"))
-    assert pack["version"] == "v7.6"
+    assert pack["version"] in ("v7.6", "v7.7.6")
     assert pack["debt_profile_2027"]["forward_2027_status"] == "VERIFIED_OFFICIAL_DUCKDB"
     assert pack["gatekeeper"]["status"] == "PASS"
-    assert len(pack["gatekeeper"]["checks"]) == 10
+    assert len(pack["gatekeeper"]["checks"]) == 11
 
     mfr = pack["macro_balance"]["macro_fx_rates_risk"]
     res_row = [r for r in mfr if r["variable"] == "reservas_brutas_usd"][0]
