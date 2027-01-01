@@ -1,8 +1,8 @@
 {
-  "exported_at_utc": "2026-12-31T02:59:18.901686+00:00",
+  "exported_at_utc": "2027-01-01T03:05:21.675236+00:00",
   "quality_status": "YELLOW",
-  "total_bytes": 1747506,
-  "total_mb": 1.667,
+  "total_bytes": 1747238,
+  "total_mb": 1.666,
   "tables": {
     "ar_business_calendar": {
       "rows": 1979,
@@ -10,8 +10,8 @@
       "file": "ar_business_calendar.parquet"
     },
     "bcra_daily": {
-      "rows": 2922,
-      "bytes": 63615,
+      "rows": 2923,
+      "bytes": 63627,
       "file": "bcra_daily.parquet"
     },
     "itcrm_daily": {
@@ -26,12 +26,12 @@
     },
     "fx_daily": {
       "rows": 2922,
-      "bytes": 127326,
+      "bytes": 127257,
       "file": "fx_daily.parquet"
     },
     "embi_daily": {
-      "rows": 2696,
-      "bytes": 10481,
+      "rows": 2697,
+      "bytes": 10487,
       "file": "embi_daily.parquet"
     },
     "fundamentals_monthly": {
@@ -41,22 +41,22 @@
     },
     "market_bonds_daily": {
       "rows": 20726,
-      "bytes": 333532,
+      "bytes": 332457,
       "file": "market_bonds_daily.parquet"
     },
     "market_credit_daily": {
-      "rows": 159,
-      "bytes": 4860,
+      "rows": 212,
+      "bytes": 5147,
       "file": "market_credit_daily.parquet"
     },
     "market_futures_daily": {
-      "rows": 1951,
-      "bytes": 31138,
+      "rows": 1958,
+      "bytes": 31203,
       "file": "market_futures_daily.parquet"
     },
     "market_equities_daily": {
-      "rows": 50186,
-      "bytes": 998867,
+      "rows": 50210,
+      "bytes": 999351,
       "file": "market_equities_daily.parquet"
     },
     "equity_fundamentals_sec": {
@@ -70,8 +70,8 @@
       "file": "sectoral_monthly.parquet"
     },
     "cammesa_demand_daily": {
-      "rows": 33,
-      "bytes": 2779,
+      "rows": 34,
+      "bytes": 2824,
       "file": "cammesa_demand_daily.parquet"
     },
     "agent_extractions": {
@@ -81,7 +81,7 @@
     },
     "market_money_rates_daily": {
       "rows": 13567,
-      "bytes": 44453,
+      "bytes": 44430,
       "file": "market_money_rates_daily.parquet"
     },
     "debt_maturity_schedule": {
