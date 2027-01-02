@@ -1,7 +1,7 @@
 {
-  "exported_at_utc": "2027-01-01T03:05:21.675236+00:00",
+  "exported_at_utc": "2027-01-02T02:52:28.150740+00:00",
   "quality_status": "YELLOW",
-  "total_bytes": 1747238,
+  "total_bytes": 1746785,
   "total_mb": 1.666,
   "tables": {
     "ar_business_calendar": {
@@ -10,8 +10,8 @@
       "file": "ar_business_calendar.parquet"
     },
     "bcra_daily": {
-      "rows": 2923,
-      "bytes": 63627,
+      "rows": 2924,
+      "bytes": 63638,
       "file": "bcra_daily.parquet"
     },
     "itcrm_daily": {
@@ -25,13 +25,13 @@
       "file": "rem_monthly.parquet"
     },
     "fx_daily": {
-      "rows": 2922,
-      "bytes": 127257,
+      "rows": 2923,
+      "bytes": 127265,
       "file": "fx_daily.parquet"
     },
     "embi_daily": {
-      "rows": 2697,
-      "bytes": 10487,
+      "rows": 2698,
+      "bytes": 10482,
       "file": "embi_daily.parquet"
     },
     "fundamentals_monthly": {
@@ -46,17 +46,17 @@
     },
     "market_credit_daily": {
       "rows": 212,
-      "bytes": 5147,
+      "bytes": 4706,
       "file": "market_credit_daily.parquet"
     },
     "market_futures_daily": {
-      "rows": 1958,
-      "bytes": 31203,
+      "rows": 1959,
+      "bytes": 31200,
       "file": "market_futures_daily.parquet"
     },
     "market_equities_daily": {
       "rows": 50210,
-      "bytes": 999351,
+      "bytes": 999294,
       "file": "market_equities_daily.parquet"
     },
     "equity_fundamentals_sec": {
@@ -70,8 +70,8 @@
       "file": "sectoral_monthly.parquet"
     },
     "cammesa_demand_daily": {
-      "rows": 34,
-      "bytes": 2824,
+      "rows": 35,
+      "bytes": 2858,
       "file": "cammesa_demand_daily.parquet"
     },
     "agent_extractions": {
