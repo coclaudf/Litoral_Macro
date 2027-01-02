@@ -1,7 +1,7 @@
 {
-  "exported_at_utc": "2027-01-02T02:52:28.150740+00:00",
+  "exported_at_utc": "2027-01-02T03:17:02.895799+00:00",
   "quality_status": "YELLOW",
-  "total_bytes": 1746785,
+  "total_bytes": 1747223,
   "total_mb": 1.666,
   "tables": {
     "ar_business_calendar": {
@@ -36,7 +36,7 @@
     },
     "fundamentals_monthly": {
       "rows": 107,
-      "bytes": 6622,
+      "bytes": 6184,
       "file": "fundamentals_monthly.parquet"
     },
     "market_bonds_daily": {
@@ -66,17 +66,17 @@
     },
     "sectoral_monthly": {
       "rows": 120,
-      "bytes": 14164,
+      "bytes": 14158,
       "file": "sectoral_monthly.parquet"
     },
     "cammesa_demand_daily": {
-      "rows": 35,
-      "bytes": 2858,
+      "rows": 36,
+      "bytes": 2862,
       "file": "cammesa_demand_daily.parquet"
     },
     "agent_extractions": {
       "rows": 6,
-      "bytes": 6147,
+      "bytes": 6145,
       "file": "agent_extractions.parquet"
     },
     "market_money_rates_daily": {
@@ -85,13 +85,13 @@
       "file": "market_money_rates_daily.parquet"
     },
     "debt_maturity_schedule": {
-      "rows": 234,
-      "bytes": 3894,
+      "rows": 468,
+      "bytes": 4733,
       "file": "debt_maturity_schedule.parquet"
     },
     "bcra_balance_weekly": {
-      "rows": 378,
-      "bytes": 16163,
+      "rows": 379,
+      "bytes": 16204,
       "file": "bcra_balance_weekly.parquet"
     }
   }
